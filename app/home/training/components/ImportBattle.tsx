@@ -18,6 +18,7 @@ import { readFile } from '@/src/utils/file';
 import { queryClient } from '@/src/utils/query-clients';
 
 import { importBattles } from '../actions';
+import { parseFile } from './parseFile';
 
 const ImportForm = Form<ImportBattlesFormData>;
 const ImportFormItem = FormItem<ImportBattlesFormData>;
@@ -32,21 +33,6 @@ interface DataSource {
   label: string;
   value: BattleDataSource;
 }
-
-const parseFile = (content: string, username?: string) => {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(content, 'text/html');
-  const elements = doc.getElementsByClassName('battle-log-data');
-  const data = elements[0].innerHTML ?? '';
-  let playerTag: 'p1' | 'p2' = 'p1';
-  if (username) {
-    const regex = new RegExp(`\\|player\\|p2\\|${username.toLowerCase()}`);
-    if (data.match(regex)) {
-      playerTag = 'p2';
-    }
-  }
-  return { data, playerTag };
-};
 
 export const ImportBattlesModal = ({
   closeModal,
