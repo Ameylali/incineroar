@@ -12,7 +12,8 @@ permissions:
 jobs:
   e2e:
     if: github.event.client_payload.environment == 'preview'
-    runs-on: ubuntu-latest
+    # Playwright in e2e/uv.lock does not support Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     
     steps:
     - name: Set status check as pending
