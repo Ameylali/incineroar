@@ -58,6 +58,10 @@ Before running this project, make sure you have the following installed:
 - **`npm run test:e2e`** - Run end-to-end tests
 - **`npm run compile`** - Type check with TypeScript
 - **`npm run genmocks`** - Generate Ant Design mocks for testing
+- **`npm run tournament:run`** - Import VGC tournaments from Pokedata's current
+  standings and roster data, then backfill its legacy standings. Requires
+  `MONGODB_URI`; import failure emails also require `ADMIN_EMAIL` and
+  `SENDWITH_API_KEY`.
 
 ### Database Management
 

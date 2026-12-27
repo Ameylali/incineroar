@@ -1,14 +1,180 @@
 import { JSDOM } from 'jsdom';
+import { z } from 'zod';
 
 import DBConnection from '../db/DBConnection';
 import TournamentRepository from '../db/models/tournament';
 import EmailService from '../services/email';
+import { PokedataRawData } from '../services/pokemon/tournament';
 import { Tournament } from '../types/api';
 import { fetchRawData } from '../utils/fetch';
 import { capitalize } from '../utils/string';
 import { createTournamentWithAuth } from './tournament';
 
 const POKEDATA_URL = 'https://pokedata.ovh/standingsVGC';
+const POKEDATA_NEW_URL = 'https://www.pokedata.ovh/standings2';
+
+const rosterSchema = z.array(
+  z.object({
+    n: z.string().min(1),
+    d: z.string(),
+    tl: z.array(
+      z.tuple([
+        z.string().regex(/^\d+$/),
+        z.string(),
+        z.string().nullable(),
+        z.string().nullable(),
+        z.string().nullable(),
+        z.string(),
+        z.string().nullable(),
+        z.array(z.string()),
+      ]),
+    ),
+  }),
+);
+
+const divisions = {
+  Junior: { code: 'J', name: 'Juniors' },
+  Senior: { code: 'S', name: 'Seniors' },
+  Masters: { code: 'M', name: 'Masters' },
+} as const;
+
+const eventKey = (title: string, date: string) => {
+  const match = date.match(/^([A-Za-z]+)\s+0?(\d{1,2}).*,\s*(\d{4})$/);
+  if (!match) throw new Error(`Unrecognized tournament date: ${date}`);
+  return `${title.replace(/\s+/g, ' ').trim()}|${match[1].toLowerCase()}|${Number(match[2])}|${match[3]}`;
+};
+
+const legacyEvents = (document: Document) => {
+  const events = new Map<string, string[]>();
+  for (const button of document.querySelectorAll('button')) {
+    const id = button
+      .getAttribute('onclick')
+      ?.match(/location\.href='(\d+)\/'/)?.[1];
+    if (!id) continue;
+    const text = button.textContent?.trim().replace(/\s+/g, ' ') ?? '';
+    const separator = text.lastIndexOf(' - ');
+    if (separator < 0)
+      throw new Error(`Missing date for legacy tournament ${id}`);
+    const key = eventKey(text.slice(0, separator), text.slice(separator + 3));
+    events.set(key, [...(events.get(key) ?? []), id]);
+  }
+  return events;
+};
+
+const importNewTournaments = async (
+  legacyDocument: Document,
+  cachedLegacyPages: Map<string, string>,
+  errors: string[],
+): Promise<Tournament[]> => {
+  const html = await fetchRawData(`${POKEDATA_NEW_URL}/`);
+  const document = new JSDOM(html).window.document;
+  const cards = document.querySelectorAll('.tournament.vg');
+  if (!cards.length)
+    throw new Error('No VGC tournaments found on new standings page');
+
+  const legacy = legacyEvents(legacyDocument);
+  await DBConnection.connect();
+  const repository = new TournamentRepository();
+  const created: Tournament[] = [];
+
+  for (const card of cards) {
+    const title = card.querySelector('.title')?.textContent?.trim();
+    const date = card.querySelector('.dates')?.textContent?.trim();
+    const id = card.querySelector<HTMLInputElement>('input[name="id"]')?.value;
+    if (!title || !date || !id || !/^\d+$/.test(id)) {
+      throw new Error('Invalid tournament card on new standings page');
+    }
+
+    const detailHtml = await fetchRawData(`${POKEDATA_NEW_URL}/${id}`);
+    const detail = new JSDOM(detailHtml).window.document;
+    const divisionInputs = detail.querySelectorAll<HTMLInputElement>(
+      '.division input[name="division"]',
+    );
+    if (!divisionInputs.length) {
+      throw new Error(`No divisions found for tournament ${id}`);
+    }
+
+    const matches = legacy.get(eventKey(title, date)) ?? [];
+    if (matches.length > 1) {
+      const error = `Ambiguous legacy tournament match for ${title}: ${matches.join(', ')}`;
+      console.error(error);
+      errors.push(error);
+      continue;
+    }
+    const legacyId = matches[0];
+    let tournamentTitle = `${title} 's Standings - ${date}`;
+    if (legacyId) {
+      let legacyHtml = cachedLegacyPages.get(legacyId);
+      if (legacyHtml === undefined) {
+        legacyHtml = await fetchRawData(`${POKEDATA_URL}/${legacyId}`);
+        cachedLegacyPages.set(legacyId, legacyHtml);
+      }
+      const legacyTitle = new JSDOM(legacyHtml).window.document.querySelector(
+        'h2',
+      )?.innerHTML;
+      if (!legacyTitle)
+        throw new Error(`Missing legacy title for tournament ${legacyId}`);
+      tournamentTitle = legacyTitle;
+    }
+
+    const missing: { code: string; name: string }[] = [];
+    for (const input of divisionInputs) {
+      if (!Object.hasOwn(divisions, input.value)) {
+        throw new Error(`Unknown division ${input.value} for tournament ${id}`);
+      }
+      const division = divisions[input.value as keyof typeof divisions];
+      const name = `${tournamentTitle} - ${division.name}`;
+      if (!(await repository.findByName(name))) {
+        missing.push({ code: division.code, name });
+      }
+    }
+    if (!missing.length) continue;
+
+    try {
+      const response: unknown = await fetchRawData(
+        `${POKEDATA_NEW_URL}/RosterData/${id}.json`,
+      );
+      const roster = rosterSchema.parse(
+        typeof response === 'string' ? JSON.parse(response) : response,
+      );
+      for (const division of missing) {
+        const players = roster.filter((player) => player.d === division.code);
+        if (!players.length || players.some((player) => !player.tl.length)) {
+          throw new Error(
+            `Missing team data for ${division.name} in tournament ${id}`,
+          );
+        }
+        const data: PokedataRawData[] = players.map((player) => ({
+          name: player.n,
+          decklist: player.tl.map(
+            ([pokemonId, , , teraType, ability, , item, moves]) => ({
+              id: pokemonId,
+              teratype: teraType ?? undefined,
+              ability: ability ?? undefined,
+              item: item ?? undefined,
+              badges: moves,
+            }),
+          ),
+        }));
+        const year = title.match(/\d{4}/)?.[0];
+        const tournament = await createTournamentWithAuth({
+          name: division.name,
+          season: year ? Number(year) : new Date().getFullYear(),
+          format: 'unknown',
+          source: 'pokedata',
+          data: JSON.stringify(data),
+        });
+        created.push(tournament);
+      }
+    } catch (err) {
+      console.error(`Failed to import tournament ${id}`, err);
+      errors.push(
+        `Failed to import tournament ${id}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+  return created;
+};
 
 const notifyImportFailure = async (errors: string[]) => {
   try {
@@ -28,11 +194,13 @@ const notifyImportFailure = async (errors: string[]) => {
 const tryImportTournament = async (
   index: number,
   errors: string[],
+  cachedLegacyPages: Map<string, string>,
 ): Promise<Tournament[]> => {
   console.log(`Trying to import tournament with id: ${index}`);
   const id = String(index).padStart(7, '0');
 
-  const htmlData = await fetchRawData(`${POKEDATA_URL}/${id}`);
+  const htmlData =
+    cachedLegacyPages.get(id) ?? (await fetchRawData(`${POKEDATA_URL}/${id}`));
   const dom = new JSDOM(htmlData);
   const [titleElement] = dom.window.document.getElementsByTagName('h2');
   if (!titleElement) {
@@ -115,8 +283,21 @@ export const importTournamentData = async (): Promise<Tournament[]> => {
 
     console.log(`Found latest tournament index: ${lastIndex}`);
 
+    const cachedLegacyPages = new Map<string, string>();
+    createdTournaments.push(
+      ...(await importNewTournaments(
+        dom.window.document,
+        cachedLegacyPages,
+        errors,
+      )),
+    );
+
     for (let i = 1; i <= Number(lastIndex); i++) {
-      const tournaments = await tryImportTournament(i, errors);
+      const tournaments = await tryImportTournament(
+        i,
+        errors,
+        cachedLegacyPages,
+      );
       createdTournaments.push(...tournaments);
     }
   } catch (err) {
