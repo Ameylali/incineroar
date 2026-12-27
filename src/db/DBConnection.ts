@@ -22,13 +22,25 @@ mongoose.set('toJSON', {
 
 export default class DBConnection {
   protected static connection?: Mongoose;
+  protected static connecting?: Promise<Mongoose>;
 
   static async connect() {
     const uri = process.env.MONGODB_URI;
     if (!uri) {
       throw new MissingConfigError('MONGODB_URI');
     }
-    return (DBConnection.connection = await connect(uri));
+    if (
+      DBConnection.connection?.connection.readyState ===
+      mongoose.STATES.connected
+    ) {
+      return DBConnection.connection;
+    }
+    DBConnection.connecting ??= connect(uri);
+    try {
+      return (DBConnection.connection = await DBConnection.connecting);
+    } finally {
+      DBConnection.connecting = undefined;
+    }
   }
 
   static getConnection() {

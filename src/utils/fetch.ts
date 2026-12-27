@@ -1,9 +1,9 @@
 import axios from 'axios';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { Agent } from 'https';
 import { promisify } from 'util';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 // Configure custom HTTPS agent to handle connectivity issues
 const httpsAgent = new Agent({
@@ -33,8 +33,21 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // Fallback method using curl
 const fetchWithCurl = async (url: string): Promise<string> => {
   try {
-    const { stdout } = await execAsync(
-      `curl -L --connect-timeout 30 --max-time 60 -H "User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36" "${url}"`,
+    const { stdout } = await execFileAsync(
+      'curl',
+      [
+        '--fail',
+        '--location',
+        '--connect-timeout',
+        '30',
+        '--max-time',
+        '60',
+        '--header',
+        'User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36',
+        '--',
+        url,
+      ],
+      { maxBuffer: 20 * 1024 * 1024 },
     );
     return stdout;
   } catch (error) {

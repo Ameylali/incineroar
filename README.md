@@ -63,6 +63,27 @@ Before running this project, make sure you have the following installed:
   `MONGODB_URI`; import failure emails also require `ADMIN_EMAIL` and
   `SENDWITH_API_KEY`.
 
+### Scheduled tournament import
+
+The Vercel schedule runs the import on Tuesdays at 00:00 UTC, with Vercel's
+schedule jitter. Set `CRON_SECRET` and `MONGODB_URI` in each deployment
+environment and redeploy after changing them. Set `ADMIN_EMAIL` and
+`SENDWITH_API_KEY` to receive import failure emails. Partial import failures
+detected by the importer return a non-success response and are logged.
+
+Test a preview schedule with an isolated database before deploying to production.
+In Vercel, check **Observability > Schedules** and the function logs for the
+run outcome; verify the imported tournaments in the database. A new production
+schedule starts enabled even if legacy Cron Jobs were disabled. Path schedules
+do not automatically retry failed runs.
+
+The importer uses a MongoDB lease to reject overlapping runs. The route and
+local script have a 300-second limit; if a process terminates without releasing
+its lease, a later run can acquire it after 15 minutes. Keep the execution
+limit shorter than the lease. Verify the duration and imported data after
+deployment: historical backfills may need additional runs, and path schedules
+do not retry failures automatically.
+
 ### Database Management
 
 - **`npm run db:build`** - Build the MongoDB Docker image

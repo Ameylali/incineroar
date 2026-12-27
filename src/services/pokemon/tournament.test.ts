@@ -63,5 +63,29 @@ describe('TournamentParser', () => {
         expect(team.player).not.toBeFalsy();
       });
     });
+
+    it('rejects failed lookups and empty results in strict mode', async () => {
+      const parser = TournamentParserFactory.getParser('pokedata');
+      const metadata = { name: 'test', season: 2025, format: 'reg h' };
+      await expect(
+        parser.parse(metadata, [], { strict: true }),
+      ).rejects.toThrow('Failed to parse tournament teams');
+      await expect(
+        parser.parse(metadata, [{ name: 'player', decklist: [{}] }], {
+          strict: true,
+        }),
+      ).rejects.toThrow('Failed to parse tournament teams');
+    });
+
+    it('reuses Pokémon lookups within a tournament', async () => {
+      const parser = TournamentParserFactory.getParser('pokedata');
+      await parser.parse({ name: 'test', season: 2025, format: 'reg h' }, [
+        { name: 'one', decklist: [{ id: '25' }] },
+        { name: 'two', decklist: [{ id: '25' }] },
+      ]);
+      expect(
+        jest.spyOn(PokemonClient.prototype, 'getPokemonById'),
+      ).toHaveBeenCalledTimes(1);
+    });
   });
 });

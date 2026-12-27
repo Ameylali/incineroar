@@ -1,6 +1,7 @@
 import { Pokemon, PokemonClient } from 'pokenode-ts';
 
 import TournamentRepository from '../db/models/tournament';
+import { acquireTournamentImportLock } from '../db/tournament-import-lock';
 import TournamentParserFactory, {
   PokedataRawData,
 } from '../services/pokemon/tournament';
@@ -21,6 +22,9 @@ jest.mock('../db/models/tournament', () => ({
     }
   },
 }));
+jest.mock('../db/tournament-import-lock', () => ({
+  acquireTournamentImportLock: jest.fn(),
+}));
 jest.mock('jsdom', () => {
   const { TextEncoder, TextDecoder } =
     jest.requireActual<typeof import('util')>('util');
@@ -39,8 +43,6 @@ const newUrl = 'https://www.pokedata.ovh/standings2';
 const oldTitle = "2026 San Juan VGC 's Standings - March 7-8, 2026";
 const listing = `
   <button onclick="location.href='../standings2'">New standings</button>
-  <button onclick="location.href='0000003/'">Old duplicate - January 1, 2020</button>
-  <button onclick="location.href='0000002/'">Old duplicate - January 1, 2020</button>
   <button onclick="location.href='0000001/'">2026 San Juan VGC - March 7-8, 2026</button>
 `;
 const currentListing = `
@@ -96,10 +98,12 @@ const roster = [
 describe('importTournamentData', () => {
   const fetchMock = jest.mocked(fetchRawData);
   const createMock = jest.mocked(createTournamentWithAuth);
+  const releaseLock = jest.fn().mockResolvedValue(undefined);
   const names = new Set<string>();
 
   beforeEach(() => {
     names.clear();
+    jest.mocked(acquireTournamentImportLock).mockResolvedValue(releaseLock);
     jest
       .spyOn(TournamentRepository.prototype, 'findByName')
       .mockImplementation((name: string) =>
@@ -113,8 +117,6 @@ describe('importTournamentData', () => {
       const pages: Record<string, string> = {
         [oldUrl]: listing,
         [`${oldUrl}/0000001`]: `<h2>${oldTitle}</h2>`,
-        [`${oldUrl}/0000002`]: '<p>No tournament</p>',
-        [`${oldUrl}/0000003`]: '<p>No tournament</p>',
         [`${newUrl}/`]: currentListing,
         [`${newUrl}/1000001`]: detail,
         [`${newUrl}/1000002`]: detail,
@@ -195,9 +197,43 @@ describe('importTournamentData', () => {
         : fetchPage(url),
     );
 
-    expect(await importTournamentData()).toEqual([]);
+    await expect(importTournamentData()).rejects.toThrow(
+      'Tournament import failed with 1 error(s)',
+    );
     expect(createMock).not.toHaveBeenCalled();
     expect(console.error).toHaveBeenCalled();
+  });
+
+  it('fails when the legacy listing cannot be parsed', async () => {
+    fetchMock.mockResolvedValueOnce('<p>No tournaments</p>');
+
+    await expect(importTournamentData()).rejects.toThrow(
+      'No tournament buttons found on the page',
+    );
+    expect(createMock).not.toHaveBeenCalled();
+    expect(releaseLock).toHaveBeenCalled();
+  });
+
+  it('preserves the import error when releasing the lock also fails', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('upstream failed'));
+    releaseLock.mockRejectedValueOnce(new Error('lock release failed'));
+    await expect(importTournamentData()).rejects.toThrow('upstream failed');
+    expect(console.error).toHaveBeenCalledWith(
+      'Failed to release tournament import lock',
+      expect.any(Error),
+    );
+  });
+
+  it('fails when a listed legacy tournament has no title', async () => {
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${oldUrl}/0000001` ? '<p>Unavailable</p>' : fetchPage(url),
+    );
+
+    await expect(importTournamentData()).rejects.toThrow(
+      'Missing legacy title for tournament 0000001',
+    );
+    expect(releaseLock).toHaveBeenCalled();
   });
 
   it('backfills a missing legacy division using the original tournament name', async () => {

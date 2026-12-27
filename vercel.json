@@ -1,9 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [
-    {
+  "schedules": {
+    "tournament-import": {
       "path": "/api/tournament/import",
-      "schedule": "0 0 * * 2"
+      "schedule": "0 0 * * 2",
+      "requestMethod": "GET"
     }
-  ]
+  }
 }

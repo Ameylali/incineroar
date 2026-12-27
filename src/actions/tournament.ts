@@ -33,6 +33,7 @@ export const validateCreateTournamentData = (data: unknown) => {
 
 export const createTournamentWithAuth = async (
   tournamentData: AddTournamentFormData,
+  options?: { strict?: boolean },
 ) => {
   await DBConnection.connect();
 
@@ -41,9 +42,10 @@ export const createTournamentWithAuth = async (
 
   if (tournamentData.source === 'pokedata_url') {
     // Fetch pokedata from URL
-    const response = await fetchRawData(tournamentData.data);
+    const response: unknown = await fetchRawData(tournamentData.data);
 
-    processedData.data = JSON.stringify(response);
+    processedData.data =
+      typeof response === 'string' ? response : JSON.stringify(response);
     processedData.source = 'pokedata';
   }
 
@@ -53,6 +55,7 @@ export const createTournamentWithAuth = async (
   const createData = await parser.parse(
     processedData,
     JSON.parse(processedData.data) as PokedataRawData[],
+    options,
   );
 
   const tournament = await tournamentRepo.create(createData);

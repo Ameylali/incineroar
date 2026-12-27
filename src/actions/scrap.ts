@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import DBConnection from '../db/DBConnection';
 import TournamentRepository from '../db/models/tournament';
+import { acquireTournamentImportLock } from '../db/tournament-import-lock';
 import EmailService from '../services/email';
 import { PokedataRawData } from '../services/pokemon/tournament';
 import { Tournament } from '../types/api';
@@ -12,6 +13,12 @@ import { createTournamentWithAuth } from './tournament';
 
 const POKEDATA_URL = 'https://pokedata.ovh/standingsVGC';
 const POKEDATA_NEW_URL = 'https://www.pokedata.ovh/standings2';
+
+class TournamentImportError extends Error {
+  constructor(count: number) {
+    super(`Tournament import failed with ${count} error(s)`);
+  }
+}
 
 const rosterSchema = z.array(
   z.object({
@@ -157,13 +164,16 @@ const importNewTournaments = async (
           ),
         }));
         const year = title.match(/\d{4}/)?.[0];
-        const tournament = await createTournamentWithAuth({
-          name: division.name,
-          season: year ? Number(year) : new Date().getFullYear(),
-          format: 'unknown',
-          source: 'pokedata',
-          data: JSON.stringify(data),
-        });
+        const tournament = await createTournamentWithAuth(
+          {
+            name: division.name,
+            season: year ? Number(year) : new Date().getFullYear(),
+            format: 'unknown',
+            source: 'pokedata',
+            data: JSON.stringify(data),
+          },
+          { strict: true },
+        );
         created.push(tournament);
       }
     } catch (err) {
@@ -204,7 +214,9 @@ const tryImportTournament = async (
   const dom = new JSDOM(htmlData);
   const [titleElement] = dom.window.document.getElementsByTagName('h2');
   if (!titleElement) {
-    console.warn('Title not found', htmlData);
+    const error = `Title not found for tournament ${id}`;
+    console.error(error);
+    errors.push(error);
     return [];
   }
 
@@ -212,7 +224,9 @@ const tryImportTournament = async (
   console.log(title, titleElement);
 
   if (title.length === 0) {
-    console.warn('Missing title');
+    const error = `Empty title for tournament ${id}`;
+    console.error(error);
+    errors.push(error);
     return [];
   }
 
@@ -234,13 +248,16 @@ const tryImportTournament = async (
     }
 
     try {
-      const tournament = await createTournamentWithAuth({
-        name,
-        season: year ? Number(year) : new Date().getFullYear(),
-        format: 'unknown',
-        source: 'pokedata_url',
-        data: url,
-      });
+      const tournament = await createTournamentWithAuth(
+        {
+          name,
+          season: year ? Number(year) : new Date().getFullYear(),
+          format: 'unknown',
+          source: 'pokedata_url',
+          data: url,
+        },
+        { strict: true },
+      );
       createdTournaments.push(tournament);
     } catch (err) {
       console.error(`Failed to import ${url}`, err);
@@ -253,7 +270,7 @@ const tryImportTournament = async (
   return createdTournaments;
 };
 
-export const importTournamentData = async (): Promise<Tournament[]> => {
+const runTournamentImport = async (): Promise<Tournament[]> => {
   console.log('Fetching tournament data...');
 
   const errors: string[] = [];
@@ -262,26 +279,16 @@ export const importTournamentData = async (): Promise<Tournament[]> => {
   try {
     const htmlData = await fetchRawData(POKEDATA_URL);
     const dom = new JSDOM(htmlData);
-    const [_, firstButton] = dom.window.document.getElementsByTagName('button');
-
-    if (!firstButton) {
-      console.warn('No tournament buttons found on the page');
-      errors.push('No tournament buttons found on the page');
-      return [];
-    }
-
-    const match = firstButton.outerHTML.match(
-      /onclick="location\.href='([^']+)\/'"/,
-    );
-    const lastIndex = match?.[1];
-
-    if (!lastIndex) {
-      console.warn('No tournament index found');
-      errors.push('No tournament index found');
-      return [];
-    }
-
-    console.log(`Found latest tournament index: ${lastIndex}`);
+    const ids = [...dom.window.document.querySelectorAll('button')]
+      .map(
+        (button) =>
+          button
+            .getAttribute('onclick')
+            ?.match(/location\.href='(\d+)\/'/)?.[1],
+      )
+      .filter((id): id is string => id !== undefined);
+    if (ids.length === 0)
+      throw new Error('No tournament buttons found on the page');
 
     const cachedLegacyPages = new Map<string, string>();
     createdTournaments.push(
@@ -292,18 +299,35 @@ export const importTournamentData = async (): Promise<Tournament[]> => {
       )),
     );
 
-    for (let i = 1; i <= Number(lastIndex); i++) {
-      const tournaments = await tryImportTournament(
-        i,
-        errors,
-        cachedLegacyPages,
+    for (let i = 0; i < ids.length; i += 5) {
+      const batch = ids.slice(i, i + 5);
+      await Promise.all(
+        batch.map(async (id) => {
+          if (!cachedLegacyPages.has(id)) {
+            cachedLegacyPages.set(
+              id,
+              await fetchRawData(`${POKEDATA_URL}/${id}`),
+            );
+          }
+        }),
       );
-      createdTournaments.push(...tournaments);
+      for (const id of batch) {
+        createdTournaments.push(
+          ...(await tryImportTournament(Number(id), errors, cachedLegacyPages)),
+        );
+      }
+    }
+
+    if (errors.length > 0) {
+      throw new TournamentImportError(errors.length);
     }
   } catch (err) {
-    errors.push(
-      `Fatal error during tournament import: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    if (!(err instanceof TournamentImportError)) {
+      errors.push(
+        `Fatal error during tournament import: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    console.error('Tournament import failed', err);
     throw err;
   } finally {
     if (errors.length > 0) {
@@ -312,4 +336,22 @@ export const importTournamentData = async (): Promise<Tournament[]> => {
   }
 
   return createdTournaments;
+};
+
+export const importTournamentData = async (): Promise<Tournament[]> => {
+  const release = await acquireTournamentImportLock();
+  let failed = false;
+  try {
+    return await runTournamentImport();
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    try {
+      await release();
+    } catch (error) {
+      if (!failed) throw error;
+      console.error('Failed to release tournament import lock', error);
+    }
+  }
 };
