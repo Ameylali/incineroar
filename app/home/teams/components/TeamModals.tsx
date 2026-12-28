@@ -1,14 +1,15 @@
 import { PlusCircleOutlined } from '@ant-design/icons';
+import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Form, FormInstance, Input, Modal, Select } from 'antd';
 import FormItem from 'antd/es/form/FormItem';
 import TextArea from 'antd/es/input/TextArea';
 import { useEffect, useMemo, useState } from 'react';
 
-import { UserKeys } from '@/src/constants/query-keys';
+import { optimisticTeam } from '@/src/hooks/optimistic-mutations';
 import useFormAction, { getValidateStatus } from '@/src/hooks/useFormAction';
 import { CreateTeamData, Team, UpdateTeamData } from '@/src/types/api';
 import { FormActionState } from '@/src/types/form';
-import { queryClient } from '@/src/utils/query-clients';
+import { optimisticId } from '@/src/utils/optimistic-update';
 
 import FormatInput from '../../components/FormatInput';
 import { createTeam, type CreateTeamActionState, updateTeam } from '../actions';
@@ -123,6 +124,7 @@ const TeamFormModal = <T extends CreateTeamData | UpdateTeamData>(
   props: TeamFormModalProps<T>,
 ) => {
   const { isOpen, closeModal } = props;
+  const queryClient = useQueryClient();
   const isEdit = !!props.team;
   const initialState = isEdit
     ? { success: false, data: props.team }
@@ -133,6 +135,18 @@ const TeamFormModal = <T extends CreateTeamData | UpdateTeamData>(
       state: FormActionState<T>,
       formData: FormData,
     ) => Promise<FormActionState<T>>,
+    (values) => {
+      const id = props.team?.id ?? optimisticId();
+      return optimisticTeam(queryClient, id, {
+        ...values,
+        id,
+        season: Number(values.season),
+        tags: values.tags ?? [],
+        parsedTeam:
+          props.team?.data === values.data ? props.team.parsedTeam : [],
+        createdAt: props.team?.createdAt ?? new Date().toISOString(),
+      });
+    },
   );
   const initialValues = (state.success ? initialState.data : state.data) as T;
   const CreateOrUpdateTeamForm = TeamForm<T>;
@@ -141,13 +155,6 @@ const TeamFormModal = <T extends CreateTeamData | UpdateTeamData>(
     if (state.success) {
       closeModal();
       form.resetFields();
-      const teamId = isEdit ? props.team.id : undefined;
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: UserKeys.me() }),
-        teamId
-          ? queryClient.invalidateQueries({ queryKey: UserKeys.team(teamId) })
-          : Promise.resolve(),
-      ]).catch(() => console.error('Failed to invalidate user query'));
     }
   }, [state.success, closeModal, form, isEdit, props.team]);
 

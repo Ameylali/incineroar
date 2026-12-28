@@ -10,6 +10,7 @@ import { useDeleteTeamMutation } from '@/src/hooks/team-queries';
 import useUserQuery from '@/src/hooks/useUserQuery';
 import { Team } from '@/src/types/api';
 import { withKeys } from '@/src/utils/antd-adapters';
+import { isOptimisticRecord } from '@/src/utils/optimistic-update';
 
 import { EditTeamModal, ImportTeamModal } from './components/TeamModals';
 
@@ -21,7 +22,8 @@ interface ActionsMenuProps {
 }
 
 const ActionsMenu = ({ team, onEdit }: ActionsMenuProps) => {
-  const { mutate } = useDeleteTeamMutation(team.id);
+  const { mutate, isPending } = useDeleteTeamMutation(team.id);
+  if (isOptimisticRecord(team)) return <span>Saving...</span>;
   return (
     <Dropdown
       menu={{
@@ -31,7 +33,7 @@ const ActionsMenu = ({ team, onEdit }: ActionsMenuProps) => {
         ],
       }}
     >
-      <Button shape="circle" icon={<MoreOutlined />} />
+      <Button shape="circle" icon={<MoreOutlined />} disabled={isPending} />
     </Dropdown>
   );
 };
@@ -55,7 +57,12 @@ const Page = () => {
       title: 'Name',
       dataIndex: 'name',
       key: 'name',
-      render: (name, { id }) => <Link href={`/home/teams/${id}`}>{name}</Link>,
+      render: (name, team) =>
+        isOptimisticRecord(team) ? (
+          <span>{team.name} (Saving...)</span>
+        ) : (
+          <Link href={`/home/teams/${team.id}`}>{name}</Link>
+        ),
     },
     {
       title: 'Season',
@@ -93,7 +100,9 @@ const Page = () => {
             loading={isLoading}
             columns={COLUMNS}
             dataSource={withKeys(
-              data.teams.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+              [...data.teams].sort((a, b) =>
+                b.createdAt.localeCompare(a.createdAt),
+              ),
             )}
           />
         </Col>

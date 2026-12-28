@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from '@tanstack/react-query';
+import { App } from 'antd';
 import axios from 'axios';
 
 import { MetagameKeys } from '../constants/query-keys';
@@ -7,7 +13,7 @@ import {
   GET_TOURNAMENTS,
   PaginationParams,
 } from '../types/endpoints';
-import { queryClient } from '../utils/query-clients';
+import { optimisticTournament } from './optimistic-mutations';
 
 const getAllTournaments = async (params?: PaginationParams) => {
   const searchParams = new URLSearchParams();
@@ -38,16 +44,16 @@ export const useTournamentQuery = (id: string) => {
 };
 
 export const useDeleteTournamentMutation = (id: string) => {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
   return useMutation({
     mutationFn: () => deleteTournament(id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: MetagameKeys.tournaments(),
-      });
-      await queryClient.invalidateQueries({
-        queryKey: MetagameKeys.tournament(id),
-      });
+    onMutate: () => optimisticTournament(queryClient, id),
+    onError: (error) => {
+      console.error('Failed to delete tournament', error);
+      void message.error('Could not delete tournament. Try again');
     },
+    onSettled: (_data, error, _variables, update) => update?.settle(!error),
   });
 };
 

@@ -1,17 +1,21 @@
 'use client';
 
 import { PlusCircleOutlined } from '@ant-design/icons';
+import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Form, Input, Modal, Select, SelectProps } from 'antd';
 import FormItem from 'antd/es/form/FormItem';
 import TextArea from 'antd/es/input/TextArea';
 import { useEffect, useState } from 'react';
 
-import { TrainingKeys } from '@/src/constants/query-keys';
+import { optimisticTraining } from '@/src/hooks/optimistic-mutations';
 import useFormAction, { getValidateStatus } from '@/src/hooks/useFormAction';
 import useUserQuery from '@/src/hooks/useUserQuery';
 import { Team, Training } from '@/src/types/api';
 import { AddTrainingFormData, EditTrainingFormData } from '@/src/types/form';
-import { queryClient } from '@/src/utils/query-clients';
+import {
+  isOptimisticRecord,
+  optimisticId,
+} from '@/src/utils/optimistic-update';
 
 import FormatInput from '../../components/FormatInput';
 import {
@@ -50,6 +54,7 @@ type AddOrEditTrainingAction = (
 
 export const AddOrEditTrainingModal = (props: AddOrEditTrainingModalProps) => {
   const { teams, closeModal, isLoading, isOpen } = props;
+  const queryClient = useQueryClient();
   const isEdit = !!props.training;
   const initialState = props.training
     ? {
@@ -62,11 +67,25 @@ export const AddOrEditTrainingModal = (props: AddOrEditTrainingModalProps) => {
   >(
     initialState,
     (isEdit ? editTraining : createTraining) as AddOrEditTrainingAction,
+    (values) => {
+      const id = props.training?.id ?? optimisticId();
+      return optimisticTraining(queryClient, id, {
+        ...values,
+        id,
+        team: teams.find((team) => team.id === values.teamId),
+        season: values.season ? Number(values.season) : undefined,
+        isDefault: props.training?.isDefault ?? false,
+        battles: props.training?.battles ?? [],
+        createdAt: props.training?.createdAt ?? new Date().toISOString(),
+      });
+    },
   );
-  const teamsItems: SelectProps['options'] = teams.map(({ name, id }) => ({
-    label: name,
-    value: id,
-  }));
+  const teamsItems: SelectProps['options'] = teams
+    .filter((team) => !isOptimisticRecord(team))
+    .map(({ name, id }) => ({
+      label: name,
+      value: id,
+    }));
   const intertecptOnFinish = (
     data: AddTrainingFormData | EditTrainingFormData,
   ) => {
@@ -81,15 +100,6 @@ export const AddOrEditTrainingModal = (props: AddOrEditTrainingModalProps) => {
     if (state.success) {
       closeModal();
       form.resetFields();
-      const trainingId = props.training?.id;
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: TrainingKeys.trainings() }),
-        trainingId
-          ? queryClient.invalidateQueries({
-              queryKey: TrainingKeys.training(trainingId),
-            })
-          : Promise.resolve(),
-      ]).catch((reason) => console.warn('Failed to invalidate query', reason));
     }
   }, [state.success, closeModal, form, props.training, isEdit]);
 

@@ -1,10 +1,15 @@
-import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQueryClient,
+  useSuspenseQuery,
+} from '@tanstack/react-query';
+import { App } from 'antd';
 import axios from 'axios';
 
 import { UserKeys } from '../constants/query-keys';
 import { Team } from '../types/api';
 import { GET_TEAM } from '../types/endpoints';
-import { queryClient } from '../utils/query-clients';
+import { optimisticTeam } from './optimistic-mutations';
 
 const getTeam = async (id: string): Promise<Team> => {
   const result = await axios.get<GET_TEAM>(`/api/user/team/${id}`);
@@ -16,11 +21,16 @@ const deleteTeam = async (teamId: string) => {
 };
 
 export const useDeleteTeamMutation = (teamId: string) => {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
   return useMutation({
     mutationFn: () => deleteTeam(teamId),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: UserKeys.me() });
+    onMutate: () => optimisticTeam(queryClient, teamId),
+    onError: (error) => {
+      console.error('Failed to delete team', error);
+      void message.error('Could not delete team. Try again');
     },
+    onSettled: (_data, error, _variables, update) => update?.settle(!error),
   });
 };
 

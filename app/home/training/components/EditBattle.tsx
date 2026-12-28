@@ -4,6 +4,7 @@ import {
   MinusCircleOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   AutoComplete,
@@ -35,7 +36,7 @@ import {
   useTransition,
 } from 'react';
 
-import { TrainingKeys } from '@/src/constants/query-keys';
+import { optimisticBattles } from '@/src/hooks/optimistic-mutations';
 import {
   useAllAbilitiesQuery,
   useAllItemsQuery,
@@ -48,7 +49,7 @@ import { ActionKeyWords } from '@/src/services/pokemon/battle';
 import { Action, Battle, Team, Turn } from '@/src/types/api';
 import { EditBattleFormData } from '@/src/types/form';
 import { toOptions } from '@/src/utils/antd-adapters';
-import { queryClient } from '@/src/utils/query-clients';
+import { isOptimisticRecord } from '@/src/utils/optimistic-update';
 
 import FormatInput from '../../components/FormatInput';
 import { editBattle } from '../actions';
@@ -795,6 +796,7 @@ const EditBattle = ({
   onSuccess,
   isQuickEdit = false,
 }: EditBattleProps) => {
+  const queryClient = useQueryClient();
   const [activeTabKey, setActiveTabKey] = useState('0');
   const { team: _, ...battleData } = battle;
   const quickEditBattleData = {
@@ -822,6 +824,18 @@ const EditBattle = ({
     useFormAction<EditBattleFormData>(
       { success: false, data: initialData },
       editBattle,
+      (values) =>
+        optimisticBattles(queryClient, trainingId, [
+          {
+            id: battle.id,
+            battle: {
+              ...battle,
+              ...values,
+              season: values.season ? Number(values.season) : undefined,
+              team: teams.find((team) => team.id === values.teamId),
+            },
+          },
+        ]),
     );
   const { data: allPokemon } = useAllPokemonQuery();
   const { data: allMoves } = useAllMovesQuery();
@@ -839,10 +853,12 @@ const EditBattle = ({
     [allAbilities],
   );
   const actionNameAutocomplete = useActionNameAutocomplete();
-  const teamsItems: SelectProps['options'] = teams.map(({ name, id }) => ({
-    label: name,
-    value: id,
-  }));
+  const teamsItems: SelectProps['options'] = teams
+    .filter((team) => !isOptimisticRecord(team))
+    .map(({ name, id }) => ({
+      label: name,
+      value: id,
+    }));
   const battleTeamPokemon: string[] =
     battle.team?.parsedTeam
       .map(({ species }) => species)
@@ -873,15 +889,6 @@ const EditBattle = ({
 
   useEffect(() => {
     if (state.success) {
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: TrainingKeys.trainings() }),
-        queryClient.invalidateQueries({
-          queryKey: TrainingKeys.training(trainingId),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: TrainingKeys.battle(trainingId, battle.id),
-        }),
-      ]).catch((reason) => console.warn('Failed to invalidate query', reason));
       onSuccess?.();
     }
   }, [state.success, form, onSuccess, trainingId, battle]);

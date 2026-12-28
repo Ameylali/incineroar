@@ -9,6 +9,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
+import { App } from 'antd';
 import ConfigProvider from 'antd/es/config-provider';
 import { ReactNode } from 'react';
 
@@ -20,7 +21,9 @@ const ProvidersWrapper = ({ children }: Readonly<{ children: ReactNode }>) => {
   return (
     <QueryClientProvider client={queryClient}>
       <ConfigProvider theme={theme}>
-        <StyleProvider layer>{children}</StyleProvider>
+        <StyleProvider layer>
+          <App component={false}>{children}</App>
+        </StyleProvider>
       </ConfigProvider>
       {process.env.NEXT_PUBLIC_ENVIRONMENT === 'dev' && <ReactQueryDevtools />}
     </QueryClientProvider>

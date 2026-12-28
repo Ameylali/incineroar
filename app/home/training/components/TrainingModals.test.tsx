@@ -1,6 +1,7 @@
 import { Training } from '@/src/types/api';
 import { AddTrainingFormData, EditTrainingFormData } from '@/src/types/form';
 import { itShouldContainFormItems } from '@/src/utils/jest';
+import { QueryClientWrap } from '@/src/utils/jest-ui';
 
 import { AddOrEditTrainingModal } from './TrainingModals';
 
@@ -57,7 +58,11 @@ describe('TrainingModals', () => {
     itShouldContainFormItems({
       formData: editFormData,
       formName: 'editTraining',
-      component: <EditComponent />,
+      component: (
+        <QueryClientWrap>
+          <EditComponent />
+        </QueryClientWrap>
+      ),
     });
   });
 
@@ -65,7 +70,11 @@ describe('TrainingModals', () => {
     itShouldContainFormItems({
       formData: createFormData,
       formName: 'createTraining',
-      component: <CreateComponent />,
+      component: (
+        <QueryClientWrap>
+          <CreateComponent />
+        </QueryClientWrap>
+      ),
     });
   });
 });
