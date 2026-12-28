@@ -6,6 +6,10 @@ import TournamentRepository from '../db/models/tournament';
 import { acquireTournamentImportLock } from '../db/tournament-import-lock';
 import EmailService from '../services/email';
 import { PokedataRawData } from '../services/pokemon/tournament';
+import TournamentFormatService, {
+  ResolveTournamentFormat,
+  TournamentFormatEvent,
+} from '../services/pokemon/tournament-format';
 import { Tournament } from '../types/api';
 import { fetchRawData } from '../utils/fetch';
 import { capitalize } from '../utils/string';
@@ -90,8 +94,10 @@ const eventKey = (title: string, date: string) => {
   return `${normalizedTitle}|${match[1].toLowerCase()}|${Number(match[2])}|${match[3]}`;
 };
 
+type LegacyEvent = TournamentFormatEvent & { id: string };
+
 const legacyEvents = (document: Document) => {
-  const events = new Map<string, string[]>();
+  const events = new Map<string, LegacyEvent[]>();
   for (const button of document.querySelectorAll('button')) {
     const id = button
       .getAttribute('onclick')
@@ -101,18 +107,41 @@ const legacyEvents = (document: Document) => {
     const separator = text.lastIndexOf(' - ');
     if (separator < 0)
       throw new Error(`Missing date for legacy tournament ${id}`);
-    const key = eventKey(text.slice(0, separator), text.slice(separator + 3));
-    events.set(key, [...(events.get(key) ?? []), id]);
+    const title = text.slice(0, separator);
+    const date = text.slice(separator + 3);
+    const key = eventKey(title, date);
+    events.set(key, [...(events.get(key) ?? []), { id, title, date }]);
   }
   return events;
 };
 
+const enrichTournamentFormat = async (
+  tournament: Tournament,
+  event: TournamentFormatEvent,
+  repository: TournamentRepository,
+  resolveFormat: ResolveTournamentFormat,
+  errors: string[],
+) => {
+  if (tournament.format !== 'unknown') return;
+  try {
+    const format = await resolveFormat(event.title, event.date);
+    if (format !== 'unknown') {
+      await repository.updateUnknownFormat(tournament.id, format);
+    }
+  } catch (error) {
+    const message = `Failed to update format for ${tournament.name}: ${error instanceof Error ? error.message : String(error)}`;
+    console.error(message);
+    errors.push(message);
+  }
+};
+
 const importNewTournaments = async (
-  legacyDocument: Document,
+  legacy: Map<string, LegacyEvent[]>,
   cachedLegacyPages: Map<string, string>,
   legacyAliases: Map<string, Set<string>>,
   ambiguousLegacyIds: Set<string>,
   errors: string[],
+  resolveFormat: ResolveTournamentFormat,
 ): Promise<Tournament[]> => {
   const html = await fetchRawData(`${POKEDATA_NEW_URL}/`);
   const document = new JSDOM(html).window.document;
@@ -130,7 +159,6 @@ const importNewTournaments = async (
     currentKeys.set(key, (currentKeys.get(key) ?? 0) + 1);
   }
 
-  const legacy = legacyEvents(legacyDocument);
   await DBConnection.connect();
   const repository = new TournamentRepository();
   const created: Tournament[] = [];
@@ -144,7 +172,7 @@ const importNewTournaments = async (
     }
 
     const key = eventKey(title, date);
-    const matches = legacy.get(key) ?? [];
+    const matches = (legacy.get(key) ?? []).map((event) => event.id);
     if (matches.length > 1 || (currentKeys.get(key) ?? 0) > 1) {
       const error = matches.length
         ? `Ambiguous legacy tournament match for ${title}: ${matches.join(', ')}`
@@ -212,10 +240,19 @@ const importNewTournaments = async (
         }
       };
       if (legacyId && !legacyNames.length) registerAliases();
-      if (
-        (await repository.findByName(name)) ||
-        (currentName !== name && (await repository.findByName(currentName)))
-      ) {
+      const existing =
+        (await repository.findByName(name)) ??
+        (currentName !== name
+          ? await repository.findByName(currentName)
+          : null);
+      if (existing) {
+        await enrichTournamentFormat(
+          existing,
+          { title, date },
+          repository,
+          resolveFormat,
+          errors,
+        );
         if (legacyId) registerAliases();
         continue;
       }
@@ -276,7 +313,7 @@ const importNewTournaments = async (
           {
             name: division.name,
             season: year ? Number(year) : new Date().getFullYear(),
-            format: 'unknown',
+            format: await resolveFormat(title, date),
             source: 'pokedata',
             data: JSON.stringify(data),
           },
@@ -319,6 +356,8 @@ const tryImportTournament = async (
   errors: string[],
   cachedLegacyPages: Map<string, string>,
   legacyAliases: Map<string, Set<string>>,
+  event: TournamentFormatEvent,
+  resolveFormat: ResolveTournamentFormat,
 ): Promise<Tournament[]> => {
   console.log(`Trying to import tournament with id: ${index}`);
   const id = String(index).padStart(7, '0');
@@ -355,17 +394,25 @@ const tryImportTournament = async (
     const url = `${POKEDATA_URL}/${id}/${category}/${id}_${capitalize(category)}.json`;
     const name = `${title} - ${capitalize(category)}`;
     const existingTournament = await tournamentRepo.findByName(name);
-    let aliasExists = false;
+    let aliasTournament: Tournament | null = null;
     if (!existingTournament) {
       for (const alias of legacyAliases.get(name) ?? []) {
-        if (await tournamentRepo.findByName(alias)) {
-          aliasExists = true;
+        aliasTournament = await tournamentRepo.findByName(alias);
+        if (aliasTournament) {
           break;
         }
       }
     }
 
-    if (existingTournament || aliasExists) {
+    const existing = existingTournament ?? aliasTournament;
+    if (existing) {
+      await enrichTournamentFormat(
+        existing,
+        event,
+        tournamentRepo,
+        resolveFormat,
+        errors,
+      );
       console.log(`${name} tournament already exists`);
       continue;
     }
@@ -375,7 +422,7 @@ const tryImportTournament = async (
         {
           name,
           season: year ? Number(year) : new Date().getFullYear(),
-          format: 'unknown',
+          format: await resolveFormat(event.title, event.date),
           source: 'pokedata_url',
           data: url,
         },
@@ -393,11 +440,29 @@ const tryImportTournament = async (
   return createdTournaments;
 };
 
-const runTournamentImport = async (): Promise<Tournament[]> => {
+type TournamentImportOptions = { aiGatewayToken?: string };
+
+const runTournamentImport = async (
+  options: TournamentImportOptions,
+): Promise<Tournament[]> => {
   console.log('Fetching tournament data...');
 
   const errors: string[] = [];
   const createdTournaments: Tournament[] = [];
+  const formatService = new TournamentFormatService({
+    token: process.env.AI_GATEWAY_API_KEY || options.aiGatewayToken,
+    onError: (message) => errors.push(message),
+  });
+  const guesses = new Map<string, Promise<string>>();
+  const resolveFormat: ResolveTournamentFormat = (title, date) => {
+    const key = eventKey(title, date);
+    let guess = guesses.get(key);
+    if (!guess) {
+      guess = formatService.guess({ title, date });
+      guesses.set(key, guess);
+    }
+    return guess;
+  };
 
   try {
     const htmlData = await fetchRawData(POKEDATA_URL);
@@ -416,13 +481,18 @@ const runTournamentImport = async (): Promise<Tournament[]> => {
     const cachedLegacyPages = new Map<string, string>();
     const legacyAliases = new Map<string, Set<string>>();
     const ambiguousLegacyIds = new Set<string>();
+    const legacy = legacyEvents(dom.window.document);
+    const legacyById = new Map(
+      [...legacy.values()].flat().map((event) => [event.id, event]),
+    );
     createdTournaments.push(
       ...(await importNewTournaments(
-        dom.window.document,
+        legacy,
         cachedLegacyPages,
         legacyAliases,
         ambiguousLegacyIds,
         errors,
+        resolveFormat,
       )),
     );
 
@@ -441,12 +511,16 @@ const runTournamentImport = async (): Promise<Tournament[]> => {
         }),
       );
       for (const id of batch) {
+        const event = legacyById.get(id);
+        if (!event) throw new Error(`Missing legacy event metadata for ${id}`);
         createdTournaments.push(
           ...(await tryImportTournament(
             Number(id),
             errors,
             cachedLegacyPages,
             legacyAliases,
+            event,
+            resolveFormat,
           )),
         );
       }
@@ -472,11 +546,13 @@ const runTournamentImport = async (): Promise<Tournament[]> => {
   return createdTournaments;
 };
 
-export const importTournamentData = async (): Promise<Tournament[]> => {
+export const importTournamentData = async (
+  options: TournamentImportOptions = {},
+): Promise<Tournament[]> => {
   const release = await acquireTournamentImportLock();
   let failed = false;
   try {
-    return await runTournamentImport();
+    return await runTournamentImport(options);
   } catch (error) {
     failed = true;
     throw error;

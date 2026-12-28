@@ -5,12 +5,14 @@ import { acquireTournamentImportLock } from '../db/tournament-import-lock';
 import TournamentParserFactory, {
   PokedataRawData,
 } from '../services/pokemon/tournament';
+import TournamentFormatService from '../services/pokemon/tournament-format';
 import { Tournament } from '../types/api';
 import { fetchRawData } from '../utils/fetch';
 import { importTournamentData } from './scrap';
 import { createTournamentWithAuth } from './tournament';
 
 const mockSendEmail = jest.fn().mockResolvedValue(undefined);
+const mockGuessFormat = jest.fn().mockResolvedValue('reg h');
 
 jest.mock('../db/DBConnection', () => ({
   __esModule: true,
@@ -22,22 +24,33 @@ jest.mock('../db/models/tournament', () => ({
     findByName() {
       return Promise.resolve(null);
     }
+    updateUnknownFormat() {
+      return Promise.resolve();
+    }
   },
 }));
 jest.mock('../db/tournament-import-lock', () => ({
   acquireTournamentImportLock: jest.fn(),
 }));
-jest.mock('jsdom', () => {
-  const { TextEncoder, TextDecoder } =
-    jest.requireActual<typeof import('util')>('util');
-  Object.assign(globalThis, { TextEncoder, TextDecoder });
-  return jest.requireActual<typeof import('jsdom')>('jsdom');
-});
+jest.mock('jsdom', () => ({
+  JSDOM: class {
+    window: { document: Document };
+    constructor(html: string) {
+      this.window = {
+        document: new DOMParser().parseFromString(html, 'text/html'),
+      };
+    }
+  },
+}));
 jest.mock('../services/email', () => ({
   __esModule: true,
   default: jest.fn().mockImplementation(() => ({ sendEmail: mockSendEmail })),
 }));
 jest.mock('../utils/fetch', () => ({ fetchRawData: jest.fn() }));
+jest.mock('../services/pokemon/tournament-format', () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
 jest.mock('./tournament', () => ({ createTournamentWithAuth: jest.fn() }));
 
 const oldUrl = 'https://pokedata.ovh/standingsVGC';
@@ -105,6 +118,13 @@ describe('importTournamentData', () => {
 
   beforeEach(() => {
     names.clear();
+    mockGuessFormat.mockReset().mockResolvedValue('reg h');
+    jest.mocked(TournamentFormatService).mockImplementation(function (
+      this: TournamentFormatService,
+    ) {
+      this.guess = mockGuessFormat;
+      return this;
+    });
     jest.mocked(acquireTournamentImportLock).mockResolvedValue(releaseLock);
     jest
       .spyOn(TournamentRepository.prototype, 'findByName')
@@ -155,6 +175,7 @@ describe('importTournamentData', () => {
     expect(master).toMatchObject({
       name: "2027 New VGC 's Standings - December 4-6, 2026 - Masters",
       season: 2027,
+      format: 'reg h',
       source: 'pokedata',
     });
     const masterData = JSON.parse(master.data) as PokedataRawData[];
@@ -182,10 +203,150 @@ describe('importTournamentData', () => {
     );
     expect(parsed.teams).toHaveLength(1);
     expect(parsed.teams[0].data).toContain('Thunderbolt');
+    expect(mockGuessFormat).toHaveBeenCalledTimes(1);
+    expect(mockGuessFormat).toHaveBeenCalledWith({
+      title: '2027 New VGC',
+      date: 'December 4-6, 2026',
+    });
 
     createMock.mockClear();
     expect(await importTournamentData()).toEqual([]);
     expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it('reuses educated guesses across divisions and legacy backfill of the same event', async () => {
+    await importTournamentData();
+    expect(mockGuessFormat).toHaveBeenCalledTimes(2);
+    expect(createMock.mock.calls.map(([data]) => data.format)).toEqual([
+      'reg h',
+      'reg h',
+      'reg h',
+      'reg h',
+      'reg h',
+    ]);
+    expect(
+      createMock.mock.calls.find(
+        ([data]) => data.source === 'pokedata_url',
+      )?.[0],
+    ).toMatchObject({
+      name: `${oldTitle} - Seniors`,
+      format: 'reg h',
+    });
+  });
+
+  it('enriches existing unknown records without recreating tournaments or overwriting known formats', async () => {
+    const records = new Map<string, Tournament>();
+    for (const [id, name, format] of [
+      ['1', `${oldTitle} - Masters`, 'reg g'],
+      ['2', `${oldTitle} - Juniors`, 'unknown'],
+      ['3', `${oldTitle} - Seniors`, 'reg g'],
+      [
+        '4',
+        "2027 New VGC 's Standings - December 4-6, 2026 - Masters",
+        'unknown',
+      ],
+      [
+        '5',
+        "2027 New VGC 's Standings - December 4-6, 2026 - Juniors",
+        'unknown',
+      ],
+    ]) {
+      records.set(name, {
+        id,
+        name,
+        format,
+        season: 2026,
+        teams: [],
+        createdAt: '',
+      });
+    }
+    jest
+      .spyOn(TournamentRepository.prototype, 'findByName')
+      .mockImplementation((name) => Promise.resolve(records.get(name) ?? null));
+    const update = jest
+      .spyOn(TournamentRepository.prototype, 'updateUnknownFormat')
+      .mockImplementation((id, format) => {
+        for (const record of records.values()) {
+          if (record.id === id) record.format = format;
+        }
+        return Promise.resolve();
+      });
+
+    expect(await importTournamentData()).toEqual([]);
+    expect(createMock).not.toHaveBeenCalled();
+    expect(mockGuessFormat).toHaveBeenCalledTimes(2);
+    expect(update.mock.calls).toEqual([
+      ['2', 'reg h'],
+      ['4', 'reg h'],
+      ['5', 'reg h'],
+    ]);
+    expect(records.get(`${oldTitle} - Masters`)?.format).toBe('reg g');
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      `${newUrl}/RosterData/1000002.json`,
+    );
+  });
+
+  it('imports tournaments as unknown and emails AI guessing failures', async () => {
+    names.add(`${oldTitle} - Masters`);
+    names.add(`${oldTitle} - Juniors`);
+    names.add(`${oldTitle} - Seniors`);
+    jest.mocked(TournamentFormatService).mockImplementation(function (
+      this: TournamentFormatService,
+      { onError },
+    ) {
+      this.guess = () => {
+        onError('AI Gateway unavailable');
+        return Promise.resolve('unknown');
+      };
+      return this;
+    });
+
+    await expect(importTournamentData()).rejects.toThrow(
+      'Tournament import failed with 1 error(s)',
+    );
+    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(createMock.mock.calls.map(([data]) => data.format)).toEqual([
+      'unknown',
+      'unknown',
+    ]);
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ body: 'AI Gateway unavailable' }),
+    );
+  });
+
+  it('reports failed format updates and continues importing other divisions', async () => {
+    names.add(`${oldTitle} - Masters`);
+    names.add(`${oldTitle} - Juniors`);
+    names.add(`${oldTitle} - Seniors`);
+    const existing: Tournament = {
+      id: 'existing-master',
+      name: "2027 New VGC 's Standings - December 4-6, 2026 - Masters",
+      format: 'unknown',
+      season: 2027,
+      teams: [],
+      createdAt: '',
+    };
+    const findByName = jest.spyOn(TournamentRepository.prototype, 'findByName');
+    const find = findByName.getMockImplementation()!;
+    findByName.mockImplementation((name) =>
+      name === existing.name ? Promise.resolve(existing) : find(name),
+    );
+    jest
+      .spyOn(TournamentRepository.prototype, 'updateUnknownFormat')
+      .mockRejectedValueOnce(new Error('Database update failed'));
+
+    await expect(importTournamentData()).rejects.toThrow(
+      'Tournament import failed with 1 error(s)',
+    );
+    expect(createMock).toHaveBeenCalledTimes(1);
+    expect(createMock.mock.calls[0][0].name).toBe(
+      "2027 New VGC 's Standings - December 4-6, 2026 - Juniors",
+    );
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: `Failed to update format for ${existing.name}: Database update failed`,
+      }),
+    );
   });
 
   it('reports malformed roster data without creating an empty tournament', async () => {

@@ -76,6 +76,14 @@ export default class TournamentRepository
     await this.model.findByIdAndDelete(id);
   }
 
+  async updateUnknownFormat(id: string, format: string): Promise<void> {
+    await this.model.updateOne(
+      { _id: id, format: 'unknown' },
+      { $set: { format } },
+      { runValidators: true },
+    );
+  }
+
   async getAll(
     params?: PaginationParams,
   ): Promise<{ tournaments: Tournament[]; totalItems: number }> {

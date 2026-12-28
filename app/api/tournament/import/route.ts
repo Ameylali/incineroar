@@ -23,7 +23,9 @@ export const GET = async (
   }
 
   try {
-    const tournaments = await importTournamentData();
+    const tournaments = await importTournamentData({
+      aiGatewayToken: req.headers.get('x-vercel-oidc-token') ?? undefined,
+    });
 
     return NextResponse.json({
       message: `Imported ${tournaments.length} tournaments`,
