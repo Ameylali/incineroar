@@ -251,6 +251,220 @@ describe('importTournamentData', () => {
     ]);
   });
 
+  it('matches punctuation, accents, case, and VG aliases to legacy tournaments', async () => {
+    names.add(`${oldTitle} - Masters`);
+    names.add(`${oldTitle} - Seniors`);
+    names.add(`${oldTitle} - Juniors`);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${newUrl}/`
+        ? currentListing.replace('2026 San Juan VGC', '2026 SÁN-JUAN vg')
+        : fetchPage(url),
+    );
+
+    await importTournamentData();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      `${newUrl}/RosterData/1000001.json`,
+    );
+    expect(createMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves previously imported new-source names when matching a legacy event', async () => {
+    names.add("2026 SÁN-JUAN vg 's Standings - March 07, 2026 - Masters");
+    names.add(`${oldTitle} - Juniors`);
+    names.add(`${oldTitle} - Seniors`);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${newUrl}/`
+        ? currentListing.replace('2026 San Juan VGC', '2026 SÁN-JUAN vg')
+        : fetchPage(url),
+    );
+
+    await importTournamentData();
+    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(createMock.mock.calls.map(([data]) => data.name)).not.toContain(
+      `${oldTitle} - Masters`,
+    );
+  });
+
+  it('does not match similar names on different dates', async () => {
+    names.add(`${oldTitle} - Masters`);
+    names.add(`${oldTitle} - Seniors`);
+    names.add(`${oldTitle} - Juniors`);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${newUrl}/`
+        ? currentListing.replace('March 07, 2026', 'March 08, 2026')
+        : fetchPage(url),
+    );
+
+    await importTournamentData();
+    expect(createMock.mock.calls.map(([data]) => data.name)).toContain(
+      "2026 San Juan VGC 's Standings - March 08, 2026 - Masters",
+    );
+  });
+
+  it('reports ambiguous normalized matches rather than guessing', async () => {
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) => {
+      if (url === oldUrl) {
+        return `${listing}<button onclick="location.href='0000002/'">2026 SAN-JUAN VG - March 7, 2026</button>`;
+      }
+      if (url === `${oldUrl}/0000002`) return `<h2>${oldTitle}</h2>`;
+      return fetchPage(url);
+    });
+
+    await expect(importTournamentData()).rejects.toThrow(
+      'Tournament import failed with 1 error(s)',
+    );
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: 'Ambiguous legacy tournament match for 2026 San Juan VGC: 0000001, 0000002',
+      }),
+    );
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      `${newUrl}/RosterData/1000001.json`,
+    );
+    expect(fetchMock).not.toHaveBeenCalledWith(`${oldUrl}/0000001`);
+    expect(fetchMock).not.toHaveBeenCalledWith(`${oldUrl}/0000002`);
+    expect(createMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips legacy matches when multiple new events normalize to the same key', async () => {
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${newUrl}/`
+        ? `${currentListing}<div class="tournament vg">
+             <div class="title">2026 SAN-JUAN VG</div><div class="dates">March 7, 2026</div>
+             <input name="id" value="1000003">
+           </div>`
+        : url === `${newUrl}/1000003`
+          ? detail
+          : fetchPage(url),
+    );
+
+    await expect(importTournamentData()).rejects.toThrow(
+      'Tournament import failed with 2 error(s)',
+    );
+    expect(fetchMock).not.toHaveBeenCalledWith(`${oldUrl}/0000001`);
+    expect(createMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips ambiguous new events even without a legacy match', async () => {
+    names.add(`${oldTitle} - Masters`);
+    names.add(`${oldTitle} - Seniors`);
+    names.add(`${oldTitle} - Juniors`);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${newUrl}/`
+        ? `${currentListing}<div class="tournament vg">
+             <div class="title">2027 NEW VG</div><div class="dates">December 4, 2026</div>
+             <input name="id" value="1000003">
+           </div>`
+        : fetchPage(url),
+    );
+
+    await expect(importTournamentData()).rejects.toThrow(
+      'Tournament import failed with 2 error(s)',
+    );
+    expect(fetchMock).not.toHaveBeenCalledWith(`${newUrl}/1000002`);
+    expect(fetchMock).not.toHaveBeenCalledWith(`${newUrl}/1000003`);
+    expect(createMock).not.toHaveBeenCalled();
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: 'Ambiguous current tournament match for 2027 New VGC: 1000002\nAmbiguous current tournament match for 2027 NEW VG: 1000003',
+      }),
+    );
+  });
+
+  it('does not import legacy divisions covered by an imported combined event', async () => {
+    names.add(`${oldTitle} - Masters`);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    const senior = { ...roster[1], n: 'Senior', d: 'S' };
+    fetchMock.mockImplementation(async (url) => {
+      if (url === `${newUrl}/1000001`) {
+        return '<div class="division"><input name="division" value="Junior-Senior"></div>';
+      }
+      if (url === `${newUrl}/RosterData/1000001.json`) {
+        return JSON.stringify([...roster, senior]);
+      }
+      return fetchPage(url);
+    });
+
+    await importTournamentData();
+    const createdNames = createMock.mock.calls.map(([data]) => data.name);
+    expect(createdNames).toContain(`${oldTitle} - Seniors (Junior-Senior)`);
+    expect(createdNames).not.toContain(`${oldTitle} - Juniors`);
+    expect(createdNames).not.toContain(`${oldTitle} - Seniors`);
+  });
+
+  it('reports a combined event that overlaps existing legacy divisions', async () => {
+    names.add(`${oldTitle} - Masters`);
+    names.add(`${oldTitle} - Juniors`);
+    names.add(`${oldTitle} - Seniors`);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${newUrl}/1000001`
+        ? '<div class="division"><input name="division" value="Junior-Senior"></div>'
+        : fetchPage(url),
+    );
+
+    await expect(importTournamentData()).rejects.toThrow(
+      'Tournament import failed with 1 error(s)',
+    );
+    expect(createMock.mock.calls.map(([data]) => data.name)).not.toContain(
+      `${oldTitle} - Seniors (Junior-Senior)`,
+    );
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: `Combined division ${oldTitle} - Seniors (Junior-Senior) overlaps existing individual divisions: ${oldTitle} - Juniors, ${oldTitle} - Seniors`,
+      }),
+    );
+  });
+
+  it('avoids combined and legacy duplicates of an existing new-source division', async () => {
+    const currentJunior =
+      "2026 San Juan VGC 's Standings - March 07, 2026 - Juniors";
+    names.add(currentJunior);
+    names.add(`${oldTitle} - Seniors`);
+    names.add(`${oldTitle} - Masters`);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${newUrl}/1000001`
+        ? '<div class="division"><input name="division" value="Junior-Senior"></div>'
+        : fetchPage(url),
+    );
+
+    await expect(importTournamentData()).rejects.toThrow(
+      'Tournament import failed with 1 error(s)',
+    );
+    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: `Combined division ${oldTitle} - Seniors (Junior-Senior) overlaps existing individual divisions: ${currentJunior}, ${oldTitle} - Seniors`,
+      }),
+    );
+  });
+
+  it('does not backfill legacy divisions covered by an existing combined event', async () => {
+    names.add(
+      "2026 San Juan VGC 's Standings - March 07, 2026 - Seniors (Junior-Senior)",
+    );
+    names.add(`${oldTitle} - Masters`);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${newUrl}/1000001`
+        ? '<div class="division"><input name="division" value="Junior-Senior"></div>'
+        : fetchPage(url),
+    );
+
+    await importTournamentData();
+    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      `${newUrl}/RosterData/1000001.json`,
+    );
+  });
+
   it('imports combined junior-senior teams under seniors and recognizes Master', async () => {
     names.add(`${oldTitle} - Masters`);
     names.add(`${oldTitle} - Seniors`);

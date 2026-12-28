@@ -77,7 +77,17 @@ const parseDivision = (value: string, id: string) => {
 const eventKey = (title: string, date: string) => {
   const match = date.match(/^([A-Za-z]+)\s+0?(\d{1,2}).*,\s*(\d{4})$/);
   if (!match) throw new Error(`Unrecognized tournament date: ${date}`);
-  return `${title.replace(/\s+/g, ' ').trim()}|${match[1].toLowerCase()}|${Number(match[2])}|${match[3]}`;
+  const normalizedTitle = title
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\bvideo games?\b|\bvg\b/g, 'vgc')
+    .replace(/\bchampionships\b/g, 'championship')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return `${normalizedTitle}|${match[1].toLowerCase()}|${Number(match[2])}|${match[3]}`;
 };
 
 const legacyEvents = (document: Document) => {
@@ -100,6 +110,8 @@ const legacyEvents = (document: Document) => {
 const importNewTournaments = async (
   legacyDocument: Document,
   cachedLegacyPages: Map<string, string>,
+  legacyAliases: Map<string, Set<string>>,
+  ambiguousLegacyIds: Set<string>,
   errors: string[],
 ): Promise<Tournament[]> => {
   const html = await fetchRawData(`${POKEDATA_NEW_URL}/`);
@@ -107,6 +119,16 @@ const importNewTournaments = async (
   const cards = document.querySelectorAll('.tournament.vg');
   if (!cards.length)
     throw new Error('No VGC tournaments found on new standings page');
+
+  const currentKeys = new Map<string, number>();
+  for (const card of cards) {
+    const title = card.querySelector('.title')?.textContent?.trim();
+    const date = card.querySelector('.dates')?.textContent?.trim();
+    if (!title || !date)
+      throw new Error('Invalid tournament card on new standings page');
+    const key = eventKey(title, date);
+    currentKeys.set(key, (currentKeys.get(key) ?? 0) + 1);
+  }
 
   const legacy = legacyEvents(legacyDocument);
   await DBConnection.connect();
@@ -121,6 +143,17 @@ const importNewTournaments = async (
       throw new Error('Invalid tournament card on new standings page');
     }
 
+    const key = eventKey(title, date);
+    const matches = legacy.get(key) ?? [];
+    if (matches.length > 1 || (currentKeys.get(key) ?? 0) > 1) {
+      const error = matches.length
+        ? `Ambiguous legacy tournament match for ${title}: ${matches.join(', ')}`
+        : `Ambiguous current tournament match for ${title}: ${id}`;
+      console.error(error);
+      errors.push(error);
+      for (const id of matches) ambiguousLegacyIds.add(id);
+      continue;
+    }
     const detailHtml = await fetchRawData(`${POKEDATA_NEW_URL}/${id}`);
     const detail = new JSDOM(detailHtml).window.document;
     const divisionInputs = detail.querySelectorAll<HTMLInputElement>(
@@ -130,13 +163,6 @@ const importNewTournaments = async (
       throw new Error(`No divisions found for tournament ${id}`);
     }
 
-    const matches = legacy.get(eventKey(title, date)) ?? [];
-    if (matches.length > 1) {
-      const error = `Ambiguous legacy tournament match for ${title}: ${matches.join(', ')}`;
-      console.error(error);
-      errors.push(error);
-      continue;
-    }
     const legacyId = matches[0];
     let tournamentTitle = `${title} 's Standings - ${date}`;
     if (legacyId) {
@@ -153,7 +179,8 @@ const importNewTournaments = async (
       tournamentTitle = legacyTitle;
     }
 
-    const missing: { codes: string[]; name: string }[] = [];
+    const missing: { codes: string[]; name: string; legacyNames: string[] }[] =
+      [];
     for (const input of divisionInputs) {
       let division: ReturnType<typeof parseDivision>;
       try {
@@ -165,9 +192,54 @@ const importNewTournaments = async (
         continue;
       }
       const name = `${tournamentTitle} - ${division.name}`;
-      if (!(await repository.findByName(name))) {
-        missing.push({ codes: division.codes, name });
+      const currentName = `${title} 's Standings - ${date} - ${division.name}`;
+      const legacyNames =
+        legacyId && division.codes.length > 1
+          ? division.codes.map((code) => {
+              const label = Object.values(divisions).find(
+                (item) => item.code === code,
+              )!.name;
+              return `${tournamentTitle} - ${label}`;
+            })
+          : [];
+
+      const registerAliases = () => {
+        for (const legacyName of legacyNames.length ? legacyNames : [name]) {
+          const aliases = legacyAliases.get(legacyName) ?? new Set<string>();
+          aliases.add(name);
+          aliases.add(currentName);
+          legacyAliases.set(legacyName, aliases);
+        }
+      };
+      if (legacyId && !legacyNames.length) registerAliases();
+      if (
+        (await repository.findByName(name)) ||
+        (currentName !== name && (await repository.findByName(currentName)))
+      ) {
+        if (legacyId) registerAliases();
+        continue;
       }
+
+      const existingDivisionNames: string[] = [];
+      for (const legacyName of legacyNames) {
+        if (await repository.findByName(legacyName)) {
+          existingDivisionNames.push(legacyName);
+        }
+        const currentDivisionName = `${title} 's Standings - ${date}${legacyName.slice(tournamentTitle.length)}`;
+        if (await repository.findByName(currentDivisionName)) {
+          existingDivisionNames.push(currentDivisionName);
+          const aliases = legacyAliases.get(legacyName) ?? new Set<string>();
+          aliases.add(currentDivisionName);
+          legacyAliases.set(legacyName, aliases);
+        }
+      }
+      if (existingDivisionNames.length) {
+        const error = `Combined division ${name} overlaps existing individual divisions: ${existingDivisionNames.join(', ')}`;
+        console.error(error);
+        errors.push(error);
+        continue;
+      }
+      missing.push({ codes: division.codes, name, legacyNames });
     }
     if (!missing.length) continue;
 
@@ -211,6 +283,11 @@ const importNewTournaments = async (
           { strict: true },
         );
         created.push(tournament);
+        for (const legacyName of division.legacyNames) {
+          const aliases = legacyAliases.get(legacyName) ?? new Set<string>();
+          aliases.add(division.name);
+          legacyAliases.set(legacyName, aliases);
+        }
       }
     } catch (err) {
       console.error(`Failed to import tournament ${id}`, err);
@@ -241,6 +318,7 @@ const tryImportTournament = async (
   index: number,
   errors: string[],
   cachedLegacyPages: Map<string, string>,
+  legacyAliases: Map<string, Set<string>>,
 ): Promise<Tournament[]> => {
   console.log(`Trying to import tournament with id: ${index}`);
   const id = String(index).padStart(7, '0');
@@ -277,8 +355,17 @@ const tryImportTournament = async (
     const url = `${POKEDATA_URL}/${id}/${category}/${id}_${capitalize(category)}.json`;
     const name = `${title} - ${capitalize(category)}`;
     const existingTournament = await tournamentRepo.findByName(name);
+    let aliasExists = false;
+    if (!existingTournament) {
+      for (const alias of legacyAliases.get(name) ?? []) {
+        if (await tournamentRepo.findByName(alias)) {
+          aliasExists = true;
+          break;
+        }
+      }
+    }
 
-    if (existingTournament) {
+    if (existingTournament || aliasExists) {
       console.log(`${name} tournament already exists`);
       continue;
     }
@@ -327,16 +414,22 @@ const runTournamentImport = async (): Promise<Tournament[]> => {
       throw new Error('No tournament buttons found on the page');
 
     const cachedLegacyPages = new Map<string, string>();
+    const legacyAliases = new Map<string, Set<string>>();
+    const ambiguousLegacyIds = new Set<string>();
     createdTournaments.push(
       ...(await importNewTournaments(
         dom.window.document,
         cachedLegacyPages,
+        legacyAliases,
+        ambiguousLegacyIds,
         errors,
       )),
     );
 
     for (let i = 0; i < ids.length; i += 5) {
-      const batch = ids.slice(i, i + 5);
+      const batch = ids
+        .slice(i, i + 5)
+        .filter((id) => !ambiguousLegacyIds.has(id));
       await Promise.all(
         batch.map(async (id) => {
           if (!cachedLegacyPages.has(id)) {
@@ -349,7 +442,12 @@ const runTournamentImport = async (): Promise<Tournament[]> => {
       );
       for (const id of batch) {
         createdTournaments.push(
-          ...(await tryImportTournament(Number(id), errors, cachedLegacyPages)),
+          ...(await tryImportTournament(
+            Number(id),
+            errors,
+            cachedLegacyPages,
+            legacyAliases,
+          )),
         );
       }
     }
