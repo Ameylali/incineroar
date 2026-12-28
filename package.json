@@ -37,7 +37,7 @@
     "jsdom": "31.3.0",
     "lodash.escaperegexp": "4.1.2",
     "mongoose": "9.13.7",
-    "next": "^16.5.3",
+    "next": "16.5.3",
     "next-logger": "5.0.2",
     "pino": "10.1.0",
     "pokenode-ts": "1.20.0",

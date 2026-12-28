@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
     qualities: [25, 50, 75, 100],
   },
   experimental: {
+    agentUpgrade: 'security',
     serverActions: {
       allowedOrigins: [...(process.env.ALLOWED_ORIGINS || '').split(',')],
       bodySizeLimit: '2mb',
