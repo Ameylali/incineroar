@@ -65,27 +65,6 @@ Before running this project, make sure you have the following installed:
 
 ### Scheduled tournament import
 
-The importer makes educated guesses of VGC formats using Vercel AI Gateway's
-`nvidia/nemotron-3.5-lightning-free` model. It uses public event titles and dates,
-not verified regulation sources or private user data. Formats are estimates,
-not authoritative labels. Existing listed tournaments with `unknown` formats
-are enriched in place;
-known formats are not overwritten, and a guess is reused across divisions and
-matching old/new events.
-
-Enable Vercel OIDC in the project's Security settings, or set
-`AI_GATEWAY_API_KEY` for the deployed function and local `tournament:run` script.
-The selected model currently has zero token pricing, but access and pricing
-can change; the provider may retain prompts and responses for model improvement.
-Before inference, the job checks the public model catalog for zero input/output
-token prices; if unavailable or nonzero, it logs/reports the issue and does not
-send inference requests. No paid-model fallback is configured, and Vercel
-function usage is separate.
-Each run makes at most 20 AI requests, each with a 10-second timeout, spending
-at most 60 seconds on AI. Remaining unknown records are deferred to later runs.
-AI failures keep the tournament import running with `unknown` and are included
-in failure logging/email. Missing credentials are reported once per run.
-
 The Vercel schedule runs the import on Tuesdays at 00:00 UTC, with Vercel's
 schedule jitter. Set `CRON_SECRET` and `MONGODB_URI` in each deployment
 environment and redeploy after changing them. Set `ADMIN_EMAIL` and

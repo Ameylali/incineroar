@@ -472,7 +472,6 @@ const tryImportTournament = async (
 };
 
 type TournamentImportOptions = {
-  aiGatewayToken?: string;
   signal?: AbortSignal;
 };
 
@@ -484,7 +483,6 @@ const runTournamentImport = async (
   const errors: string[] = [];
   const createdTournaments: Tournament[] = [];
   const formatService = new TournamentFormatService({
-    token: process.env.AI_GATEWAY_API_KEY || options.aiGatewayToken,
     onError: (message) => errors.push(message),
     signal: options.signal,
   });

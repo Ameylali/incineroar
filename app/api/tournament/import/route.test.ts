@@ -71,19 +71,4 @@ describe('scheduled tournament import route', () => {
       .mockRejectedValueOnce(new Error('failed'));
     expect((await GET(request)).status).toBe(500);
   });
-
-  it('passes the deployed function OIDC token to format guessing', async () => {
-    process.env.CRON_SECRET = 'configured-secret';
-    jest.mocked(importTournamentData).mockResolvedValueOnce([]);
-    const request = new NextRequest('http://localhost/api/tournament/import', {
-      headers: {
-        authorization: 'Bearer configured-secret',
-        'x-vercel-oidc-token': 'test-oidc-token',
-      },
-    });
-    expect((await GET(request)).status).toBe(200);
-    expect(importTournamentData).toHaveBeenCalledWith({
-      aiGatewayToken: 'test-oidc-token',
-    });
-  });
 });

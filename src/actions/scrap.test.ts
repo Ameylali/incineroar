@@ -286,20 +286,16 @@ describe('importTournamentData', () => {
     );
   });
 
-  it('imports tournaments as unknown and emails AI guessing failures', async () => {
+  it('imports tournaments as unknown and emails missing format windows', async () => {
     names.add(`${oldTitle} - Masters`);
     names.add(`${oldTitle} - Juniors`);
     names.add(`${oldTitle} - Seniors`);
-    jest.mocked(TournamentFormatService).mockImplementation(function (
-      this: TournamentFormatService,
-      { onError },
-    ) {
-      this.guess = () => {
-        onError('AI Gateway unavailable');
-        return Promise.resolve('unknown');
-      };
-      return this;
-    });
+    const actual = jest.requireActual<
+      typeof import('../services/pokemon/tournament-format')
+    >('../services/pokemon/tournament-format');
+    jest
+      .mocked(TournamentFormatService)
+      .mockImplementation((options) => new actual.default(options));
 
     await expect(importTournamentData()).rejects.toThrow(
       'Tournament import failed with 1 error(s)',
@@ -310,7 +306,9 @@ describe('importTournamentData', () => {
       'unknown',
     ]);
     expect(mockSendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ body: 'AI Gateway unavailable' }),
+      expect.objectContaining({
+        body: 'Could not determine format for 2027 New VGC (December 4-6, 2026): no matching format window',
+      }),
     );
   });
 
