@@ -94,11 +94,14 @@ export default class UserRepository implements BaseRepository<User> {
       teams: [],
       trainings: [],
     });
-    const training = await this.addNewTraining(createdUser.id, defaultTraining);
-    await this.updateTraining(createdUser.id, training.id, {
+    const training = await this.addNewTraining(
+      createdUser.id as string,
+      defaultTraining,
+    );
+    await this.updateTraining(createdUser.id as string, training.id, {
       isDefault: true,
     });
-    return this.getById(createdUser.id);
+    return this.getById(createdUser.id as string);
   }
 
   async exists({
@@ -116,7 +119,7 @@ export default class UserRepository implements BaseRepository<User> {
       return undefined;
     }
 
-    return { username, id: user.id, role: user.role };
+    return { username, id: user.id as string, role: user.role };
   }
 
   async addNewTeam(id: string, team: CreateTeamData): Promise<Team> {
