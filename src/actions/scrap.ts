@@ -42,8 +42,31 @@ const rosterSchema = z.array(
 const divisions = {
   Junior: { code: 'J', name: 'Juniors' },
   Senior: { code: 'S', name: 'Seniors' },
-  Masters: { code: 'M', name: 'Masters' },
+  Master: { code: 'M', name: 'Masters' },
 } as const;
+
+const parseDivision = (value: string, id: string) => {
+  const parts = value.split('-').map((part) => part.trim());
+  const selected = parts.map((part) => {
+    const key = part === 'Masters' ? 'Master' : part;
+    if (!Object.hasOwn(divisions, key)) {
+      throw new Error(`Unknown division ${value} for tournament ${id}`);
+    }
+    return divisions[key as keyof typeof divisions];
+  });
+  if (
+    new Set(selected.map((division) => division.code)).size !== selected.length
+  ) {
+    throw new Error(`Duplicate division ${value} for tournament ${id}`);
+  }
+  const highest = [...selected].sort(
+    (a, b) => ['J', 'S', 'M'].indexOf(b.code) - ['J', 'S', 'M'].indexOf(a.code),
+  )[0];
+  return {
+    codes: selected.map((division) => division.code),
+    name: selected.length === 1 ? highest.name : `${highest.name} (${value})`,
+  };
+};
 
 const eventKey = (title: string, date: string) => {
   const match = date.match(/^([A-Za-z]+)\s+0?(\d{1,2}).*,\s*(\d{4})$/);
@@ -124,15 +147,12 @@ const importNewTournaments = async (
       tournamentTitle = legacyTitle;
     }
 
-    const missing: { code: string; name: string }[] = [];
+    const missing: { codes: string[]; name: string }[] = [];
     for (const input of divisionInputs) {
-      if (!Object.hasOwn(divisions, input.value)) {
-        throw new Error(`Unknown division ${input.value} for tournament ${id}`);
-      }
-      const division = divisions[input.value as keyof typeof divisions];
+      const division = parseDivision(input.value, id);
       const name = `${tournamentTitle} - ${division.name}`;
       if (!(await repository.findByName(name))) {
-        missing.push({ code: division.code, name });
+        missing.push({ codes: division.codes, name });
       }
     }
     if (!missing.length) continue;
@@ -145,7 +165,9 @@ const importNewTournaments = async (
         typeof response === 'string' ? JSON.parse(response) : response,
       );
       for (const division of missing) {
-        const players = roster.filter((player) => player.d === division.code);
+        const players = roster.filter((player) =>
+          division.codes.includes(player.d),
+        );
         if (!players.length || players.some((player) => !player.tl.length)) {
           throw new Error(
             `Missing team data for ${division.name} in tournament ${id}`,

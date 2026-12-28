@@ -249,6 +249,82 @@ describe('importTournamentData', () => {
     ]);
   });
 
+  it('imports combined junior-senior teams under seniors and recognizes Master', async () => {
+    names.add(`${oldTitle} - Masters`);
+    names.add(`${oldTitle} - Seniors`);
+    names.add(`${oldTitle} - Juniors`);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    const senior = { ...roster[1], n: 'Senior', d: 'S' };
+    fetchMock.mockImplementation(async (url) => {
+      if (url === `${newUrl}/1000002`) {
+        return `
+          <div class="division"><input name="division" value="Junior-Senior"></div>
+          <div class="division"><input name="division" value="Master"></div>
+        `;
+      }
+      if (url === `${newUrl}/RosterData/1000002.json`) {
+        return JSON.stringify([...roster, senior]);
+      }
+      return fetchPage(url);
+    });
+
+    await importTournamentData();
+    expect(createMock).toHaveBeenCalledTimes(2);
+    const [combined, masters] = createMock.mock.calls.map(([data]) => data);
+    expect(combined.name).toBe(
+      "2027 New VGC 's Standings - December 4-6, 2026 - Seniors (Junior-Senior)",
+    );
+    expect(JSON.parse(combined.data)).toEqual([
+      expect.objectContaining({ name: 'Junior' }),
+      expect.objectContaining({ name: 'Senior' }),
+    ]);
+    expect(masters.name).toBe(
+      "2027 New VGC 's Standings - December 4-6, 2026 - Masters",
+    );
+    expect(JSON.parse(masters.data)).toEqual([
+      expect.objectContaining({ name: 'Master' }),
+    ]);
+    createMock.mockClear();
+    await importTournamentData();
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it('uses the highest division for a mixed card regardless of ordering', async () => {
+    names.add(`${oldTitle} - Masters`);
+    names.add(`${oldTitle} - Seniors`);
+    names.add(`${oldTitle} - Juniors`);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${newUrl}/1000002`
+        ? '<div class="division"><input name="division" value="Master-Junior"></div>'
+        : fetchPage(url),
+    );
+    await importTournamentData();
+    expect(createMock.mock.calls[0][0].name).toBe(
+      "2027 New VGC 's Standings - December 4-6, 2026 - Masters (Master-Junior)",
+    );
+    expect(JSON.parse(createMock.mock.calls[0][0].data)).toEqual([
+      expect.objectContaining({ name: 'Master' }),
+      expect.objectContaining({ name: 'Junior' }),
+    ]);
+  });
+
+  it('rejects unknown combined divisions instead of importing partial data', async () => {
+    names.add(`${oldTitle} - Masters`);
+    names.add(`${oldTitle} - Seniors`);
+    names.add(`${oldTitle} - Juniors`);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${newUrl}/1000002`
+        ? '<div class="division"><input name="division" value="Junior-Unknown"></div>'
+        : fetchPage(url),
+    );
+    await expect(importTournamentData()).rejects.toThrow(
+      'Unknown division Junior-Unknown for tournament 1000002',
+    );
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
   beforeAll(() => {
     jest.spyOn(PokemonClient.prototype, 'getPokemonById').mockResolvedValue({
       name: 'pikachu',
