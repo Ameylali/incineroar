@@ -99,9 +99,15 @@ schedule starts enabled even if legacy Cron Jobs were disabled. Path schedules
 do not automatically retry failed runs.
 
 The importer uses a MongoDB lease to reject overlapping runs. The route and
-local script have a 300-second limit; if a process terminates without releasing
-its lease, a later run can acquire it after 15 minutes. Keep the execution
-limit shorter than the lease. Verify the duration and imported data after
+local script have a 300-second limit. Locally, Ctrl+C, SIGTERM, and the timeout
+cancel the import and release its own lease before closing MongoDB; cleanup
+waits for any active parsing or database operation to settle. Cancellation
+stops further writes and is not emailed as an import failure.
+An uncatchable termination (such as SIGKILL or a crash) can still leave a lease
+behind; a later run can acquire it after 15 minutes from acquisition. Do not
+delete an unexpired lease unless you have confirmed its owner is no longer
+running, since the local script and deployed job share this lock. Keep the
+execution limit shorter than the lease. Verify the duration and imported data after
 deployment: historical backfills may need additional runs, and path schedules
 do not retry failures automatically.
 

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { execFile } from 'child_process';
 import { Agent } from 'https';
+import { setTimeout as delay } from 'timers/promises';
 import { promisify } from 'util';
 
 const execFileAsync = promisify(execFile);
@@ -28,10 +29,11 @@ const axiosInstance = axios.create({
   },
 });
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 // Fallback method using curl
-const fetchWithCurl = async (url: string): Promise<string> => {
+const fetchWithCurl = async (
+  url: string,
+  signal?: AbortSignal,
+): Promise<string> => {
   try {
     const { stdout } = await execFileAsync(
       'curl',
@@ -47,10 +49,12 @@ const fetchWithCurl = async (url: string): Promise<string> => {
         '--',
         url,
       ],
-      { maxBuffer: 20 * 1024 * 1024 },
+      { maxBuffer: 20 * 1024 * 1024, signal },
     );
+    signal?.throwIfAborted();
     return stdout;
   } catch (error) {
+    signal?.throwIfAborted();
     throw new Error(`Curl failed: ${(error as Error).message}`);
   }
 };
@@ -59,21 +63,27 @@ const fetchWithCurl = async (url: string): Promise<string> => {
 export const fetchRawData = async (
   url: string,
   retries = 3,
+  signal?: AbortSignal,
 ): Promise<string> => {
+  signal?.throwIfAborted();
   let lastError: Error | undefined = undefined;
 
   for (let attempt = 1; attempt <= retries; attempt++) {
+    signal?.throwIfAborted();
     try {
       console.log(`Fetching ${url} - Attempt ${attempt}/${retries}...`);
 
       try {
-        const response = await axiosInstance.get<string>(url);
+        const response = await axiosInstance.get<string>(url, { signal });
+        signal?.throwIfAborted();
         return response.data;
       } catch (_err) {
+        signal?.throwIfAborted();
         console.warn(`Axios failed for ${url}, trying curl fallback...`);
-        return await fetchWithCurl(url);
+        return await fetchWithCurl(url, signal);
       }
     } catch (_error) {
+      signal?.throwIfAborted();
       const error = _error as Error;
       lastError = error;
       console.error(`Fetch attempt ${attempt} failed:`, error);
@@ -81,7 +91,12 @@ export const fetchRawData = async (
       if (attempt < retries) {
         const waitTime = attempt * 5000; // Progressive delay: 5s, 10s, 15s
         console.log(`Waiting ${waitTime}ms before retry...`);
-        await delay(waitTime);
+        try {
+          await delay(waitTime, undefined, { signal });
+        } catch (error) {
+          signal?.throwIfAborted();
+          throw error;
+        }
       }
     }
   }

@@ -102,6 +102,27 @@ describe('educated tournament format guessing', () => {
     expect(onError).toHaveBeenCalledTimes(1);
   });
 
+  it('propagates cancellation during inference without reporting an AI failure', async () => {
+    const controller = new AbortController();
+    const reason = new Error('Cancelled');
+    fetchMock
+      .mockResolvedValueOnce(catalogResponse)
+      .mockImplementationOnce((_url, options) => {
+        controller.abort(reason);
+        expect(options?.signal?.aborted).toBe(true);
+        return Promise.reject(reason);
+      });
+    const onError = jest.fn();
+    const service = new TournamentFormatService({
+      token: 'test-token',
+      signal: controller.signal,
+      onError,
+    });
+
+    await expect(service.guess(event)).rejects.toBe(reason);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('reports an unknown guess with its reason and continues guessing', async () => {
     fetchMock.mockResolvedValueOnce(catalogResponse).mockResolvedValueOnce({
       ok: true,

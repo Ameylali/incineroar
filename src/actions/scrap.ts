@@ -18,6 +18,15 @@ import { createTournamentWithAuth } from './tournament';
 const POKEDATA_URL = 'https://pokedata.ovh/standingsVGC';
 const POKEDATA_NEW_URL = 'https://www.pokedata.ovh/standings2';
 
+const fetchTournamentData = async (url: string, signal?: AbortSignal) => {
+  signal?.throwIfAborted();
+  const data = signal
+    ? await fetchRawData(url, 3, signal)
+    : await fetchRawData(url);
+  signal?.throwIfAborted();
+  return data;
+};
+
 class TournamentImportError extends Error {
   constructor(count: number) {
     super(`Tournament import failed with ${count} error(s)`);
@@ -121,14 +130,18 @@ const enrichTournamentFormat = async (
   repository: TournamentRepository,
   resolveFormat: ResolveTournamentFormat,
   errors: string[],
+  signal?: AbortSignal,
 ) => {
+  signal?.throwIfAborted();
   if (tournament.format !== 'unknown') return;
   try {
     const format = await resolveFormat(event.title, event.date);
+    signal?.throwIfAborted();
     if (format !== 'unknown') {
       await repository.updateUnknownFormat(tournament.id, format);
     }
   } catch (error) {
+    signal?.throwIfAborted();
     const message = `Failed to update format for ${tournament.name}: ${error instanceof Error ? error.message : String(error)}`;
     console.error(message);
     errors.push(message);
@@ -142,8 +155,9 @@ const importNewTournaments = async (
   ambiguousLegacyIds: Set<string>,
   errors: string[],
   resolveFormat: ResolveTournamentFormat,
+  signal?: AbortSignal,
 ): Promise<Tournament[]> => {
-  const html = await fetchRawData(`${POKEDATA_NEW_URL}/`);
+  const html = await fetchTournamentData(`${POKEDATA_NEW_URL}/`, signal);
   const document = new JSDOM(html).window.document;
   const cards = document.querySelectorAll('.tournament.vg');
   if (!cards.length)
@@ -151,6 +165,7 @@ const importNewTournaments = async (
 
   const currentKeys = new Map<string, number>();
   for (const card of cards) {
+    signal?.throwIfAborted();
     const title = card.querySelector('.title')?.textContent?.trim();
     const date = card.querySelector('.dates')?.textContent?.trim();
     if (!title || !date)
@@ -182,7 +197,10 @@ const importNewTournaments = async (
       for (const id of matches) ambiguousLegacyIds.add(id);
       continue;
     }
-    const detailHtml = await fetchRawData(`${POKEDATA_NEW_URL}/${id}`);
+    const detailHtml = await fetchTournamentData(
+      `${POKEDATA_NEW_URL}/${id}`,
+      signal,
+    );
     const detail = new JSDOM(detailHtml).window.document;
     const divisionInputs = detail.querySelectorAll<HTMLInputElement>(
       '.division input[name="division"]',
@@ -196,7 +214,10 @@ const importNewTournaments = async (
     if (legacyId) {
       let legacyHtml = cachedLegacyPages.get(legacyId);
       if (legacyHtml === undefined) {
-        legacyHtml = await fetchRawData(`${POKEDATA_URL}/${legacyId}`);
+        legacyHtml = await fetchTournamentData(
+          `${POKEDATA_URL}/${legacyId}`,
+          signal,
+        );
         cachedLegacyPages.set(legacyId, legacyHtml);
       }
       const legacyTitle = new JSDOM(legacyHtml).window.document.querySelector(
@@ -252,6 +273,7 @@ const importNewTournaments = async (
           repository,
           resolveFormat,
           errors,
+          signal,
         );
         if (legacyId) registerAliases();
         continue;
@@ -281,13 +303,15 @@ const importNewTournaments = async (
     if (!missing.length) continue;
 
     try {
-      const response: unknown = await fetchRawData(
+      const response: unknown = await fetchTournamentData(
         `${POKEDATA_NEW_URL}/RosterData/${id}.json`,
+        signal,
       );
       const roster = rosterSchema.parse(
         typeof response === 'string' ? JSON.parse(response) : response,
       );
       for (const division of missing) {
+        signal?.throwIfAborted();
         const players = roster.filter((player) =>
           division.codes.includes(player.d),
         );
@@ -317,7 +341,7 @@ const importNewTournaments = async (
             source: 'pokedata',
             data: JSON.stringify(data),
           },
-          { strict: true },
+          { strict: true, signal },
         );
         created.push(tournament);
         for (const legacyName of division.legacyNames) {
@@ -327,6 +351,7 @@ const importNewTournaments = async (
         }
       }
     } catch (err) {
+      signal?.throwIfAborted();
       console.error(`Failed to import tournament ${id}`, err);
       errors.push(
         `Failed to import tournament ${id}: ${err instanceof Error ? err.message : String(err)}`,
@@ -358,12 +383,15 @@ const tryImportTournament = async (
   legacyAliases: Map<string, Set<string>>,
   event: TournamentFormatEvent,
   resolveFormat: ResolveTournamentFormat,
+  signal?: AbortSignal,
 ): Promise<Tournament[]> => {
+  signal?.throwIfAborted();
   console.log(`Trying to import tournament with id: ${index}`);
   const id = String(index).padStart(7, '0');
 
   const htmlData =
-    cachedLegacyPages.get(id) ?? (await fetchRawData(`${POKEDATA_URL}/${id}`));
+    cachedLegacyPages.get(id) ??
+    (await fetchTournamentData(`${POKEDATA_URL}/${id}`, signal));
   const dom = new JSDOM(htmlData);
   const [titleElement] = dom.window.document.getElementsByTagName('h2');
   if (!titleElement) {
@@ -391,6 +419,7 @@ const tryImportTournament = async (
   const createdTournaments = [];
 
   for (const category of ['juniors', 'seniors', 'masters']) {
+    signal?.throwIfAborted();
     const url = `${POKEDATA_URL}/${id}/${category}/${id}_${capitalize(category)}.json`;
     const name = `${title} - ${capitalize(category)}`;
     const existingTournament = await tournamentRepo.findByName(name);
@@ -412,6 +441,7 @@ const tryImportTournament = async (
         tournamentRepo,
         resolveFormat,
         errors,
+        signal,
       );
       console.log(`${name} tournament already exists`);
       continue;
@@ -426,10 +456,11 @@ const tryImportTournament = async (
           source: 'pokedata_url',
           data: url,
         },
-        { strict: true },
+        { strict: true, signal },
       );
       createdTournaments.push(tournament);
     } catch (err) {
+      signal?.throwIfAborted();
       console.error(`Failed to import ${url}`, err);
       errors.push(
         `Failed to import ${url}: ${err instanceof Error ? err.message : String(err)}`,
@@ -440,7 +471,10 @@ const tryImportTournament = async (
   return createdTournaments;
 };
 
-type TournamentImportOptions = { aiGatewayToken?: string };
+type TournamentImportOptions = {
+  aiGatewayToken?: string;
+  signal?: AbortSignal;
+};
 
 const runTournamentImport = async (
   options: TournamentImportOptions,
@@ -452,9 +486,11 @@ const runTournamentImport = async (
   const formatService = new TournamentFormatService({
     token: process.env.AI_GATEWAY_API_KEY || options.aiGatewayToken,
     onError: (message) => errors.push(message),
+    signal: options.signal,
   });
   const guesses = new Map<string, Promise<string>>();
   const resolveFormat: ResolveTournamentFormat = (title, date) => {
+    options.signal?.throwIfAborted();
     const key = eventKey(title, date);
     let guess = guesses.get(key);
     if (!guess) {
@@ -465,7 +501,7 @@ const runTournamentImport = async (
   };
 
   try {
-    const htmlData = await fetchRawData(POKEDATA_URL);
+    const htmlData = await fetchTournamentData(POKEDATA_URL, options.signal);
     const dom = new JSDOM(htmlData);
     const ids = [...dom.window.document.querySelectorAll('button')]
       .map(
@@ -493,10 +529,12 @@ const runTournamentImport = async (
         ambiguousLegacyIds,
         errors,
         resolveFormat,
+        options.signal,
       )),
     );
 
     for (let i = 0; i < ids.length; i += 5) {
+      options.signal?.throwIfAborted();
       const batch = ids
         .slice(i, i + 5)
         .filter((id) => !ambiguousLegacyIds.has(id));
@@ -505,7 +543,10 @@ const runTournamentImport = async (
           if (!cachedLegacyPages.has(id)) {
             cachedLegacyPages.set(
               id,
-              await fetchRawData(`${POKEDATA_URL}/${id}`),
+              await fetchTournamentData(
+                `${POKEDATA_URL}/${id}`,
+                options.signal,
+              ),
             );
           }
         }),
@@ -521,15 +562,18 @@ const runTournamentImport = async (
             legacyAliases,
             event,
             resolveFormat,
+            options.signal,
           )),
         );
       }
     }
 
+    options.signal?.throwIfAborted();
     if (errors.length > 0) {
       throw new TournamentImportError(errors.length);
     }
   } catch (err) {
+    options.signal?.throwIfAborted();
     if (!(err instanceof TournamentImportError)) {
       errors.push(
         `Fatal error during tournament import: ${err instanceof Error ? err.message : String(err)}`,
@@ -538,7 +582,7 @@ const runTournamentImport = async (
     console.error('Tournament import failed', err);
     throw err;
   } finally {
-    if (errors.length > 0) {
+    if (errors.length > 0 && !options.signal?.aborted) {
       await notifyImportFailure(errors);
     }
   }
@@ -549,9 +593,11 @@ const runTournamentImport = async (
 export const importTournamentData = async (
   options: TournamentImportOptions = {},
 ): Promise<Tournament[]> => {
+  options.signal?.throwIfAborted();
   const release = await acquireTournamentImportLock();
   let failed = false;
   try {
+    options.signal?.throwIfAborted();
     return await runTournamentImport(options);
   } catch (error) {
     failed = true;

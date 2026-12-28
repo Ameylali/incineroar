@@ -3,7 +3,7 @@ import { z } from 'zod';
 const MODEL = 'nvidia/nemotron-3.5-lightning-free';
 const MAX_REQUESTS = 20;
 const TIME_BUDGET_MS = 60_000;
-const REQUEST_TIMEOUT_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 30_000;
 
 const guessSchema = z.object({
   format: z
@@ -48,16 +48,20 @@ export default class TournamentFormatService {
   private confirmedFree = false;
   private readonly token?: string;
   private readonly onError: (message: string) => void;
+  private readonly signal?: AbortSignal;
 
   constructor({
     token,
     onError,
+    signal,
   }: {
     token?: string;
     onError: (message: string) => void;
+    signal?: AbortSignal;
   }) {
     this.token = token;
     this.onError = onError;
+    this.signal = signal;
   }
 
   private report(message: string) {
@@ -66,6 +70,7 @@ export default class TournamentFormatService {
   }
 
   async guess(event: TournamentFormatEvent): Promise<string> {
+    this.signal?.throwIfAborted();
     if (this.disabled) return 'unknown';
     if (!this.token) {
       this.disabled = true;
@@ -87,9 +92,12 @@ export default class TournamentFormatService {
     this.requests++;
     const started = Date.now();
     try {
-      const signal = AbortSignal.timeout(
+      const timeout = AbortSignal.timeout(
         Math.min(REQUEST_TIMEOUT_MS, TIME_BUDGET_MS - this.elapsed),
       );
+      const signal = this.signal
+        ? AbortSignal.any([this.signal, timeout])
+        : timeout;
       if (!this.confirmedFree) {
         try {
           const catalogResponse = await fetch(
@@ -117,6 +125,7 @@ export default class TournamentFormatService {
           }
           this.confirmedFree = true;
         } catch (error) {
+          this.signal?.throwIfAborted();
           this.disabled = true;
           throw error;
         }
@@ -188,6 +197,7 @@ export default class TournamentFormatService {
       }
       return guess.format;
     } catch (error) {
+      this.signal?.throwIfAborted();
       this.report(
         `Failed to guess format for ${event.title} (${event.date}): ${error instanceof Error ? error.message : String(error)}`,
       );

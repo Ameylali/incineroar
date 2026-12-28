@@ -377,6 +377,50 @@ describe('importTournamentData', () => {
     expect(releaseLock).toHaveBeenCalled();
   });
 
+  it('does not acquire a lock for an already cancelled import', async () => {
+    const controller = new AbortController();
+    const reason = new Error('Cancelled');
+    controller.abort(reason);
+
+    await expect(
+      importTournamentData({ signal: controller.signal }),
+    ).rejects.toBe(reason);
+    expect(acquireTournamentImportLock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('releases the lock when cancelled while acquiring it', async () => {
+    const controller = new AbortController();
+    const reason = new Error('Cancelled');
+    jest.mocked(acquireTournamentImportLock).mockImplementationOnce(() => {
+      controller.abort(reason);
+      return Promise.resolve(releaseLock);
+    });
+
+    await expect(
+      importTournamentData({ signal: controller.signal }),
+    ).rejects.toBe(reason);
+    expect(releaseLock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('releases the lock after cancellation without importing or emailing a failure', async () => {
+    const controller = new AbortController();
+    const reason = new Error('Cancelled');
+    fetchMock.mockImplementationOnce(() => {
+      controller.abort(reason);
+      return Promise.resolve(listing);
+    });
+
+    await expect(
+      importTournamentData({ signal: controller.signal }),
+    ).rejects.toBe(reason);
+    expect(fetchMock).toHaveBeenCalledWith(oldUrl, 3, controller.signal);
+    expect(releaseLock).toHaveBeenCalledTimes(1);
+    expect(createMock).not.toHaveBeenCalled();
+    expect(mockSendEmail).not.toHaveBeenCalled();
+  });
+
   it('preserves the import error when releasing the lock also fails', async () => {
     fetchMock.mockRejectedValueOnce(new Error('upstream failed'));
     releaseLock.mockRejectedValueOnce(new Error('lock release failed'));
