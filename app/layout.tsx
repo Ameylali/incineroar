@@ -1,48 +1,51 @@
-'use client';
-
 import './globals.css';
-import '@ant-design/v5-patch-for-react-19';
 
-import { StyleProvider } from '@ant-design/cssinjs';
-import { AntdRegistry } from '@ant-design/nextjs-registry';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
-import { App } from 'antd';
-import ConfigProvider from 'antd/es/config-provider';
+import { Metadata } from 'next';
 import { ReactNode } from 'react';
 
-import useTitle from '@/src/hooks/useTitle';
-import { queryClient } from '@/src/utils/query-clients';
-import { theme } from '@/src/utils/theme';
+import {
+  canIndexSite,
+  getSiteUrl,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+} from '@/src/utils/seo';
 
-const ProvidersWrapper = ({ children }: Readonly<{ children: ReactNode }>) => {
-  return (
-    <QueryClientProvider client={queryClient}>
-      <ConfigProvider theme={theme}>
-        <StyleProvider layer>
-          <App component={false}>{children}</App>
-        </StyleProvider>
-      </ConfigProvider>
-      {process.env.NEXT_PUBLIC_ENVIRONMENT === 'dev' && <ReactQueryDevtools />}
-    </QueryClientProvider>
-  );
+import Providers from './Providers';
+
+export const metadata: Metadata = {
+  metadataBase: getSiteUrl(),
+  applicationName: SITE_NAME,
+  title: {
+    default: `${SITE_NAME} - Pokémon VGC Tools`,
+    template: `%s - ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  robots: { index: canIndexSite(), follow: true },
+  openGraph: {
+    type: 'website',
+    locale: 'en_US',
+    siteName: SITE_NAME,
+    title: `${SITE_NAME} - Pokémon VGC Tools`,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: `${SITE_NAME} - Pokémon VGC Tools`,
+    description: SITE_DESCRIPTION,
+  },
 };
 
 const RootLayout = ({
   children,
 }: Readonly<{
-  children: React.ReactNode;
+  children: ReactNode;
 }>) => {
-  useTitle();
-
   return (
     <html lang="en">
       <body>
-        <AntdRegistry>
-          <ProvidersWrapper>{children}</ProvidersWrapper>
-        </AntdRegistry>
+        <Providers>{children}</Providers>
         <Analytics />
         <SpeedInsights />
       </body>
