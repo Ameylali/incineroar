@@ -11,6 +11,7 @@ import {
 } from '@/src/hooks/training-queries';
 import { Battle, Training } from '@/src/types/api';
 import { withKeys } from '@/src/utils/antd-adapters';
+import { isOptimisticRecord } from '@/src/utils/optimistic-update';
 
 const TableComponent = Table<Training | Battle>;
 
@@ -20,7 +21,7 @@ interface BattleActionsMenuProps {
 }
 
 const BattleActionsMenu = ({ training, battle }: BattleActionsMenuProps) => {
-  const { mutate } = useDeleteBattleMutation(training.id, battle.id);
+  const { mutate, isPending } = useDeleteBattleMutation(training.id, battle.id);
   const router = useRouter();
   const ITEMS: MenuProps['items'] = [
     {
@@ -46,7 +47,11 @@ const BattleActionsMenu = ({ training, battle }: BattleActionsMenuProps) => {
 
   return (
     <Dropdown menu={{ items: ITEMS }}>
-      <Button shape="circle" icon={<MoreOutlined />} />
+      <Button
+        shape="circle"
+        icon={<MoreOutlined />}
+        disabled={isPending || isOptimisticRecord(battle)}
+      />
     </Dropdown>
   );
 };
@@ -60,7 +65,7 @@ const TrainingActionsMenu = ({
   training,
   onEditTraining,
 }: TrainingActionsMenuProps) => {
-  const { mutate } = useDeleteTrainingMutation(training.id);
+  const { mutate, isPending } = useDeleteTrainingMutation(training.id);
   const ITEMS: MenuProps['items'] = [
     {
       label: 'Edit',
@@ -76,7 +81,11 @@ const TrainingActionsMenu = ({
 
   return (
     <Dropdown menu={{ items: ITEMS }}>
-      <Button shape="circle" icon={<MoreOutlined />} />
+      <Button
+        shape="circle"
+        icon={<MoreOutlined />}
+        disabled={isPending || isOptimisticRecord(training)}
+      />
     </Dropdown>
   );
 };
@@ -123,9 +132,12 @@ const TrainingsOrBattlesTable = ({
       title: 'Training',
       dataIndex: 'name',
       key: 'name',
-      render: (name, trainingOrBattle) => (
-        <Link href={getTrainingOrBattlePath(trainingOrBattle)}>{name}</Link>
-      ),
+      render: (name, trainingOrBattle) =>
+        isOptimisticRecord(trainingOrBattle) ? (
+          <span>{trainingOrBattle.name} (Saving...)</span>
+        ) : (
+          <Link href={getTrainingOrBattlePath(trainingOrBattle)}>{name}</Link>
+        ),
     },
     {
       title: 'Season',
@@ -166,7 +178,10 @@ const TrainingsOrBattlesTable = ({
           },
           getCheckboxProps: (record) => ({
             // Disable selection for battles and default trainings
-            disabled: 'turns' in record || record.isDefault,
+            disabled:
+              'turns' in record ||
+              record.isDefault ||
+              isOptimisticRecord(record),
             name: record.name,
           }),
         }

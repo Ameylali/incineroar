@@ -12,6 +12,7 @@ import { usePagination } from '@/src/hooks/usePagination';
 import useUserQuery from '@/src/hooks/useUserQuery';
 import { Tournament } from '@/src/types/api';
 import { withKeys } from '@/src/utils/antd-adapters';
+import { isOptimisticRecord } from '@/src/utils/optimistic-update';
 
 import AddTournament from '../components/AddTournament';
 import { TOURNAMENT_COLUMNS } from '../components/TournamentColumns';
@@ -23,9 +24,14 @@ interface ActionsMenuProps {
 }
 
 const ActionsMenu = ({ tournament }: ActionsMenuProps) => {
-  const { mutate } = useDeleteTournamentMutation(tournament.id);
+  const { mutate, isPending } = useDeleteTournamentMutation(tournament.id);
   return (
-    <Button shape="circle" icon={<DeleteOutlined />} onClick={() => mutate()} />
+    <Button
+      shape="circle"
+      icon={<DeleteOutlined />}
+      onClick={() => mutate()}
+      disabled={isPending || isOptimisticRecord(tournament)}
+    />
   );
 };
 

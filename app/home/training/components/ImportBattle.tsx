@@ -1,4 +1,5 @@
 import { InboxOutlined, PlusCircleOutlined } from '@ant-design/icons';
+import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Form, Input, Modal, Select } from 'antd';
 import { useWatch } from 'antd/es/form/Form';
 import FormItem from 'antd/es/form/FormItem';
@@ -6,7 +7,7 @@ import Dragger, { type DraggerProps } from 'antd/es/upload/Dragger';
 import { useEffect, useMemo, useState } from 'react';
 
 import { SHOWDOWN_USERNAME } from '@/src/constants/localstorage-keys';
-import { TrainingKeys } from '@/src/constants/query-keys';
+import { optimisticBattles } from '@/src/hooks/optimistic-mutations';
 import useFormAction, { getValidateStatus } from '@/src/hooks/useFormAction';
 import { Training } from '@/src/types/api';
 import {
@@ -15,7 +16,7 @@ import {
   ImportBattlesFormData,
 } from '@/src/types/form';
 import { readFile } from '@/src/utils/file';
-import { queryClient } from '@/src/utils/query-clients';
+import { optimisticId } from '@/src/utils/optimistic-update';
 
 import { importBattles } from '../actions';
 import { parseFile } from './parseFile';
@@ -39,6 +40,7 @@ export const ImportBattlesModal = ({
   isOpen,
   training,
 }: ImportBattlesModalProps) => {
+  const queryClient = useQueryClient();
   const INITIAL_STATE: FormActionState<
     ImportBattlesFormData & { username: string }
   > = {
@@ -51,7 +53,28 @@ export const ImportBattlesModal = ({
     },
   };
   const { state, form, onFinish, isPending } =
-    useFormAction<ImportBattlesFormData>(INITIAL_STATE, importBattles);
+    useFormAction<ImportBattlesFormData>(
+      INITIAL_STATE,
+      importBattles,
+      (values) =>
+        optimisticBattles(
+          queryClient,
+          training.id,
+          values.battles.map((battle) => {
+            const id = optimisticId();
+            return {
+              id,
+              battle: {
+                id,
+                name: battle.name,
+                notes: '',
+                turns: [],
+                createdAt: new Date().toISOString(),
+              },
+            };
+          }),
+        ),
+    );
   const [files, setFiles] = useState<DraggerProps['fileList']>([]);
   const source = useWatch('source', form);
   const username = useWatch('username', form) as string | undefined;
@@ -96,15 +119,6 @@ export const ImportBattlesModal = ({
       }
       closeModal();
       form.resetFields();
-      const trainingId = training.id;
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: TrainingKeys.trainings() }),
-        trainingId
-          ? queryClient.invalidateQueries({
-              queryKey: TrainingKeys.training(trainingId),
-            })
-          : Promise.resolve(),
-      ]).catch((reason) => console.warn('Failed to invalidate query', reason));
     }
   }, [state.success, closeModal, form, training, username]);
 

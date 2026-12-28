@@ -3,6 +3,15 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   allowedDevOrigins: ['127.0.0.1', 'localhost'],
   typedRoutes: true,
+  headers: () =>
+    Promise.resolve(
+      ['/api/:path*', '/home/:path*', '/auth/:path*', '/dev/:path*'].map(
+        (source) => ({
+          source,
+          headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+        }),
+      ),
+    ),
   images: {
     remotePatterns: [
       {

@@ -1,6 +1,7 @@
 import { Training } from '@/src/types/api';
 import { ImportBattlesFormData } from '@/src/types/form';
 import { itShouldContainFormItems } from '@/src/utils/jest';
+import { QueryClientWrap } from '@/src/utils/jest-ui';
 
 import { ImportBattlesModal } from './ImportBattle';
 
@@ -41,6 +42,10 @@ describe('ImportBattle', () => {
   itShouldContainFormItems({
     formData,
     formName: 'importBattles',
-    component: <Component />,
+    component: (
+      <QueryClientWrap>
+        <Component />
+      </QueryClientWrap>
+    ),
   });
 });
