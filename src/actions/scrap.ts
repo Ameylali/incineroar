@@ -20,6 +20,12 @@ class TournamentImportError extends Error {
   }
 }
 
+class UnknownDivisionError extends Error {
+  constructor(value: string, id: string) {
+    super(`Unknown division ${value} for tournament ${id}`);
+  }
+}
+
 const rosterSchema = z.array(
   z.object({
     n: z.string().min(1),
@@ -50,7 +56,7 @@ const parseDivision = (value: string, id: string) => {
   const selected = parts.map((part) => {
     const key = part === 'Masters' ? 'Master' : part;
     if (!Object.hasOwn(divisions, key)) {
-      throw new Error(`Unknown division ${value} for tournament ${id}`);
+      throw new UnknownDivisionError(value, id);
     }
     return divisions[key as keyof typeof divisions];
   });
@@ -149,7 +155,15 @@ const importNewTournaments = async (
 
     const missing: { codes: string[]; name: string }[] = [];
     for (const input of divisionInputs) {
-      const division = parseDivision(input.value, id);
+      let division: ReturnType<typeof parseDivision>;
+      try {
+        division = parseDivision(input.value, id);
+      } catch (error) {
+        if (!(error instanceof UnknownDivisionError)) throw error;
+        console.error(error.message);
+        errors.push(error.message);
+        continue;
+      }
       const name = `${tournamentTitle} - ${division.name}`;
       if (!(await repository.findByName(name))) {
         missing.push({ codes: division.codes, name });

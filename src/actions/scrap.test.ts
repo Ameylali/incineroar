@@ -10,6 +10,8 @@ import { fetchRawData } from '../utils/fetch';
 import { importTournamentData } from './scrap';
 import { createTournamentWithAuth } from './tournament';
 
+const mockSendEmail = jest.fn().mockResolvedValue(undefined);
+
 jest.mock('../db/DBConnection', () => ({
   __esModule: true,
   default: { connect: jest.fn() },
@@ -33,7 +35,7 @@ jest.mock('jsdom', () => {
 });
 jest.mock('../services/email', () => ({
   __esModule: true,
-  default: jest.fn().mockImplementation(() => ({ sendEmail: jest.fn() })),
+  default: jest.fn().mockImplementation(() => ({ sendEmail: mockSendEmail })),
 }));
 jest.mock('../utils/fetch', () => ({ fetchRawData: jest.fn() }));
 jest.mock('./tournament', () => ({ createTournamentWithAuth: jest.fn() }));
@@ -309,20 +311,67 @@ describe('importTournamentData', () => {
     ]);
   });
 
-  it('rejects unknown combined divisions instead of importing partial data', async () => {
+  it('reports unknown divisions and continues importing other divisions and tournaments', async () => {
+    names.add(`${oldTitle} - Seniors`);
+    names.add(`${oldTitle} - Juniors`);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${newUrl}/1000001`
+        ? `
+          <div class="division"><input name="division" value="Other"></div>
+          <div class="division"><input name="division" value="Junior-Unknown"></div>
+          <div class="division"><input name="division" value="Masters"></div>
+        `
+        : fetchPage(url),
+    );
+    await expect(importTournamentData()).rejects.toThrow(
+      'Tournament import failed with 2 error(s)',
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      'Unknown division Other for tournament 1000001',
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      'Unknown division Junior-Unknown for tournament 1000001',
+    );
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: [
+          'Unknown division Other for tournament 1000001',
+          'Unknown division Junior-Unknown for tournament 1000001',
+        ].join('\n'),
+      }),
+    );
+    expect(createMock.mock.calls.map(([data]) => data.name)).toEqual([
+      `${oldTitle} - Masters`,
+      "2027 New VGC 's Standings - December 4-6, 2026 - Masters",
+      "2027 New VGC 's Standings - December 4-6, 2026 - Juniors",
+    ]);
+    expect(releaseLock).toHaveBeenCalled();
+  });
+
+  it('skips fetching a roster when every division is unknown', async () => {
     names.add(`${oldTitle} - Masters`);
     names.add(`${oldTitle} - Seniors`);
     names.add(`${oldTitle} - Juniors`);
     const fetchPage = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation(async (url) =>
-      url === `${newUrl}/1000002`
-        ? '<div class="division"><input name="division" value="Junior-Unknown"></div>'
+      url === `${newUrl}/1000001`
+        ? '<div class="division"><input name="division" value="Other"></div>'
         : fetchPage(url),
     );
+
     await expect(importTournamentData()).rejects.toThrow(
-      'Unknown division Junior-Unknown for tournament 1000002',
+      'Tournament import failed with 1 error(s)',
     );
-    expect(createMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      `${newUrl}/RosterData/1000001.json`,
+    );
+    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: 'Unknown division Other for tournament 1000001',
+      }),
+    );
   });
 
   beforeAll(() => {
