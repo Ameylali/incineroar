@@ -75,7 +75,18 @@ export default class UserRepository implements BaseRepository<User> {
     return user.toObject();
   }
 
+  /** Also deletes the teams, trainings and battles of the account. */
   async deleteById(id: string) {
+    const user = await this.model.findById(id);
+    if (!user) return null;
+    await user.populate(['teams', 'trainings']);
+    // the account goes last, so that a failed deletion can be retried
+    await Promise.all([
+      ...user.teams.map((team) => this.teamRepository.deleteById(team.id)),
+      ...user.trainings.map((training) =>
+        this.trainingRepository.deleteById(training.id),
+      ),
+    ]);
     return await this.model.findByIdAndDelete(id);
   }
 

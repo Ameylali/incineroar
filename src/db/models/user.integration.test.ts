@@ -1,3 +1,5 @@
+import mongoose from 'mongoose';
+
 import { setupTestDatabase } from '@/src/test-utils/database';
 import { CreateTeamData } from '@/src/types/api';
 
@@ -59,6 +61,42 @@ describe('UserRepository', () => {
       role: 'user',
     });
     await expect(signUp('Dawn')).resolves.toMatchObject({ username: 'Dawn' });
+  });
+
+  it('deletes everything an account owns along with it', async () => {
+    const users = new UserRepository();
+    const addData = async (username: string) => {
+      const { id } = await signUp(username);
+      const { id: teamId } = await users.addNewTeam(id, team);
+      const trainings = await users.getTrainings(id);
+      const { id: battleId } = await users.addNewBattle(id, trainings[0].id, {
+        name: 'Game 1',
+        notes: '',
+        turns: [],
+      });
+      return {
+        id,
+        documents: {
+          Team: teamId,
+          Training: trainings[0].id,
+          Battle: battleId,
+        },
+      };
+    };
+    const countDocuments = async (documents: Record<string, string>) => {
+      let count = 0;
+      for (const [model, _id] of Object.entries(documents)) {
+        count += await mongoose.models[model].countDocuments({ _id });
+      }
+      return count;
+    };
+    const leaving = await addData('Gary');
+    const staying = await addData('Tracey');
+
+    await users.deleteById(leaving.id);
+
+    expect(await countDocuments(leaving.documents)).toBe(0);
+    expect(await countDocuments(staying.documents)).toBe(3);
   });
 
   it('only lets the owner delete a team', async () => {
