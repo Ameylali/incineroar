@@ -5,6 +5,7 @@ import { Button, Col, Dropdown, Row, Table, TableProps } from 'antd';
 import Link from 'next/link';
 import { useState } from 'react';
 
+import TableEmpty from '@/src/components/TableEmpty';
 import TeamPreview from '@/src/components/TeamPreview';
 import { useDeleteTeamMutation } from '@/src/hooks/team-queries';
 import useUserQuery from '@/src/hooks/useUserQuery';
@@ -111,6 +112,11 @@ const Page = () => {
                 b.createdAt.localeCompare(a.createdAt),
               ),
             )}
+            locale={{
+              emptyText: (
+                <TableEmpty description='No teams yet. Use "Import team" to add one.' />
+              ),
+            }}
           />
         </Col>
       </Row>

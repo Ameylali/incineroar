@@ -113,6 +113,11 @@ const Page = () => {
             trainingsAndBattles={trainingsAndBattles}
             onEditTraining={setSelectedTraining}
             training={defaultTraining ?? fallbackDefaultTraining}
+            emptyDescription={
+              defaultTraining
+                ? 'No trainings or battles yet. Use "Add training" or "New battle" to start.'
+                : 'No trainings yet. Use "Add training" to create one.'
+            }
             enableRowSelection={true}
             selectedRowKeys={selectedRowKeys}
             onSelectionChange={handleSelectionChange}

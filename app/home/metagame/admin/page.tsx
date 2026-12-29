@@ -16,6 +16,7 @@ import { isOptimisticRecord } from '@/src/utils/optimistic-update';
 
 import AddTournament from '../components/AddTournament';
 import { TOURNAMENT_COLUMNS } from '../components/TournamentColumns';
+import TournamentsEmpty from '../components/TournamentsEmpty';
 
 const TournamentsTable = Table<Tournament>;
 
@@ -58,7 +59,8 @@ const COLUMNS: TableProps<Tournament>['columns'] = [
 const Page = () => {
   const { paginationParams, handleTableChange, paginationProps } =
     usePagination<Tournament>();
-  const { isLoading, data } = useTournamentsQuery(paginationParams);
+  const { isLoading, isError, isFetching, data, refetch } =
+    useTournamentsQuery(paginationParams);
   const { data: user } = useUserQuery();
 
   if (user.role !== 'admin') {
@@ -75,9 +77,20 @@ const Page = () => {
       <Row>
         <Col span={24}>
           <TournamentsTable
-            loading={isLoading}
+            loading={isLoading || (isError && isFetching)}
             columns={COLUMNS}
-            dataSource={data ? withKeys(data.tournaments) : []}
+            dataSource={data && withKeys(data.tournaments)}
+            locale={{
+              emptyText: (
+                <TournamentsEmpty
+                  isError={isError}
+                  onRetry={() => void refetch()}
+                  emptyDescription={
+                    'No tournaments yet. Use "Add tournament" to import one.'
+                  }
+                />
+              ),
+            }}
             pagination={{
               ...paginationProps,
               total: data?.totalItems || 0,

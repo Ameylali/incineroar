@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Key } from 'react';
 
+import TableEmpty from '@/src/components/TableEmpty';
 import {
   useDeleteBattleMutation,
   useDeleteTrainingMutation,
@@ -107,6 +108,7 @@ interface TrainingsOrBattlesTableProps {
   trainingsAndBattles: (Training | Battle)[];
   isLoading?: boolean;
   training: Training;
+  emptyDescription: string;
   enableRowSelection?: boolean;
   selectedRowKeys?: Key[];
   onSelectionChange?: (
@@ -120,6 +122,7 @@ const TrainingsOrBattlesTable = ({
   training,
   trainingsAndBattles,
   isLoading,
+  emptyDescription,
   enableRowSelection = false,
   selectedRowKeys = [],
   onSelectionChange,
@@ -211,6 +214,7 @@ const TrainingsOrBattlesTable = ({
       columns={COLUMNS}
       dataSource={withKeys(trainingsAndBattles)}
       rowSelection={rowSelection}
+      locale={{ emptyText: <TableEmpty description={emptyDescription} /> }}
     />
   );
 };

@@ -47,6 +47,7 @@ const BattlesTab = ({ training }: BattlesTabProps) => {
       )}
       onEditTraining={() => {}}
       training={training}
+      emptyDescription='No battles yet. Use "New battle" or "Import battle" to add one.'
     />
   );
 };

@@ -1,4 +1,4 @@
-import { Tabs, TabsProps } from 'antd';
+import { Alert, Tabs, TabsProps } from 'antd';
 
 import useIsMobile from '@/src/hooks/useIsMobile';
 import {
@@ -133,6 +133,23 @@ export const KeyActionsTab = ({ keyActions }: KeyActionsTabProps) => {
   ];
 
   return <Tabs tabPosition={isMobile ? 'top' : 'left'} items={items} />;
+};
+
+export const NoBattlesAlert = ({
+  analysis,
+}: {
+  analysis: TrainingAnalytics;
+}) => {
+  if (analysis.matchups.all.length > 0) return null;
+  return (
+    <Alert
+      className="mb-3"
+      type="info"
+      showIcon
+      message="No battles to analyze yet"
+      description="Add battles to see matchup, Pokémon and key action statistics."
+    />
+  );
 };
 
 export const createAnalyticsTabItems = (
