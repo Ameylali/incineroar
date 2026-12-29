@@ -21,8 +21,15 @@ controls, low contrast and invalid list markup.
   app's `@ant-design/icons` 6 in the same layer as the copy that antd 5 ships.
   Without both, the icon styles leave the layer and status icons lose their
   color.
+- A tab list may only contain tabs, so editable tabs use `hideAdd` and render
+  their add button beside the tab bar through `renderTabBar`.
 
 ## Known issues
 
-axe still reports two problems inside antd: editable tabs
-(`aria-required-children`) and required selects (`aria-allowed-attr`).
+axe reports two problems that come from antd 5 itself:
+
+- When tabs overflow, antd puts its "more" button inside the tab list
+  (`aria-required-children`).
+- A `Select` in a required `Form.Item` puts `aria-required` on its wrapper as
+  well as on its combobox (`aria-allowed-attr`). Screen readers still announce
+  the combobox as required. No form has a required `Select` today.
