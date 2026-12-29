@@ -29,7 +29,16 @@ const config: Config = {
   collectCoverage: true,
 
   // An array of glob patterns indicating a set of files for which coverage information should be collected
-  // collectCoverageFrom: undefined,
+  // count untested files too, not only the ones the tests import
+  collectCoverageFrom: [
+    'app/**/*.{ts,tsx}',
+    'src/**/*.{ts,tsx}',
+    'proxy.ts',
+    '!**/*.test.{ts,tsx}',
+    '!**/*.d.ts',
+    '!src/test-utils/**',
+    '!src/utils/jest{,-ui}.{ts,tsx}',
+  ],
 
   // The directory where Jest should output its coverage files
   coverageDirectory: 'coverage',
