@@ -83,6 +83,12 @@ export default class UserRepository implements BaseRepository<User> {
     return !!(await this.model.exists({ username: usernamePattern(username) }));
   }
 
+  async findAccount(id: string): Promise<UnsensitiveUserData | undefined> {
+    const user = await this.model.findById(id).select('username role');
+    if (!user) return undefined;
+    return { id: user.id as string, username: user.username, role: user.role };
+  }
+
   async create(user: SignUpData, role?: User['role']) {
     if (await this.isUsernameTaken(user.username)) {
       throw new UserAlreadyExistsError(user);

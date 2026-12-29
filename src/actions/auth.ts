@@ -14,7 +14,12 @@ export const signInDataSchema = z.object({
   password: z.string().min(1).max(200),
 }) satisfies ZodType<SignInData>;
 
-export const verifyUserAuth = async (
+/**
+ * Checks the session token only, so its claims can be outdated. Use it where a
+ * database query is not worth it; anything that reads or writes data needs
+ * verifyUserAuth.
+ */
+export const verifySessionToken = async (
   req?: NextRequest,
 ): Promise<UnsensitiveUserData> => {
   const authService = new AuthService();
@@ -35,6 +40,19 @@ export const verifyUserAuth = async (
     throw new UnauthorizedError();
   }
   return verifyResult.user;
+};
+
+/** The signed-in account as stored now: deleted and demoted users lose access. */
+export const verifyUserAuth = async (
+  req?: NextRequest,
+): Promise<UnsensitiveUserData> => {
+  const { id } = await verifySessionToken(req);
+  await DBConnection.connect();
+  const account = await new UserRepository().findAccount(id);
+  if (!account) {
+    throw new UnauthenticatedError();
+  }
+  return account;
 };
 
 export const authenticateUser = async (userCredentials: SignInData) => {

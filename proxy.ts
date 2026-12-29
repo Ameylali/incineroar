@@ -2,7 +2,7 @@ import { Route } from 'next';
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 
-import { verifyUserAuth } from './src/actions/auth';
+import { verifySessionToken } from './src/actions/auth';
 
 const protectedRoutes: Route[] = ['/home'];
 const authRoute: Route = '/auth';
@@ -24,7 +24,7 @@ const protectedRouteProxy = async (req: NextRequest) => {
     return NextResponse.redirect(new URL('/auth', req.nextUrl));
   }
   try {
-    await verifyUserAuth();
+    await verifySessionToken();
   } catch (err) {
     console.error('Invalid jwt', err);
     cookieStore.delete('jwt');

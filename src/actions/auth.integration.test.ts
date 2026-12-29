@@ -1,15 +1,25 @@
 import { importPKCS8, SignJWT } from 'jose';
+import mongoose from 'mongoose';
 import { cookies } from 'next/headers';
 import { NextRequest } from 'next/server';
 
+import UserRepository from '@/src/db/models/user';
 import AuthService from '@/src/services/auth';
 import { setupJwtKeys } from '@/src/test-utils/auth';
+import { setupTestDatabase } from '@/src/test-utils/database';
+import { UnsensitiveUserData } from '@/src/types/api';
 
 import { UnauthenticatedError, verifyUserAuth } from './auth';
 
 jest.mock('next/headers', () => ({ cookies: jest.fn() }));
 
-const user = { id: 'user-id', username: 'lyra', role: 'user' as const };
+const createUser = async (username: string): Promise<UnsensitiveUserData> => {
+  const { id } = await new UserRepository().create(
+    { username, password: 'a-test-password' },
+    'admin',
+  );
+  return { id, username, role: 'admin' };
+};
 
 const verifyHeader = (authorization: string) =>
   verifyUserAuth(
@@ -18,7 +28,11 @@ const verifyHeader = (authorization: string) =>
     }),
   );
 
+const verifyUser = async (user: UnsensitiveUserData) =>
+  verifyHeader(`Bearer ${await new AuthService().createUserJwt(user)}`);
+
 describe('verifyUserAuth', () => {
+  setupTestDatabase();
   setupJwtKeys();
 
   beforeEach(() => {
@@ -28,16 +42,17 @@ describe('verifyUserAuth', () => {
   });
 
   it('only reads Bearer tokens from the authorization header', async () => {
+    const user = await createUser('lyra');
     const jwt = await new AuthService().createUserJwt(user);
 
-    await expect(verifyHeader(`Bearer ${jwt}`)).resolves.toMatchObject(user);
+    await expect(verifyHeader(`Bearer ${jwt}`)).resolves.toEqual(user);
     await expect(verifyHeader(`Token: ${jwt}`)).rejects.toThrow(
       UnauthenticatedError,
     );
   });
 
   it('treats an expired token as not authenticated', async () => {
-    const jwt = await new SignJWT({ user })
+    const jwt = await new SignJWT({ user: await createUser('ethan') })
       .setProtectedHeader({ alg: 'RS256' })
       .setIssuer('INCINEROAR')
       .setAudience('INCINEROAR')
@@ -47,5 +62,19 @@ describe('verifyUserAuth', () => {
     await expect(verifyHeader(`Bearer ${jwt}`)).rejects.toThrow(
       UnauthenticatedError,
     );
+  });
+
+  it('uses the current role instead of the one in the token', async () => {
+    const user = await createUser('silver');
+    await mongoose.models.User.updateOne({ _id: user.id }, { role: 'user' });
+
+    await expect(verifyUser(user)).resolves.toMatchObject({ role: 'user' });
+  });
+
+  it('rejects the token of a deleted account', async () => {
+    const user = await createUser('kris');
+    await new UserRepository().deleteById(user.id);
+
+    await expect(verifyUser(user)).rejects.toThrow(UnauthenticatedError);
   });
 });
