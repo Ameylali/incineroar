@@ -191,7 +191,7 @@ export default class TrainingRepository implements CRUDRepository<Training> {
     if (!training) {
       throw new TrainingNotFoundError(id);
     }
-    await training.populate('battles');
+    await training.populate({ path: 'battles', populate: 'team' });
     await training.populate('team');
     return training.toObject();
   }

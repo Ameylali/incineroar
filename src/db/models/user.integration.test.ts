@@ -4,6 +4,7 @@ import { setupTestDatabase } from '@/src/test-utils/database';
 import { CreateTeamData } from '@/src/types/api';
 
 import { TeamNotFoundError } from './team';
+import { BattleNotFoundError, TrainingNotFoundError } from './training';
 import UserRepository, { UserAlreadyExistsError } from './user';
 
 const password = 'a-test-password';
@@ -97,6 +98,58 @@ describe('UserRepository', () => {
 
     expect(await countDocuments(leaving.documents)).toBe(0);
     expect(await countDocuments(staying.documents)).toBe(3);
+  });
+
+  it('reads one training with its battles and teams, as listing does', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('May');
+    const { id: teamId } = await users.addNewTeam(id, team);
+    const training = await users.addNewTraining(id, {
+      name: 'Ladder',
+      description: '',
+      team: await users.getTeamById(id, teamId),
+    });
+    const battle = await users.addNewBattle(id, training.id, {
+      name: 'Game 1',
+      notes: '',
+      turns: [],
+    });
+
+    const [, listed] = await users.getTrainings(id);
+    expect(listed).toMatchObject({
+      team: { name: 'Sun' },
+      battles: [{ name: 'Game 1', team: { name: 'Sun' } }],
+    });
+    expect(await users.getTrainingById(id, training.id)).toEqual(listed);
+    expect(await users.getBattleById(id, training.id, battle.id)).toEqual(
+      listed.battles[0],
+    );
+  });
+
+  it("does not read another account's trainings or battles", async () => {
+    const users = new UserRepository();
+    const owner = await signUp('Max');
+    const other = await signUp('Joy');
+    const [training] = await users.getTrainings(owner.id);
+    const battle = await users.addNewBattle(owner.id, training.id, {
+      name: 'Game 1',
+      notes: '',
+      turns: [],
+    });
+    const [otherTraining] = await users.getTrainings(other.id);
+
+    await expect(
+      users.getTrainingById(other.id, training.id),
+    ).rejects.toBeInstanceOf(TrainingNotFoundError);
+    await expect(
+      users.getTrainingById(other.id, 'not-an-id'),
+    ).rejects.toBeInstanceOf(TrainingNotFoundError);
+    await expect(
+      users.getBattleById(other.id, training.id, battle.id),
+    ).rejects.toBeInstanceOf(TrainingNotFoundError);
+    await expect(
+      users.getBattleById(other.id, otherTraining.id, battle.id),
+    ).rejects.toBeInstanceOf(BattleNotFoundError);
   });
 
   it('only lets the owner delete a team', async () => {

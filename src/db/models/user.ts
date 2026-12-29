@@ -305,13 +305,14 @@ export default class UserRepository implements BaseRepository<User> {
   }
 
   async getTrainingById(userId: string, trainingId: string) {
-    const training = (await this.getTrainings(userId)).find(
-      ({ id }) => id === trainingId,
-    );
-    if (!training) {
+    const user = await this.model.findById(userId);
+    if (!user) throw new UserNotFoundError(userId);
+    // only the ids, to check ownership without loading every training
+    await user.populate({ path: 'trainings', select: '_id' });
+    if (!user.trainings.some((t) => t.id === trainingId)) {
       throw new TrainingNotFoundError(trainingId);
     }
-    return training;
+    return await this.trainingRepository.getById(trainingId);
   }
 
   async getBattleById(userId: string, trainingId: string, battleId: string) {
