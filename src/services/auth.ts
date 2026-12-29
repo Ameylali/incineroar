@@ -4,6 +4,8 @@ import { JWTClaimValidationFailed, JWTExpired, JWTInvalid } from 'jose/errors';
 import { UnsensitiveUserData } from '../types/api';
 import { MissingConfigError } from '../utils/errors';
 
+export const TOKEN_LIFETIME_SECONDS = 7 * 24 * 60 * 60;
+
 interface AuthConfig {
   privateKey: string;
   publicKey: string;
@@ -29,7 +31,7 @@ export default class AuthService {
       alg: 'RS256',
       issuer: 'INCINEROAR',
       audience: 'INCINEROAR',
-      expiration: '1week',
+      expiration: `${TOKEN_LIFETIME_SECONDS}s`,
     };
   }
 
@@ -53,13 +55,14 @@ export default class AuthService {
   }
 
   async verifyUserJwt(jwt: string) {
-    const { publicKey: rawPK, issuer, audience } = this.config;
+    const { alg, publicKey: rawPK, issuer, audience } = this.config;
     const publicKey = await importSPKI(rawPK, 'RS256');
     try {
       const { payload } = await jwtVerify<{ user: UnsensitiveUserData }>(
         jwt,
         publicKey,
         {
+          algorithms: [alg],
           issuer,
           audience,
         },

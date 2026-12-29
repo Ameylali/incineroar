@@ -1,3 +1,4 @@
+import { JOSEError } from 'jose/errors';
 import { cookies } from 'next/headers';
 import { NextRequest } from 'next/server';
 import { z, ZodType } from 'zod';
@@ -21,12 +22,15 @@ export const verifyUserAuth = async (
   let jwt = cookieStore.get('jwt')?.value;
   if (!jwt && req) {
     const authHeader = req.headers.get('authorization');
-    jwt = authHeader?.slice(7);
+    jwt = authHeader?.match(/^Bearer (.+)$/i)?.[1];
   }
   if (!jwt) {
     throw new UnauthenticatedError();
   }
-  const verifyResult = await authService.verifyUserJwt(jwt);
+  const verifyResult = await authService.verifyUserJwt(jwt).catch((error) => {
+    // expired or unreadable tokens are thrown: the user has to sign in again
+    throw error instanceof JOSEError ? new UnauthenticatedError() : error;
+  });
   if (!verifyResult.verified || !verifyResult.user) {
     throw new UnauthorizedError();
   }

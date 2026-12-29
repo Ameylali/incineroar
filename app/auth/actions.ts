@@ -11,6 +11,7 @@ import {
 } from '@/src/actions/auth';
 import DBConnection from '@/src/db/DBConnection';
 import UserRepository, { UserAlreadyExistsError } from '@/src/db/models/user';
+import { TOKEN_LIFETIME_SECONDS } from '@/src/services/auth';
 import { SignInData, SignUpData } from '@/src/types/api';
 import { FormActionState } from '@/src/types/form';
 
@@ -50,7 +51,13 @@ export const signIn = async (
     const jwt = await authenticateUser(credentials.data);
 
     const cookieStore = await cookies();
-    cookieStore.set('jwt', jwt, { httpOnly: true });
+    cookieStore.set('jwt', jwt, {
+      httpOnly: true,
+      // browsers treat http://localhost as secure, so local builds still work
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: TOKEN_LIFETIME_SECONDS,
+    });
   } catch (error) {
     console.error('Failed to sign in user', error);
     if (error instanceof UnauthorizedError) {
