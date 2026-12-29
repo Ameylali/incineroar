@@ -15,7 +15,7 @@ import {
 } from '@/src/types/api';
 import { withKeys } from '@/src/utils/antd-adapters';
 import { battleResultLabel } from '@/src/utils/battle-result';
-import { getContrastYIQ } from '@/src/utils/style';
+import { getReadableTextColor } from '@/src/utils/style';
 
 interface ResultsBarChartProps {
   results: BattleResultAnalytics[];
@@ -72,7 +72,7 @@ const ResultsBarChart = ({ results }: ResultsBarChartProps) => {
             alignItems: 'center',
             justifyContent: 'center',
             fontSize: '10px',
-            color: getContrastYIQ(color as `#${string}`),
+            color: getReadableTextColor(color as `#${string}`),
           }}
           title={`${battleResultLabel(result.result)}: ${result.count}`}
         >

@@ -36,6 +36,7 @@ export const theme = {
     colorTextSecondary: '#b7aec2',
     colorTextTertiary: '#8f8798',
     colorTextQuaternary: '#6f6876',
+    colorTextPlaceholder: '#8f8798',
 
     /* =========================
        Backgrounds
@@ -58,6 +59,8 @@ export const theme = {
     colorWarning: '#d7ac61',
     colorError: '#d94a4a',
     colorInfo: '#4077d1',
+    // colorInfo is too dark for link text on the app background
+    colorLink: '#5b8fe0',
 
     /* =========================
        Chart & Results
@@ -71,7 +74,7 @@ export const theme = {
        Other Elements
     ========================= */
     colorPlayerP1: '#1890ff',
-    colorPlayerP2: '#f5222d',
+    colorPlayerP2: '#ff4d4f',
     colorKeyword: '#d4b106',
     colorWhite: '#ffffff',
 
@@ -218,6 +221,21 @@ export const theme = {
     Tooltip: {
       colorBgSpotlight: '#2d1457',
       colorTextLightSolid: '#ffffff',
+    },
+
+    /* =========================
+       Tabs / Tag
+    ========================= */
+    Tabs: {
+      // colorPrimary is too dark for tab labels on the app background
+      itemSelectedColor: '#c36ee0',
+      itemHoverColor: '#c36ee0',
+      itemActiveColor: '#c36ee0',
+    },
+
+    Tag: {
+      // The "win" tag's text on antd's light green background
+      green7: '#237804',
     },
   },
 } satisfies ThemeConfig;

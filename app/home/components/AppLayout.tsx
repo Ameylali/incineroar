@@ -54,7 +54,9 @@ const ContentLayout = ({ children }: PropsWithChildren) => {
           </Row>
         </section>
       )}
-      <section className="h-full overflow-y-auto">{children}</section>
+      <section className="h-full overflow-y-auto" tabIndex={0}>
+        {children}
+      </section>
     </Flex>
   );
 };
