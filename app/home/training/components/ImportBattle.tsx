@@ -167,7 +167,6 @@ export const ImportBattlesModal = ({
           name="source"
           label="Source"
           validateStatus={getValidateStatus(state, 'source', isPending)}
-          required
         >
           <Select options={sources} />
         </ImportFormItem>

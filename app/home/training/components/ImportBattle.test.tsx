@@ -76,4 +76,18 @@ describe('ImportBattle', () => {
     ).toBeInTheDocument();
     expect(importBattles).not.toHaveBeenCalled();
   });
+
+  // A required Select also puts aria-required on its wrapper, which has no role
+  it('prefills the only source instead of marking it required', async () => {
+    render(
+      <App>
+        <QueryClientWrap>
+          <Component />
+        </QueryClientWrap>
+      </App>,
+    );
+
+    expect(await screen.findByTitle('Showdown')).toBeInTheDocument();
+    expect(document.querySelector('[aria-required]')).toBeNull();
+  });
 });
