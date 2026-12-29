@@ -10,6 +10,12 @@ import {
   createTrainingForUser,
   validateCreateTrainingData,
 } from '@/src/actions/training';
+import {
+  MAX_ACTION_TEXT_LENGTH,
+  MAX_ACTIONS_PER_TURN,
+  MAX_BATTLES_PER_IMPORT,
+  MAX_TURNS_PER_BATTLE,
+} from '@/src/constants/training-limits';
 import DBConnection from '@/src/db/DBConnection';
 import { TeamNotFoundError } from '@/src/db/models/team';
 import {
@@ -170,8 +176,18 @@ const actionFormDataSchema = z.object({
     actionTypes.map((val) => z.literal(val)),
     'Invalid action type',
   ),
-  name: z.string(),
-  user: z.string(),
+  name: z
+    .string()
+    .max(
+      MAX_ACTION_TEXT_LENGTH,
+      `At most ${MAX_ACTION_TEXT_LENGTH} characters`,
+    ),
+  user: z
+    .string()
+    .max(
+      MAX_ACTION_TEXT_LENGTH,
+      `At most ${MAX_ACTION_TEXT_LENGTH} characters`,
+    ),
   targets: z
     .array(z.string().max(50, 'At most 100 characters'))
     .max(10, 'At most 10 targets'),
@@ -179,7 +195,9 @@ const actionFormDataSchema = z.object({
 
 const turnFormDataSchema = z.object({
   index: z.number(),
-  actions: z.array(actionFormDataSchema),
+  actions: z
+    .array(actionFormDataSchema)
+    .max(MAX_ACTIONS_PER_TURN, `At most ${MAX_ACTIONS_PER_TURN} actions`),
 });
 
 const battleResults: TupleUnion<Exclude<Battle['result'], undefined>> = [
@@ -209,7 +227,9 @@ const battleFormDataSchema = z.object({
     .optional(),
   format: z.string().max(50, 'Format must be at most 50 characters').optional(),
   notes: z.string().max(1000, 'At most 1000 characters'),
-  turns: z.array(turnFormDataSchema),
+  turns: z
+    .array(turnFormDataSchema)
+    .max(MAX_TURNS_PER_BATTLE, `At most ${MAX_TURNS_PER_BATTLE} turns`),
 }) satisfies ZodType<EditBattleFormData>;
 
 export const editBattle = async (
@@ -338,19 +358,24 @@ const importBattlesFormDataSchema = z.object({
     dataSources.map((val) => z.literal(val)),
     'Invalid source',
   ),
-  battles: z.array(
-    z.object({
-      name: z
-        .string()
-        .min(1, 'At leat 1 character')
-        .max(100, 'At most 100 characters'),
-      data: z
-        .string()
-        .min(1, 'At leat 1 character')
-        .max(20000, 'At most 20000 characters'),
-      playerTag: z.union(playerOptions.map((p) => z.literal(p))).optional(),
-    }),
-  ),
+  battles: z
+    .array(
+      z.object({
+        name: z
+          .string()
+          .min(1, 'At leat 1 character')
+          .max(100, 'At most 100 characters'),
+        data: z
+          .string()
+          .min(1, 'At leat 1 character')
+          .max(20000, 'At most 20000 characters'),
+        playerTag: z.union(playerOptions.map((p) => z.literal(p))).optional(),
+      }),
+    )
+    .max(
+      MAX_BATTLES_PER_IMPORT,
+      `Import at most ${MAX_BATTLES_PER_IMPORT} battles at a time`,
+    ),
 }) satisfies ZodType<ImportBattlesFormData>;
 
 export const importBattles = async (

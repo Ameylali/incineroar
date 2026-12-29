@@ -1,5 +1,10 @@
 import z, { ZodType } from 'zod';
 
+import {
+  MAX_ACTION_TEXT_LENGTH,
+  MAX_ACTIONS_PER_TURN,
+  MAX_TURNS_PER_BATTLE,
+} from '@/src/constants/training-limits';
 import DBConnection from '@/src/db/DBConnection';
 import UserRepository from '@/src/db/models/user';
 import { TupleUnion } from '@/src/types';
@@ -35,8 +40,18 @@ const actionFormDataSchema = z.object({
     actionTypes.map((val) => z.literal(val)),
     'Invalid action type',
   ),
-  name: z.string(),
-  user: z.string(),
+  name: z
+    .string()
+    .max(
+      MAX_ACTION_TEXT_LENGTH,
+      `At most ${MAX_ACTION_TEXT_LENGTH} characters`,
+    ),
+  user: z
+    .string()
+    .max(
+      MAX_ACTION_TEXT_LENGTH,
+      `At most ${MAX_ACTION_TEXT_LENGTH} characters`,
+    ),
   targets: z
     .array(z.string().max(50, 'At most 50 characters'))
     .max(10, 'At most 10 targets'),
@@ -44,7 +59,9 @@ const actionFormDataSchema = z.object({
 
 const turnFormDataSchema = z.object({
   index: z.number(),
-  actions: z.array(actionFormDataSchema),
+  actions: z
+    .array(actionFormDataSchema)
+    .max(MAX_ACTIONS_PER_TURN, `At most ${MAX_ACTIONS_PER_TURN} actions`),
 }) satisfies ZodType<Turn>;
 
 const createBattleDataSchema = z.object({
@@ -60,7 +77,9 @@ const createBattleDataSchema = z.object({
     )
     .optional(),
   notes: z.string().max(5000, 'Notes must be at most 5000 characters'),
-  turns: z.array(turnFormDataSchema),
+  turns: z
+    .array(turnFormDataSchema)
+    .max(MAX_TURNS_PER_BATTLE, `At most ${MAX_TURNS_PER_BATTLE} turns`),
 }) satisfies ZodType<CreateBattleData>;
 
 export const validateCreateBattleData = (data: unknown) => {
