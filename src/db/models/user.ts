@@ -29,6 +29,10 @@ const UserModelName = 'User';
 
 const UserRoleEnumList: TupleUnion<User['role']> = ['user', 'admin'];
 
+/** Matches the whole username, ignoring case. */
+const usernamePattern = (username: string) =>
+  new RegExp(`^${escapeRegExp(username)}$`, 'i');
+
 const UserSchema = new Schema<User>(
   {
     username: { type: String, required: true, unique: true },
@@ -77,7 +81,7 @@ export default class UserRepository implements BaseRepository<User> {
 
   async create(user: SignUpData, role?: User['role']) {
     const sameUsernameCount = await this.model.countDocuments({
-      username: new RegExp(escapeRegExp(user.username), 'i'),
+      username: usernamePattern(user.username),
     });
     if (sameUsernameCount) {
       throw new UserAlreadyExistsError(user);
@@ -109,7 +113,7 @@ export default class UserRepository implements BaseRepository<User> {
     password,
   }: SignInData): Promise<UnsensitiveUserData | undefined> {
     const user = await this.model.findOne({
-      username: new RegExp(escapeRegExp(username), 'i'),
+      username: usernamePattern(username),
     });
     if (!user) {
       return undefined;
@@ -119,7 +123,7 @@ export default class UserRepository implements BaseRepository<User> {
       return undefined;
     }
 
-    return { username, id: user.id as string, role: user.role };
+    return { username: user.username, id: user.id as string, role: user.role };
   }
 
   async addNewTeam(id: string, team: CreateTeamData): Promise<Team> {

@@ -1,10 +1,17 @@
 import { cookies } from 'next/headers';
 import { NextRequest } from 'next/server';
+import { z, ZodType } from 'zod';
 
 import DBConnection from '../db/DBConnection';
 import UserRepository from '../db/models/user';
 import AuthService from '../services/auth';
 import { SignInData, UnsensitiveUserData } from '../types/api';
+
+// Looser than the sign-up rules: seeded accounts do not follow them
+export const signInDataSchema = z.object({
+  username: z.string().trim().min(1).max(100),
+  password: z.string().min(1).max(200),
+}) satisfies ZodType<SignInData>;
 
 export const verifyUserAuth = async (
   req?: NextRequest,

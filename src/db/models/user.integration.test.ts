@@ -46,6 +46,19 @@ describe('UserRepository', () => {
     );
   });
 
+  it('matches usernames exactly, ignoring case', async () => {
+    const { id } = await signUp('Dawnstar');
+    const users = new UserRepository();
+
+    expect(await users.exists({ username: 'Dawn', password })).toBeUndefined();
+    expect(await users.exists({ username: 'dawnstar', password })).toEqual({
+      id,
+      username: 'Dawnstar',
+      role: 'user',
+    });
+    await expect(signUp('Dawn')).resolves.toMatchObject({ username: 'Dawn' });
+  });
+
   it('only lets the owner delete a team', async () => {
     const users = new UserRepository();
     const owner = await signUp('Misty');
