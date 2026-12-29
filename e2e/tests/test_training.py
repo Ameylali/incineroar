@@ -217,6 +217,7 @@ class TestTrainings(TestBaseTraining):
         # Clean up by deleting the created training
         self.training_page.row_actions_button(create_name).click()
         self.training_page.row_action_delete_button.click()
+        self.training_page.confirm_delete_button.click()
 
         # Verify it's deleted
         expect(
@@ -268,15 +269,23 @@ class TestTrainings(TestBaseTraining):
 
     def test_delete_training(self, page: Page):
         """
-        1. Delete the training[1]
-        2. Verify the training is not present in the list
+        1. Choose to delete training[1], then cancel
+        2. Delete training[1] and confirm
+        3. Verify the training is not present in the list
         """
         training = self.trainings[1]
+        expect(self.training_page.training_link(training.name)).to_be_visible()
+
+        self.training_page.row_actions_button(training.name).click()
+        self.training_page.row_action_delete_button.click()
+        self.training_page.cancel_delete_button.click()
+        expect(page.get_by_role("dialog")).not_to_be_visible()
         expect(self.training_page.training_link(training.name)).to_be_visible()
 
         # Delete the second training
         self.training_page.row_actions_button(training.name).click()
         self.training_page.row_action_delete_button.click()
+        self.training_page.confirm_delete_button.click()
 
         # Verify the training is not present in the list
         expect(self.training_page.training_link(training.name)).not_to_be_visible()

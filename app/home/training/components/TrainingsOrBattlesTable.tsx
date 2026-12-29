@@ -1,5 +1,5 @@
 import { MoreOutlined } from '@ant-design/icons';
-import { Button, Dropdown, MenuProps, Table, TableProps } from 'antd';
+import { App, Button, Dropdown, MenuProps, Table, TableProps } from 'antd';
 import { Route } from 'next';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -66,6 +66,16 @@ const TrainingActionsMenu = ({
   onEditTraining,
 }: TrainingActionsMenuProps) => {
   const { mutate, isPending } = useDeleteTrainingMutation(training.id);
+  const { modal } = App.useApp();
+  const confirmDelete = () => {
+    void modal.confirm({
+      title: `Delete ${training.name}?`,
+      content: 'Its battles will be deleted too. This cannot be undone.',
+      okText: 'Delete',
+      okButtonProps: { danger: true },
+      onOk: () => mutate(),
+    });
+  };
   const ITEMS: MenuProps['items'] = [
     {
       label: 'Edit',
@@ -75,7 +85,7 @@ const TrainingActionsMenu = ({
     {
       label: 'Delete',
       key: 'delete',
-      onClick: () => mutate(),
+      onClick: confirmDelete,
     },
   ];
 

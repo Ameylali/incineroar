@@ -1,7 +1,7 @@
 'use client';
 
 import { DeleteOutlined } from '@ant-design/icons';
-import { Button, Col, Row, Table, TableProps } from 'antd';
+import { App, Button, Col, Row, Table, TableProps } from 'antd';
 import { redirect } from 'next/navigation';
 
 import {
@@ -25,11 +25,21 @@ interface ActionsMenuProps {
 
 const ActionsMenu = ({ tournament }: ActionsMenuProps) => {
   const { mutate, isPending } = useDeleteTournamentMutation(tournament.id);
+  const { modal } = App.useApp();
+  const confirmDelete = () => {
+    void modal.confirm({
+      title: `Delete ${tournament.name}?`,
+      content: 'This cannot be undone.',
+      okText: 'Delete',
+      okButtonProps: { danger: true },
+      onOk: () => mutate(),
+    });
+  };
   return (
     <Button
       shape="circle"
       icon={<DeleteOutlined />}
-      onClick={() => mutate()}
+      onClick={confirmDelete}
       disabled={isPending || isOptimisticRecord(tournament)}
     />
   );
