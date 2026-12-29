@@ -49,6 +49,7 @@ import { ActionKeyWords } from '@/src/services/pokemon/battle';
 import { Action, Battle, Team, Turn } from '@/src/types/api';
 import { EditBattleFormData } from '@/src/types/form';
 import { toOptions } from '@/src/utils/antd-adapters';
+import { battleResultLabel } from '@/src/utils/battle-result';
 import { isOptimisticRecord } from '@/src/utils/optimistic-update';
 
 import FormatInput from '../../components/FormatInput';
@@ -595,6 +596,7 @@ const resultOptions = [
   },
   {
     value: 'loose',
+    label: battleResultLabel('loose'),
   },
   {
     value: 'tie',

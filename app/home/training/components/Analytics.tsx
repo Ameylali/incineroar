@@ -14,6 +14,7 @@ import {
   TurnMap,
 } from '@/src/types/api';
 import { withKeys } from '@/src/utils/antd-adapters';
+import { battleResultLabel } from '@/src/utils/battle-result';
 import { getContrastYIQ } from '@/src/utils/style';
 
 interface ResultsBarChartProps {
@@ -73,7 +74,7 @@ const ResultsBarChart = ({ results }: ResultsBarChartProps) => {
             fontSize: '10px',
             color: getContrastYIQ(color as `#${string}`),
           }}
-          title={`${result.result}: ${result.count}`}
+          title={`${battleResultLabel(result.result)}: ${result.count}`}
         >
           {percentage > 15 ? `${percentage.toFixed(0)}%` : ''}
         </div>

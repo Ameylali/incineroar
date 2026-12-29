@@ -14,6 +14,7 @@ import { useBattleQuery } from '@/src/hooks/training-queries';
 import useUserQuery from '@/src/hooks/useUserQuery';
 import { PokemonSet } from '@/src/services/pokemon';
 import { Battle } from '@/src/types/api';
+import { battleResultLabel } from '@/src/utils/battle-result';
 
 import EditBattle from '../../components/EditBattle';
 import Turn from '../../components/Turn';
@@ -110,7 +111,7 @@ const Page = ({
         <Text className="mb-3 block">
           {'Result: '}
           <Tag color={BattleResultTagColorMap[battle.result]}>
-            {battle.result}
+            {battleResultLabel(battle.result)}
           </Tag>
         </Text>
       )}

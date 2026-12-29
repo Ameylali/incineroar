@@ -1,3 +1,5 @@
+import { render, screen } from '@testing-library/react';
+
 import { DeepRequired } from '@/src/types';
 import { Battle } from '@/src/types/api';
 import { EditBattleFormData } from '@/src/types/form';
@@ -40,11 +42,17 @@ const battle: Battle = {
   createdAt: '',
 };
 
-const Component = ({ isQuickEdit = false }: { isQuickEdit?: boolean }) => {
+const Component = ({
+  isQuickEdit = false,
+  result,
+}: {
+  isQuickEdit?: boolean;
+  result?: Battle['result'];
+}) => {
   return (
     <QueryClientWrap>
       <EditBattle
-        battle={battle}
+        battle={{ ...battle, result }}
         teams={[]}
         onCancel={() => {}}
         trainingId=""
@@ -111,5 +119,11 @@ describe('EditBattle', () => {
     formData,
     formName: 'editBattle',
     component: <Component isQuickEdit={true} />,
+  });
+
+  it('shows a stored "loose" result as a loss', () => {
+    render(<Component result="loose" />);
+
+    expect(screen.getByTitle('loss')).toBeInTheDocument();
   });
 });
