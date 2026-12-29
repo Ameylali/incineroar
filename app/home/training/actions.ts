@@ -4,6 +4,7 @@ import { decode } from '@razr/formdata';
 import z, { ZodType } from 'zod';
 
 import { verifyUserAuth } from '@/src/actions/auth';
+import { battleSchema } from '@/src/actions/battle';
 import { baseFormActionErrorHandler } from '@/src/actions/error-handlers';
 import {
   addTrainingFormDataSchema,
@@ -11,10 +12,8 @@ import {
   validateCreateTrainingData,
 } from '@/src/actions/training';
 import {
-  MAX_ACTION_TEXT_LENGTH,
-  MAX_ACTIONS_PER_TURN,
+  MAX_BATTLE_NAME_LENGTH,
   MAX_BATTLES_PER_IMPORT,
-  MAX_TURNS_PER_BATTLE,
 } from '@/src/constants/training-limits';
 import DBConnection from '@/src/db/DBConnection';
 import { TrainingStorageExceededError } from '@/src/db/models/training';
@@ -23,7 +22,7 @@ import BattleParserFactory, {
   BattleMetadata,
 } from '@/src/services/pokemon/battle';
 import { TupleUnion } from '@/src/types';
-import { Action, Battle, Team } from '@/src/types/api';
+import { Team } from '@/src/types/api';
 import {
   AddTrainingFormData,
   BattleDataSource,
@@ -135,71 +134,9 @@ export const editTraining = async (
 
 export type EditBattleFormActionState = FormActionState<EditBattleFormData>;
 
-const actionTypes: TupleUnion<Action['type']> = [
-  'move',
-  'switch',
-  'ability',
-  'effect',
-];
-const playerTypes: TupleUnion<
-  Exclude<Action['player'], undefined | 'p3' | 'p4'>
-> = ['p1', 'p2'];
-
-const actionFormDataSchema = z.object({
-  index: z.number(),
-  player: z
-    .union(
-      playerTypes.map((val) => z.literal(val)),
-      'Invalid player',
-    )
-    .optional(),
-  type: z.union(
-    actionTypes.map((val) => z.literal(val)),
-    'Invalid action type',
-  ),
-  name: z
-    .string()
-    .max(
-      MAX_ACTION_TEXT_LENGTH,
-      `At most ${MAX_ACTION_TEXT_LENGTH} characters`,
-    ),
-  user: z
-    .string()
-    .max(
-      MAX_ACTION_TEXT_LENGTH,
-      `At most ${MAX_ACTION_TEXT_LENGTH} characters`,
-    ),
-  targets: z
-    .array(z.string().max(50, 'At most 100 characters'))
-    .max(10, 'At most 10 targets'),
-}) satisfies ZodType<Action>;
-
-const turnFormDataSchema = z.object({
-  index: z.number(),
-  actions: z
-    .array(actionFormDataSchema)
-    .max(MAX_ACTIONS_PER_TURN, `At most ${MAX_ACTIONS_PER_TURN} actions`),
-});
-
-const battleResults: TupleUnion<Exclude<Battle['result'], undefined>> = [
-  'win',
-  'loose',
-  'tie',
-];
-
-const battleFormDataSchema = z.object({
+const battleFormDataSchema = battleSchema.extend({
   id: z.string().min(1, 'Invalid id').max(50, 'Invalid id'),
   trainingId: z.string().min(1, 'Invalid id').max(50, 'Invalid id'),
-  name: z
-    .string()
-    .min(1, 'At least one character')
-    .max(100, 'At most 100 characters'),
-  result: z
-    .union(
-      battleResults.map((val) => z.literal(val)),
-      'Invalid result',
-    )
-    .optional(),
   teamId: z.string().min(1, 'Invalid id').max(50, 'Invalid id').optional(),
   season: z
     .number()
@@ -207,10 +144,6 @@ const battleFormDataSchema = z.object({
     .max(new Date().getFullYear() + 1)
     .optional(),
   format: z.string().max(50, 'Format must be at most 50 characters').optional(),
-  notes: z.string().max(1000, 'At most 1000 characters'),
-  turns: z
-    .array(turnFormDataSchema)
-    .max(MAX_TURNS_PER_BATTLE, `At most ${MAX_TURNS_PER_BATTLE} turns`),
 }) satisfies ZodType<EditBattleFormData>;
 
 export const editBattle = async (
@@ -324,7 +257,10 @@ const importBattlesFormDataSchema = z.object({
         name: z
           .string()
           .min(1, 'At leat 1 character')
-          .max(100, 'At most 100 characters'),
+          .max(
+            MAX_BATTLE_NAME_LENGTH,
+            `At most ${MAX_BATTLE_NAME_LENGTH} characters`,
+          ),
         data: z
           .string()
           .min(1, 'At leat 1 character')

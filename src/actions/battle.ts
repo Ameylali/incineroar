@@ -3,6 +3,8 @@ import z, { ZodType } from 'zod';
 import {
   MAX_ACTION_TEXT_LENGTH,
   MAX_ACTIONS_PER_TURN,
+  MAX_BATTLE_NAME_LENGTH,
+  MAX_BATTLE_NOTES_LENGTH,
   MAX_TURNS_PER_BATTLE,
 } from '@/src/constants/training-limits';
 import DBConnection from '@/src/db/DBConnection';
@@ -64,26 +66,35 @@ const turnFormDataSchema = z.object({
     .max(MAX_ACTIONS_PER_TURN, `At most ${MAX_ACTIONS_PER_TURN} actions`),
 }) satisfies ZodType<Turn>;
 
-const createBattleDataSchema = z.object({
+// Shared by the API and the battle editor, so both accept the same battles
+export const battleSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(1, 'Name must be at least 1 characters')
-    .max(40, 'Name must be at most 40 characters'),
+    .min(1, 'At least one character')
+    .max(
+      MAX_BATTLE_NAME_LENGTH,
+      `At most ${MAX_BATTLE_NAME_LENGTH} characters`,
+    ),
   result: z
     .union(
       battleResults.map((val) => z.literal(val)),
       'Invalid result',
     )
     .optional(),
-  notes: z.string().max(5000, 'Notes must be at most 5000 characters'),
+  notes: z
+    .string()
+    .max(
+      MAX_BATTLE_NOTES_LENGTH,
+      `At most ${MAX_BATTLE_NOTES_LENGTH} characters`,
+    ),
   turns: z
     .array(turnFormDataSchema)
     .max(MAX_TURNS_PER_BATTLE, `At most ${MAX_TURNS_PER_BATTLE} turns`),
 }) satisfies ZodType<CreateBattleData>;
 
 export const validateCreateBattleData = (data: unknown) => {
-  return createBattleDataSchema.safeParse(data);
+  return battleSchema.safeParse(data);
 };
 
 export const createBattleForTraining = async (

@@ -26,6 +26,26 @@ const battleWith = (turns: ReturnType<typeof turnsOf>) => ({
   turns,
 });
 
+describe('battle text limits', () => {
+  it('accepts names up to 100 characters and notes up to 5000', () => {
+    const battle = {
+      name: 'n'.repeat(100),
+      notes: 'x'.repeat(5000),
+      turns: [],
+    };
+
+    expect(validateCreateBattleData(battle).success).toBe(true);
+    for (const tooLong of [
+      { name: 'n'.repeat(101) },
+      { notes: 'x'.repeat(5001) },
+    ]) {
+      expect(validateCreateBattleData({ ...battle, ...tooLong }).success).toBe(
+        false,
+      );
+    }
+  });
+});
+
 describe('battle size limits', () => {
   it.each([
     ['turns', turnsOf(MAX_TURNS_PER_BATTLE)],

@@ -16,3 +16,5 @@ export const MAX_TURNS_PER_BATTLE = 1000;
 export const MAX_ACTIONS_PER_TURN = 200;
 export const MAX_ACTION_TEXT_LENGTH = 200;
 export const MAX_BATTLES_PER_IMPORT = 100;
+export const MAX_BATTLE_NAME_LENGTH = 100;
+export const MAX_BATTLE_NOTES_LENGTH = 5000;

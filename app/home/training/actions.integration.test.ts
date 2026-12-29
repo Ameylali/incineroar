@@ -70,6 +70,61 @@ describe('battle form size limits', () => {
   });
 });
 
+describe('editing your own battle', () => {
+  let trainingId: string;
+  let battleId: string;
+
+  beforeAll(async () => {
+    const users = new UserRepository();
+    const { id } = await users.create({
+      username: 'editor',
+      password: 'a-test-password',
+    });
+    trainingId = (await users.getTrainings(id))[0].id;
+    battleId = (
+      await users.addNewBattle(id, trainingId, {
+        name: 'Game 1',
+        notes: '',
+        turns: [],
+      })
+    ).id;
+    jest
+      .mocked(cookies)
+      .mockResolvedValue(
+        await cookieStoreFor({ id, username: 'editor', role: 'user' }),
+      );
+  });
+
+  it('accepts everything the API accepts', async () => {
+    const result = await editBattle(
+      initialState,
+      encode({
+        id: battleId,
+        trainingId,
+        name: 'n'.repeat(100),
+        notes: 'x'.repeat(5000),
+        turns: [
+          {
+            index: 0,
+            actions: [
+              {
+                index: 0,
+                type: 'move',
+                player: 'p3',
+                name: 'Protect',
+                user: 'Incineroar',
+                targets: [],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(result).toEqual({ success: true });
+  });
+});
+
 describe("another user's trainings and teams", () => {
   let ownerId: string;
   let teamId: string;
