@@ -1,10 +1,12 @@
 import { encode } from '@razr/formdata';
+import mongoose from 'mongoose';
 import { cookies } from 'next/headers';
 
 import {
   MAX_BATTLES_PER_IMPORT,
   MAX_TURNS_PER_BATTLE,
 } from '@/src/constants/training-limits';
+import TrainingRepository from '@/src/db/models/training';
 import UserRepository from '@/src/db/models/user';
 import { cookieStoreFor, setupJwtKeys } from '@/src/test-utils/auth';
 import { setupTestDatabase } from '@/src/test-utils/database';
@@ -122,6 +124,73 @@ describe('editing your own battle', () => {
     );
 
     expect(result).toEqual({ success: true });
+  });
+});
+
+describe('importing battles', () => {
+  let userId: string;
+  let trainingId: string;
+
+  const importing = (logs: string[]) =>
+    importBattles(
+      initialState,
+      encode({
+        trainingId,
+        source: 'showdown-sim-protocol',
+        battles: logs.map((data, index) => ({ name: `Replay ${index}`, data })),
+      }),
+    );
+  const savedBattles = async () => {
+    const users = new UserRepository();
+    const { battles } = await users.getTrainingById(userId, trainingId);
+    return battles.map(({ name }) => name);
+  };
+
+  beforeEach(async () => {
+    const users = new UserRepository();
+    const username = `importer${Date.now()}`;
+    ({ id: userId } = await users.create({
+      username,
+      password: 'a-test-password',
+    }));
+    trainingId = (await users.getTrainings(userId))[0].id;
+    jest
+      .mocked(cookies)
+      .mockResolvedValue(
+        await cookieStoreFor({ id: userId, username, role: 'user' }),
+      );
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('saves every battle, in order', async () => {
+    expect(await importing(['|turn|1', '|turn|1'])).toMatchObject({
+      success: true,
+    });
+    expect(await savedBattles()).toEqual(['Replay 0', 'Replay 1']);
+  });
+
+  it('saves none of them when one is invalid', async () => {
+    const count = await mongoose.models.Battle.countDocuments();
+
+    // the second battle ends up with a turn number that is not a number
+    expect(
+      await importing(['|turn|1', '|turn|x\r\n|win|someone']),
+    ).toMatchObject({ success: false });
+
+    expect(await savedBattles()).toEqual([]);
+    expect(await mongoose.models.Battle.countDocuments()).toBe(count);
+  });
+
+  it('saves none of them when they exceed the limit together', async () => {
+    jest.replaceProperty(TrainingRepository, 'BATTLES_PER_TRAININGS_LIMIT', 1);
+
+    expect(await importing(['|turn|1', '|turn|1'])).toMatchObject({
+      success: false,
+      error: 'Can not create, exceeded limit of 1',
+    });
+
+    expect(await savedBattles()).toEqual([]);
   });
 });
 

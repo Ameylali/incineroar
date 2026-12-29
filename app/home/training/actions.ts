@@ -296,17 +296,16 @@ export const importBattles = async (
     const userRepo = new UserRepository();
     const parser = BattleParserFactory.getParser(validatedFields.data.source);
     const trainingId = validatedFields.data.trainingId;
-    const promises = validatedFields.data.battles.map((battle) => {
+    const battles = validatedFields.data.battles.map((battle) => {
       console.log('battle playerTag', battle.playerTag);
       const battleMetadata: BattleMetadata = {
         name: battle.name,
         notes: '',
         playerTag: battle.playerTag ?? 'p1',
       };
-      const createBattleData = parser.parse(battleMetadata, battle.data);
-      return userRepo.addNewBattle(userId, trainingId, createBattleData);
+      return parser.parse(battleMetadata, battle.data);
     });
-    await Promise.all(promises);
+    await userRepo.addNewBattles(userId, trainingId, battles);
     console.log('Successfully imported battles');
   } catch (error) {
     console.error('Failed to import battles', error);

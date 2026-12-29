@@ -124,6 +124,52 @@ describe('UserRepository', () => {
     expect(await users.getBattleById(id, training.id, battle.id)).toEqual(
       listed.battles[0],
     );
+    expect(battle).toEqual(listed.battles[0]);
+  });
+
+  it('discards what it created when it cannot be linked to its owner', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('Flint');
+    const [training] = await users.getTrainings(id);
+    const countDocuments = () =>
+      Promise.all(
+        ['Team', 'Training', 'Battle'].map((model) =>
+          mongoose.models[model].countDocuments(),
+        ),
+      );
+    const before = await countDocuments();
+    for (const model of ['User', 'Training']) {
+      jest
+        .spyOn(mongoose.models[model], 'findByIdAndUpdate')
+        .mockRejectedValue(new Error('Connection lost'));
+    }
+
+    await expect(users.addNewTeam(id, team)).rejects.toThrow('Connection lost');
+    await expect(
+      users.addNewTraining(id, { name: 'Prep', description: '' }),
+    ).rejects.toThrow('Connection lost');
+    await expect(
+      users.addNewBattle(id, training.id, {
+        name: 'Game 1',
+        notes: '',
+        turns: [],
+      }),
+    ).rejects.toThrow('Connection lost');
+
+    jest.restoreAllMocks();
+    expect(await countDocuments()).toEqual(before);
+  });
+
+  it('does not keep an account that could not be set up', async () => {
+    const users = new UserRepository();
+    jest
+      .spyOn(mongoose.models.Training, 'create')
+      .mockRejectedValueOnce(new Error('Connection lost'));
+
+    await expect(signUp('Volkner')).rejects.toThrow('Connection lost');
+
+    expect(await users.isUsernameTaken('Volkner')).toBe(false);
+    jest.restoreAllMocks();
   });
 
   it("does not read another account's trainings or battles", async () => {

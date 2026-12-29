@@ -11,7 +11,7 @@ import {
 } from '@/src/types/api';
 
 import DBConnection from '../DBConnection';
-import { CRUDRepository } from '../repository';
+import { CRUDRepository, orUndo } from '../repository';
 import { TeamModelName } from './team';
 
 export const TrainingModelName = 'Training';
@@ -138,6 +138,22 @@ export class BattleRepository implements CRUDRepository<Battle> {
     await createdBattle.populate('team');
     return createdBattle.toObject();
   }
+
+  /** Creates all of the battles, or none of them. */
+  async createMany(battles: CreateBattleData[]): Promise<Battle[]> {
+    const documents = battles.map((battle) => new this.model({ ...battle }));
+    await orUndo(
+      // validates every battle before inserting any
+      () => this.model.insertMany(documents),
+      () => this.deleteMany(documents.map(({ id }) => id as string)),
+    );
+    await this.model.populate(documents, 'team');
+    return documents.map((document) => document.toObject());
+  }
+
+  async deleteMany(ids: string[]): Promise<void> {
+    await this.model.deleteMany({ _id: { $in: ids } });
+  }
 }
 
 export class BattleNotFoundError extends Error {
@@ -210,27 +226,43 @@ export default class TrainingRepository implements CRUDRepository<Training> {
     trainingId: string,
     battle: CreateBattleData,
   ): Promise<Battle> {
+    const [createdBattle] = await this.addNewBattles(trainingId, [battle]);
+    return createdBattle;
+  }
+
+  /** Adds all of the battles to the training, or none of them. */
+  async addNewBattles(
+    trainingId: string,
+    battles: CreateBattleData[],
+  ): Promise<Battle[]> {
     const training = await this.model.findById(trainingId);
     if (!training) throw new TrainingNotFoundError(trainingId);
-    await training.populate('battles');
+    await training.populate({ path: 'battles', select: '_id' });
     if (
-      training.battles.length >= TrainingRepository.BATTLES_PER_TRAININGS_LIMIT
+      training.battles.length + battles.length >
+      TrainingRepository.BATTLES_PER_TRAININGS_LIMIT
     ) {
       throw new TrainingStorageExceededError(
         TrainingRepository.BATTLES_PER_TRAININGS_LIMIT,
       );
     }
-    const battleData: CreateBattleData = {
-      team: training.team,
-      season: training.season,
-      format: training.format,
-      ...battle,
-    };
-    const createdBattle = await this.battleRepository.create(battleData);
-    await this.model.findByIdAndUpdate(trainingId, {
-      $push: { battles: createdBattle.id },
-    });
-    return createdBattle;
+    const createdBattles = await this.battleRepository.createMany(
+      battles.map((battle) => ({
+        team: training.team,
+        season: training.season,
+        format: training.format,
+        ...battle,
+      })),
+    );
+    const ids = createdBattles.map(({ id }) => id);
+    await orUndo(
+      () =>
+        this.model.findByIdAndUpdate(trainingId, {
+          $push: { battles: { $each: ids } },
+        }),
+      () => this.battleRepository.deleteMany(ids),
+    );
+    return createdBattles;
   }
 
   async deleteBattle(trainingId: string, battleId: string) {

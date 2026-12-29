@@ -17,7 +17,7 @@ import {
 } from '@/src/types/api';
 
 import DBConnection from '../DBConnection';
-import { BaseRepository } from '../repository';
+import { BaseRepository, orUndo } from '../repository';
 import TeamRepository, { TeamModelName, TeamNotFoundError } from './team';
 import TrainingRepository, {
   BattleNotFoundError,
@@ -116,14 +116,15 @@ export default class UserRepository implements BaseRepository<User> {
       teams: [],
       trainings: [],
     });
-    const training = await this.addNewTraining(
-      createdUser.id as string,
-      defaultTraining,
+    const userId = createdUser.id as string;
+    await orUndo(
+      async () => {
+        const training = await this.addNewTraining(userId, defaultTraining);
+        await this.updateTraining(userId, training.id, { isDefault: true });
+      },
+      () => this.deleteById(userId),
     );
-    await this.updateTraining(createdUser.id as string, training.id, {
-      isDefault: true,
-    });
-    return this.getById(createdUser.id as string);
+    return this.getById(userId);
   }
 
   async exists({
@@ -155,9 +156,13 @@ export default class UserRepository implements BaseRepository<User> {
       );
     }
     const createdTeam = await this.teamRepository.create(team);
-    await this.model.findByIdAndUpdate(id, {
-      $push: { teams: createdTeam.id },
-    });
+    await orUndo(
+      () =>
+        this.model.findByIdAndUpdate(id, {
+          $push: { teams: createdTeam.id },
+        }),
+      () => this.teamRepository.deleteById(createdTeam.id),
+    );
     return createdTeam;
   }
 
@@ -208,9 +213,13 @@ export default class UserRepository implements BaseRepository<User> {
       );
     }
     const createdTraining = await this.trainingRepository.create(training);
-    await this.model.findByIdAndUpdate(userId, {
-      $push: { trainings: createdTraining.id },
-    });
+    await orUndo(
+      () =>
+        this.model.findByIdAndUpdate(userId, {
+          $push: { trainings: createdTraining.id },
+        }),
+      () => this.trainingRepository.deleteById(createdTraining.id),
+    );
     return createdTraining;
   }
 
@@ -262,17 +271,25 @@ export default class UserRepository implements BaseRepository<User> {
     trainingId: string,
     battle: CreateBattleData,
   ): Promise<Battle> {
+    const [createdBattle] = await this.addNewBattles(userId, trainingId, [
+      battle,
+    ]);
+    return createdBattle;
+  }
+
+  /** Adds all of the battles to the training, or none of them. */
+  async addNewBattles(
+    userId: string,
+    trainingId: string,
+    battles: CreateBattleData[],
+  ): Promise<Battle[]> {
     const user = await this.model.findById(userId);
     if (!user) throw new UserNotFoundError(userId);
     await user.populate('trainings');
     if (!user.trainings.some((t) => t.id === trainingId)) {
       throw new TrainingNotFoundError(trainingId);
     }
-    const createdBattle = await this.trainingRepository.addNewBattle(
-      trainingId,
-      battle,
-    );
-    return createdBattle;
+    return await this.trainingRepository.addNewBattles(trainingId, battles);
   }
 
   async deleteBattle(userId: string, trainingId: string, battleId: string) {
