@@ -386,6 +386,47 @@ const playerOptions: SelectProps['options'] = [
   },
 ];
 
+interface ReorderControlsProps {
+  label: string;
+  index: number;
+  remove: () => void;
+  move: (from: number, to: number) => void;
+}
+
+const ReorderControls = ({
+  label,
+  index,
+  remove,
+  move,
+}: ReorderControlsProps) => {
+  const itemName = `${label} ${index + 1}`;
+  return (
+    <Flex gap={2}>
+      <Button
+        type="text"
+        size="small"
+        icon={<ArrowUpOutlined />}
+        aria-label={`Move ${itemName} up`}
+        onClick={() => move(index, index - 1)}
+      />
+      <Button
+        type="text"
+        size="small"
+        icon={<ArrowDownOutlined />}
+        aria-label={`Move ${itemName} down`}
+        onClick={() => move(index, index + 1)}
+      />
+      <Button
+        type="text"
+        size="small"
+        icon={<MinusCircleOutlined />}
+        aria-label={`Remove ${itemName}`}
+        onClick={remove}
+      />
+    </Flex>
+  );
+};
+
 const ActionFormFields = ({
   namePrefix,
   name: baseName,
@@ -428,11 +469,12 @@ const ActionFormFields = ({
         <PokemonMultiSelect aria-label="targets input" />
       </ActionFormItem>
       <FormItem>
-        <Flex gap={2}>
-          <ArrowUpOutlined onClick={() => move(index, index - 1)} />
-          <ArrowDownOutlined onClick={() => move(index, index + 1)} />
-          <MinusCircleOutlined onClick={() => remove()} />
-        </Flex>
+        <ReorderControls
+          label="action"
+          index={index}
+          remove={remove}
+          move={move}
+        />
       </FormItem>
     </Flex>
   );
@@ -546,11 +588,12 @@ const TurnFormFields = ({
       <Flex className="mb-3" justify="space-between">
         <Text>{`Turn ${index + 1}`}</Text>
         {showMoveButtons && (
-          <Flex gap={3}>
-            <ArrowUpOutlined onClick={() => move(index, index - 1)} />
-            <ArrowDownOutlined onClick={() => move(index, index + 1)} />
-            <MinusCircleOutlined onClick={() => remove()} />
-          </Flex>
+          <ReorderControls
+            label="turn"
+            index={index}
+            remove={remove}
+            move={move}
+          />
         )}
       </Flex>
       <FormItem name={[baseName, 'index']} hidden>

@@ -105,7 +105,11 @@ const Page = ({
     <>
       <Flex justify="space-between" align="start" gap="small">
         <Title level={2}>{battle.name}</Title>
-        <Button icon={<EditOutlined />} onClick={() => setIsEdit(true)} />
+        <Button
+          icon={<EditOutlined />}
+          aria-label="Edit battle"
+          onClick={() => setIsEdit(true)}
+        />
       </Flex>
       {battle.result && (
         <Text className="mb-3 block">

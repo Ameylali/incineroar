@@ -39,6 +39,7 @@ const ActionsMenu = ({ tournament }: ActionsMenuProps) => {
     <Button
       shape="circle"
       icon={<DeleteOutlined />}
+      aria-label={`Delete ${tournament.name}`}
       onClick={confirmDelete}
       disabled={isPending || isOptimisticRecord(tournament)}
     />

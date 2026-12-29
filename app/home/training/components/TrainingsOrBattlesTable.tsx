@@ -50,6 +50,7 @@ const BattleActionsMenu = ({ training, battle }: BattleActionsMenuProps) => {
       <Button
         shape="circle"
         icon={<MoreOutlined />}
+        aria-label={`Actions for ${battle.name}`}
         disabled={isPending || isOptimisticRecord(battle)}
       />
     </Dropdown>
@@ -94,6 +95,7 @@ const TrainingActionsMenu = ({
       <Button
         shape="circle"
         icon={<MoreOutlined />}
+        aria-label={`Actions for ${training.name}`}
         disabled={isPending || isOptimisticRecord(training)}
       />
     </Dropdown>
@@ -195,6 +197,10 @@ const TrainingsOrBattlesTable = ({
               record.isDefault ||
               isOptimisticRecord(record),
             name: record.name,
+            'aria-label': `Select ${record.name}`,
+          }),
+          getTitleCheckboxProps: () => ({
+            'aria-label': 'Select all trainings',
           }),
         }
       : undefined;

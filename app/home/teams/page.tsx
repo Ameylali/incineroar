@@ -33,7 +33,12 @@ const ActionsMenu = ({ team, onEdit }: ActionsMenuProps) => {
         ],
       }}
     >
-      <Button shape="circle" icon={<MoreOutlined />} disabled={isPending} />
+      <Button
+        shape="circle"
+        icon={<MoreOutlined />}
+        aria-label={`Actions for ${team.name}`}
+        disabled={isPending}
+      />
     </Dropdown>
   );
 };

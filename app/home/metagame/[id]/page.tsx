@@ -70,10 +70,16 @@ interface PokemonAnalyticsTableActionsProps {
 }
 
 const PokemonAnalyticsTableActions = ({
+  pokemon,
   showModal,
 }: PokemonAnalyticsTableActionsProps) => {
   return (
-    <Button shape="circle" icon={<ExpandAltOutlined />} onClick={showModal} />
+    <Button
+      shape="circle"
+      icon={<ExpandAltOutlined />}
+      aria-label={`Show details for ${pokemon.species}`}
+      onClick={showModal}
+    />
   );
 };
 
