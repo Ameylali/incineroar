@@ -33,7 +33,7 @@ const TournamentTeamSchema = new Schema<TournamentTeam>(
 
 export const TournamentSchema = new Schema<Tournament>(
   {
-    name: { type: String, requried: true },
+    name: { type: String },
     season: { type: Number, required: true },
     format: { type: String, required: true },
     teams: [{ type: TournamentTeamSchema, required: true }],

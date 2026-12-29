@@ -35,7 +35,6 @@ const ActionSchema = new Schema<Action>({
   index: { type: Number, required: true },
   type: {
     type: String,
-    requried: true,
     enum: ActionTypeEnumList,
   },
   user: { type: String },
@@ -68,7 +67,6 @@ export const BattleSchema = new Schema<Battle>(
     turns: [{ type: TurnSchema, required: true }],
     result: {
       type: String,
-      requried: true,
       enum: BattleResultEnumList,
     },
     ...BaseBattleFields,
