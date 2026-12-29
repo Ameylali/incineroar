@@ -1,4 +1,5 @@
 import {
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
@@ -35,12 +36,15 @@ const getTournament = async (id: string) => {
   return result.data;
 };
 
-export const useTournamentQuery = (id: string) => {
-  return useSuspenseQuery({
+export const tournamentQueryOptions = (id: string) =>
+  queryOptions({
     queryKey: MetagameKeys.tournament(id),
     queryFn: () => getTournament(id),
     staleTime: Infinity,
   });
+
+export const useTournamentQuery = (id: string) => {
+  return useSuspenseQuery(tournamentQueryOptions(id));
 };
 
 export const useDeleteTournamentMutation = (id: string) => {

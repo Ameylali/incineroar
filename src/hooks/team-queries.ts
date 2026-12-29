@@ -1,4 +1,5 @@
 import {
+  queryOptions,
   useMutation,
   useQueryClient,
   useSuspenseQuery,
@@ -34,10 +35,13 @@ export const useDeleteTeamMutation = (teamId: string) => {
   });
 };
 
-export const useTeamQuery = (id: string) => {
-  return useSuspenseQuery({
+export const teamQueryOptions = (id: string) =>
+  queryOptions({
     queryKey: UserKeys.team(id),
     queryFn: () => getTeam(id),
     staleTime: 1000 * 60 * 60, // 1 hour
   });
+
+export const useTeamQuery = (id: string) => {
+  return useSuspenseQuery(teamQueryOptions(id));
 };

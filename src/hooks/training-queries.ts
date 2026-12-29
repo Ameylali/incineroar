@@ -1,4 +1,5 @@
 import {
+  queryOptions,
   useMutation,
   useQueryClient,
   useSuspenseQuery,
@@ -108,20 +109,26 @@ export const useDeleteBattleMutation = (
   });
 };
 
-export const useBattleQuery = (trainingId: string, battleId: string) => {
-  return useSuspenseQuery({
+export const battleQueryOptions = (trainingId: string, battleId: string) =>
+  queryOptions({
     queryKey: TrainingKeys.battle(trainingId, battleId),
     queryFn: () => getBattle(trainingId, battleId),
     staleTime: Infinity,
   });
+
+export const useBattleQuery = (trainingId: string, battleId: string) => {
+  return useSuspenseQuery(battleQueryOptions(trainingId, battleId));
 };
 
-export const useTrainingQuery = (id: string) => {
-  return useSuspenseQuery({
+export const trainingQueryOptions = (id: string) =>
+  queryOptions({
     queryKey: TrainingKeys.training(id),
     queryFn: () => getTraining(id),
     staleTime: Infinity,
   });
+
+export const useTrainingQuery = (id: string) => {
+  return useSuspenseQuery(trainingQueryOptions(id));
 };
 
 export const useDeleteTrainingMutation = (id: string) => {
