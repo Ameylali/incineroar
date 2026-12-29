@@ -20,3 +20,9 @@ export class EmailSendError extends Error {
     super('Failed to send email', { cause: error });
   }
 }
+
+export class DisallowedUrlError extends Error {
+  constructor() {
+    super('Only https URLs from pokedata.ovh or www.pokedata.ovh can be used');
+  }
+}

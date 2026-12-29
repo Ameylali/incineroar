@@ -6,13 +6,19 @@ import {
   UserStorageLimitExceededError,
 } from '../db/models/user';
 import { ErrorResponse } from '../types/api';
-import { MissingDBConnectionError } from '../utils/errors';
+import { DisallowedUrlError, MissingDBConnectionError } from '../utils/errors';
 import { UnauthenticatedError, UnauthorizedError } from './auth';
 
 export const baseErrorHandler = (
   error: unknown,
   _req: NextRequest,
 ): NextResponse<ErrorResponse> => {
+  if (error instanceof DisallowedUrlError) {
+    return NextResponse.json<ErrorResponse>(
+      { message: error.message },
+      { status: 400 },
+    );
+  }
   if (error instanceof UnauthenticatedError) {
     return NextResponse.json<ErrorResponse>(
       { message: 'User not authenticaded' },
@@ -74,6 +80,13 @@ export const baseFormActionErrorHandler = <T>(
       success: false,
       data: data,
       error: 'User not found',
+    };
+  }
+  if (error instanceof DisallowedUrlError) {
+    return {
+      success: false,
+      data,
+      error: error.message,
     };
   }
   if (error instanceof MissingDBConnectionError) {
