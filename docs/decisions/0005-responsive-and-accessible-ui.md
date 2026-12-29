@@ -16,6 +16,11 @@ controls, low contrast and invalid list markup.
 - Text keeps a 4.5:1 contrast ratio; the theme overrides antd tokens where the
   default color fails it. Badge text color comes from `getReadableTextColor`.
 - Sprites that fail to load show a placeholder icon.
+- antd styles live in the `antd` CSS layer, below Tailwind utilities.
+  `StyleProvider layer` sits above `ConfigProvider`, and `IconProvider` puts the
+  app's `@ant-design/icons` 6 in the same layer as the copy that antd 5 ships.
+  Without both, the icon styles leave the layer and status icons lose their
+  color.
 
 ## Known issues
 
