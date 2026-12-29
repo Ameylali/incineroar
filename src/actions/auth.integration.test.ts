@@ -1,4 +1,4 @@
-import { importPKCS8, SignJWT } from 'jose';
+import { generateKeyPair, importPKCS8, SignJWT, UnsecuredJWT } from 'jose';
 import mongoose from 'mongoose';
 import { cookies } from 'next/headers';
 import { NextRequest } from 'next/server';
@@ -9,7 +9,11 @@ import { setupJwtKeys } from '@/src/test-utils/auth';
 import { setupTestDatabase } from '@/src/test-utils/database';
 import { UnsensitiveUserData } from '@/src/types/api';
 
-import { UnauthenticatedError, verifyUserAuth } from './auth';
+import {
+  UnauthenticatedError,
+  UnauthorizedError,
+  verifyUserAuth,
+} from './auth';
 
 jest.mock('next/headers', () => ({ cookies: jest.fn() }));
 
@@ -62,6 +66,33 @@ describe('verifyUserAuth', () => {
     await expect(verifyHeader(`Bearer ${jwt}`)).rejects.toThrow(
       UnauthenticatedError,
     );
+  });
+
+  it('rejects tokens that our key did not sign', async () => {
+    const user = await createUser('gold');
+    const sign = (alg: string, key: Parameters<SignJWT['sign']>[0]) =>
+      new SignJWT({ user })
+        .setProtectedHeader({ alg })
+        .setIssuer('INCINEROAR')
+        .setAudience('INCINEROAR')
+        .setExpirationTime('1h')
+        .sign(key);
+    const forged = [
+      await sign('RS256', (await generateKeyPair('RS256')).privateKey),
+      // algorithm confusion: an HMAC keyed with the public key
+      await sign('HS256', new TextEncoder().encode(process.env.JWT_PUBLIC_KEY)),
+      new UnsecuredJWT({ user })
+        .setIssuer('INCINEROAR')
+        .setAudience('INCINEROAR')
+        .setExpirationTime('1h')
+        .encode(),
+    ];
+
+    for (const jwt of forged) {
+      await expect(verifyHeader(`Bearer ${jwt}`)).rejects.toThrow(
+        UnauthorizedError,
+      );
+    }
   });
 
   it('uses the current role instead of the one in the token', async () => {
