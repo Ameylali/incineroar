@@ -45,6 +45,12 @@ Before running this project, make sure you have the following installed:
    ```bash
    npm run seed
    ```
+   This creates the accounts in `data/users.json` that have a password in
+   `BASE_USER_PASSWORDS_MAP` and don't exist yet. With
+   `NEXT_PUBLIC_ENVIRONMENT=prod` (the production seed workflow) only admin
+   accounts are created, and their passwords need at least 12 characters and
+   must not contain the username. The script exits with an error if any account
+   fails.
 
 ## Development
 

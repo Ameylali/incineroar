@@ -79,11 +79,12 @@ export default class UserRepository implements BaseRepository<User> {
     return await this.model.findByIdAndDelete(id);
   }
 
+  async isUsernameTaken(username: string) {
+    return !!(await this.model.exists({ username: usernamePattern(username) }));
+  }
+
   async create(user: SignUpData, role?: User['role']) {
-    const sameUsernameCount = await this.model.countDocuments({
-      username: usernamePattern(user.username),
-    });
-    if (sameUsernameCount) {
+    if (await this.isUsernameTaken(user.username)) {
       throw new UserAlreadyExistsError(user);
     }
     user.password = await hash(user.password, UserRepository.HASH_SALTS);
