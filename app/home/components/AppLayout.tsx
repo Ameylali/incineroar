@@ -40,6 +40,14 @@ import { queryClient } from '@/src/utils/query-clients';
 
 import { endRejectedSession, signOut } from '../../actions';
 
+// The body background is light unless the OS prefers dark, so states shown
+// outside the app shell need their own themed background
+const FullPage = ({ children }: PropsWithChildren) => (
+  <Layout className="h-dvh">
+    <Content className="p-3">{children}</Content>
+  </Layout>
+);
+
 const ContentLayout = ({ children }: PropsWithChildren) => {
   const breadcrumbs = useBreadcrumbs();
 
@@ -82,24 +90,30 @@ const AppLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
   };
 
   if (isLoading || sessionRejected) {
-    return <Skeleton active />;
+    return (
+      <FullPage>
+        <Skeleton active />
+      </FullPage>
+    );
   }
 
   if (!user) {
     return (
-      <Result
-        status="error"
-        title="Could not load your account"
-        subTitle="Check your connection and try again."
-        extra={[
-          <Button key="retry" type="primary" onClick={() => void refetch()}>
-            Try again
-          </Button>,
-          <Button key="signout" onClick={handleSignOut}>
-            Sign out
-          </Button>,
-        ]}
-      />
+      <FullPage>
+        <Result
+          status="error"
+          title="Could not load your account"
+          subTitle="Check your connection and try again."
+          extra={[
+            <Button key="retry" type="primary" onClick={() => void refetch()}>
+              Try again
+            </Button>,
+            <Button key="signout" onClick={handleSignOut}>
+              Sign out
+            </Button>,
+          ]}
+        />
+      </FullPage>
     );
   }
 
