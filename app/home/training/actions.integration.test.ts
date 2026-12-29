@@ -122,7 +122,7 @@ describe("another user's trainings and teams", () => {
         initialState,
         form({ id: trainingId, name: 'Taken over', description: '' }),
       ),
-    ).toMatchObject({ success: false });
+    ).toMatchObject({ success: false, error: 'Training not found' });
     expect(
       await editTraining(
         initialState,

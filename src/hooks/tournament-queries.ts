@@ -14,6 +14,7 @@ import {
   GET_TOURNAMENTS,
   PaginationParams,
 } from '../types/endpoints';
+import { ignoreNotFound } from '../utils/http-errors';
 import { optimisticTournament } from './optimistic-mutations';
 
 const getAllTournaments = async (params?: PaginationParams) => {
@@ -28,7 +29,7 @@ const getAllTournaments = async (params?: PaginationParams) => {
 };
 
 const deleteTournament = async (id: string) => {
-  return await axios.delete(`/api/tournament/${id}`);
+  await axios.delete(`/api/tournament/${id}`).catch(ignoreNotFound);
 };
 
 const getTournament = async (id: string) => {

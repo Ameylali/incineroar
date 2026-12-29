@@ -1,22 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { TrainingStorageExceededError } from '../db/models/training';
+import { TeamNotFoundError } from '../db/models/team';
+import { TournamentNotFoundError } from '../db/models/tournament';
+import {
+  BattleNotFoundError,
+  TrainingNotFoundError,
+  TrainingStorageExceededError,
+} from '../db/models/training';
 import {
   UserNotFoundError,
   UserStorageLimitExceededError,
 } from '../db/models/user';
 import { ErrorResponse } from '../types/api';
-import { DisallowedUrlError, MissingDBConnectionError } from '../utils/errors';
+import {
+  DisallowedUrlError,
+  InvalidJsonError,
+  MissingDBConnectionError,
+} from '../utils/errors';
 import { UnauthenticatedError, UnauthorizedError } from './auth';
+
+const notFoundMessage = (error: unknown) => {
+  if (error instanceof TeamNotFoundError) return 'Team not found';
+  if (error instanceof TrainingNotFoundError) return 'Training not found';
+  if (error instanceof BattleNotFoundError) return 'Battle not found';
+  if (error instanceof TournamentNotFoundError) return 'Tournament not found';
+};
 
 export const baseErrorHandler = (
   error: unknown,
   _req: NextRequest,
 ): NextResponse<ErrorResponse> => {
-  if (error instanceof DisallowedUrlError) {
+  if (
+    error instanceof DisallowedUrlError ||
+    error instanceof InvalidJsonError
+  ) {
     return NextResponse.json<ErrorResponse>(
       { message: error.message },
       { status: 400 },
+    );
+  }
+  const notFound = notFoundMessage(error);
+  if (notFound) {
+    return NextResponse.json<ErrorResponse>(
+      { message: notFound },
+      { status: 404 },
     );
   }
   if (error instanceof UnauthenticatedError) {
@@ -87,6 +114,14 @@ export const baseFormActionErrorHandler = <T>(
       success: false,
       data,
       error: error.message,
+    };
+  }
+  const notFound = notFoundMessage(error);
+  if (notFound) {
+    return {
+      success: false,
+      data,
+      error: notFound,
     };
   }
   if (error instanceof MissingDBConnectionError) {

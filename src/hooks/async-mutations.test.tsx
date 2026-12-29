@@ -18,7 +18,11 @@ import { ExposedUser, Training } from '../types/api';
 import { GET_TRAINING } from '../types/endpoints';
 import { useDeleteTeamMutation } from './team-queries';
 
-jest.mock('axios', () => ({ delete: jest.fn() }));
+jest.mock('axios', () => ({
+  delete: jest.fn(),
+  isAxiosError:
+    jest.requireActual<typeof import('axios')>('axios').isAxiosError,
+}));
 jest.mock('../../app/home/training/actions', () => ({
   createBattle: jest.fn(),
 }));
@@ -30,6 +34,26 @@ const training: Training = {
   isDefault: false,
   battles: [],
   createdAt: '',
+};
+
+const user: ExposedUser = {
+  id: 'user',
+  username: 'user',
+  role: 'user',
+  createdAt: '',
+  teams: [
+    {
+      id: 'team',
+      name: 'Team',
+      season: 2026,
+      format: '',
+      tags: [],
+      parsedTeam: [],
+      data: '',
+      description: '',
+      createdAt: '',
+    },
+  ],
 };
 
 describe('async mutation UI', () => {
@@ -49,25 +73,6 @@ describe('async mutation UI', () => {
   });
 
   it('removes a team before DELETE resolves and restores it on network failure', async () => {
-    const user: ExposedUser = {
-      id: 'user',
-      username: 'user',
-      role: 'user',
-      createdAt: '',
-      teams: [
-        {
-          id: 'team',
-          name: 'Team',
-          season: 2026,
-          format: '',
-          tags: [],
-          parsedTeam: [],
-          data: '',
-          description: '',
-          createdAt: '',
-        },
-      ],
-    };
     client.setQueryData(UserKeys.me(), user);
     let reject!: (error: Error) => void;
     const deleteRequest = jest.spyOn(axios, 'delete').mockImplementation(
@@ -88,6 +93,22 @@ describe('async mutation UI', () => {
     expect(
       await screen.findByText('Could not delete team. Try again'),
     ).toBeInTheDocument();
+  });
+
+  it('keeps a team removed if the server says it is already gone', async () => {
+    client.setQueryData(UserKeys.me(), user);
+    jest.spyOn(axios, 'delete').mockRejectedValue(
+      Object.assign(new Error('Not found'), {
+        isAxiosError: true,
+        response: { status: 404 },
+      }),
+    );
+    const { result } = renderHook(() => useDeleteTeamMutation('team'), {
+      wrapper: Wrapper,
+    });
+    act(() => result.current.mutate());
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(client.getQueryData<ExposedUser>(UserKeys.me())?.teams).toEqual([]);
   });
 
   it('adds a temporary battle immediately and rolls back server-reported failure', async () => {

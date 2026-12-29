@@ -1,11 +1,8 @@
-import { NextRequest } from 'next/server';
-
 import TournamentRepository from '@/src/db/models/tournament';
 import UserRepository from '@/src/db/models/user';
-import AuthService from '@/src/services/auth';
+import { callRoute, createAccount, type RouteCall } from '@/src/test-utils/api';
 import { setupJwtKeys } from '@/src/test-utils/auth';
 import { setupTestDatabase } from '@/src/test-utils/database';
-import { User } from '@/src/types/api';
 
 import * as tournamentById from './tournament/[id]/route';
 import * as tournaments from './tournament/route';
@@ -23,38 +20,6 @@ import * as trainings from './user/training/route';
 jest.mock('next/headers', () => ({
   cookies: () => Promise.resolve({ get: () => undefined }),
 }));
-
-type Handler = (req: NextRequest, ctx: never) => Promise<Response>;
-
-interface Call {
-  handler: Handler;
-  method?: string;
-  params?: Record<string, string>;
-  query?: string;
-  body?: unknown;
-}
-
-const call = (
-  { handler, method = 'GET', params = {}, query = '', body }: Call,
-  token?: string,
-) =>
-  handler(
-    new NextRequest(`http://localhost/api${query}`, {
-      method,
-      headers: token ? { authorization: `Bearer ${token}` } : {},
-      body: body === undefined ? undefined : JSON.stringify(body),
-    }),
-    { params: Promise.resolve(params) } as never,
-  );
-
-const createAccount = async (username: string, role: User['role'] = 'user') => {
-  const { id } = await new UserRepository().create(
-    { username, password: 'a-test-password' },
-    role,
-  );
-  const token = await new AuthService().createUserJwt({ id, username, role });
-  return { id, token };
-};
 
 describe('API authorization', () => {
   setupTestDatabase();
@@ -92,7 +57,7 @@ describe('API authorization', () => {
     ).id;
   });
 
-  const protectedCalls: [string, Call][] = [
+  const protectedCalls: [string, RouteCall][] = [
     ['GET /user/me', { handler: me.GET }],
     ['DELETE /user/me', { handler: me.DELETE, method: 'DELETE' }],
     ['POST /user/team', { handler: teams.POST, method: 'POST' }],
@@ -123,7 +88,7 @@ describe('API authorization', () => {
   ];
 
   it.each(protectedCalls)('%s requires a token', async (_name, request) => {
-    expect((await call(request)).status).toBe(401);
+    expect((await callRoute(request)).status).toBe(401);
   });
 
   it('only shows a team, training, battle and analysis to their owner', async () => {
@@ -137,7 +102,7 @@ describe('API authorization', () => {
       };
       const statuses: Record<string, number> = {};
       for (const [name, request] of Object.entries(requests)) {
-        statuses[name] = (await call(request, token)).status;
+        statuses[name] = (await callRoute(request, token)).status;
       }
       return statuses;
     };
@@ -159,7 +124,10 @@ describe('API authorization', () => {
   });
 
   it('only lists your own trainings', async () => {
-    const response = await call({ handler: trainings.GET }, intruder.token);
+    const response = await callRoute(
+      { handler: trainings.GET },
+      intruder.token,
+    );
 
     expect(await response.json()).toMatchObject({
       trainings: [{ name: 'Quick battles' }],
@@ -167,33 +135,48 @@ describe('API authorization', () => {
   });
 
   it("can't change or delete another user's data", async () => {
-    const attempts: Call[] = [
-      { handler: teamById.DELETE, method: 'DELETE', params: { id: teamId } },
-      {
-        handler: battleById.DELETE,
-        method: 'DELETE',
-        params: { trainingId, battleId },
-      },
-      {
-        handler: trainingById.DELETE,
-        method: 'DELETE',
-        params: { trainingId },
-      },
-      {
-        handler: battles.POST,
-        method: 'POST',
-        params: { trainingId },
-        body: { name: 'Injected', notes: '', turns: [] },
-      },
+    const attempts: [number, RouteCall][] = [
+      [
+        404,
+        { handler: teamById.DELETE, method: 'DELETE', params: { id: teamId } },
+      ],
+      [
+        404,
+        {
+          handler: battleById.DELETE,
+          method: 'DELETE',
+          params: { trainingId, battleId },
+        },
+      ],
+      [
+        404,
+        {
+          handler: trainingById.DELETE,
+          method: 'DELETE',
+          params: { trainingId },
+        },
+      ],
+      [
+        404,
+        {
+          handler: battles.POST,
+          method: 'POST',
+          params: { trainingId },
+          body: { name: 'Injected', notes: '', turns: [] },
+        },
+      ],
       // linking their team to a training of your own
-      {
-        handler: trainings.POST,
-        method: 'POST',
-        body: { name: 'Linked', description: '', teamId },
-      },
+      [
+        404,
+        {
+          handler: trainings.POST,
+          method: 'POST',
+          body: { name: 'Linked', description: '', teamId },
+        },
+      ],
     ];
-    for (const attempt of attempts) {
-      await call(attempt, intruder.token);
+    for (const [status, attempt] of attempts) {
+      expect((await callRoute(attempt, intruder.token)).status).toBe(status);
     }
 
     const users = new UserRepository();
@@ -214,7 +197,7 @@ describe('API authorization', () => {
       teams: [],
     });
     const admin = await createAccount('admin', 'admin');
-    const add: Call = {
+    const add: RouteCall = {
       handler: tournaments.POST,
       method: 'POST',
       body: {
@@ -225,17 +208,17 @@ describe('API authorization', () => {
         data: '[]',
       },
     };
-    const remove: Call = {
+    const remove: RouteCall = {
       handler: tournamentById.DELETE,
       method: 'DELETE',
       params: { id },
     };
 
-    expect((await call(add, intruder.token)).status).toBe(403);
-    expect((await call(remove, intruder.token)).status).toBe(403);
+    expect((await callRoute(add, intruder.token)).status).toBe(403);
+    expect((await callRoute(remove, intruder.token)).status).toBe(403);
     expect((await repository.getAll()).totalItems).toBe(1);
 
-    expect((await call(remove, admin.token)).status).toBe(200);
+    expect((await callRoute(remove, admin.token)).status).toBe(200);
     expect((await repository.getAll()).totalItems).toBe(0);
   });
 });

@@ -235,9 +235,11 @@ export default class TrainingRepository implements CRUDRepository<Training> {
 
   async deleteBattle(trainingId: string, battleId: string) {
     const training = await this.model.findById(trainingId);
-    if (!training) return;
+    if (!training) throw new TrainingNotFoundError(trainingId);
     await training.populate('battles');
-    if (!training.battles.some((b) => b.id === battleId)) return;
+    if (!training.battles.some((b) => b.id === battleId)) {
+      throw new BattleNotFoundError(battleId);
+    }
     await this.model.findByIdAndUpdate(trainingId, {
       $pull: { battles: battleId },
     });

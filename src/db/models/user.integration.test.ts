@@ -67,7 +67,9 @@ describe('UserRepository', () => {
     const other = await signUp('Brock');
     const { id: teamId } = await users.addNewTeam(owner.id, team);
 
-    await users.deleteTeam(other.id, teamId);
+    await expect(users.deleteTeam(other.id, teamId)).rejects.toBeInstanceOf(
+      TeamNotFoundError,
+    );
     expect(await users.getTeamById(owner.id, teamId)).toMatchObject({
       name: 'Sun',
     });

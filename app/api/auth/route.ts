@@ -5,14 +5,16 @@ import {
   signInDataSchema,
   UnauthorizedError,
 } from '@/src/actions/auth';
+import { baseErrorHandler } from '@/src/actions/error-handlers';
 import { ErrorResponse } from '@/src/types/api';
 import { POST_AUTH } from '@/src/types/endpoints';
+import { readJsonBody } from '@/src/utils/request';
 
 export const POST = async (
   req: NextRequest,
 ): Promise<NextResponse<POST_AUTH | ErrorResponse>> => {
   try {
-    const body: unknown = await req.json();
+    const body = await readJsonBody(req);
     const credentials = signInDataSchema.safeParse(body);
     if (!credentials.success) {
       return NextResponse.json(
@@ -28,6 +30,6 @@ export const POST = async (
       return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
     }
 
-    return NextResponse.json({ message: 'Unexpected error' }, { status: 500 });
+    return baseErrorHandler(error, req);
   }
 };

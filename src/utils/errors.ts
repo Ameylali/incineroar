@@ -26,3 +26,9 @@ export class DisallowedUrlError extends Error {
     super('Only https URLs from pokedata.ovh or www.pokedata.ovh can be used');
   }
 }
+
+export class InvalidJsonError extends Error {
+  constructor() {
+    super('Invalid JSON data');
+  }
+}

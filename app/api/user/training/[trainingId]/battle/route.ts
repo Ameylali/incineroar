@@ -6,9 +6,9 @@ import {
   validateCreateBattleData,
 } from '@/src/actions/battle';
 import { baseErrorHandler } from '@/src/actions/error-handlers';
-import { TrainingNotFoundError } from '@/src/db/models/training';
 import { ErrorResponse } from '@/src/types/api';
 import { POST_BATTLE } from '@/src/types/endpoints';
+import { readJsonBody } from '@/src/utils/request';
 
 export const POST = async (
   req: NextRequest,
@@ -17,7 +17,7 @@ export const POST = async (
   try {
     const { id: userId } = await verifyUserAuth(req);
     const { trainingId } = await ctx.params;
-    const body = (await req.json()) as unknown;
+    const body = await readJsonBody(req);
     const validatedFields = validateCreateBattleData(body);
 
     if (!validatedFields.success) {
@@ -37,12 +37,6 @@ export const POST = async (
     return NextResponse.json({ battle }, { status: 201 });
   } catch (error) {
     console.error('Failed to create battle', error);
-    if (error instanceof TrainingNotFoundError) {
-      return NextResponse.json(
-        { message: 'Training not found' },
-        { status: 404 },
-      );
-    }
     return baseErrorHandler(error, req);
   }
 };

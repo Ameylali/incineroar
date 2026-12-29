@@ -10,6 +10,7 @@ import axios from 'axios';
 import { UserKeys } from '../constants/query-keys';
 import { Team } from '../types/api';
 import { GET_TEAM } from '../types/endpoints';
+import { ignoreNotFound } from '../utils/http-errors';
 import { optimisticTeam } from './optimistic-mutations';
 
 const getTeam = async (id: string): Promise<Team> => {
@@ -18,7 +19,7 @@ const getTeam = async (id: string): Promise<Team> => {
 };
 
 const deleteTeam = async (teamId: string) => {
-  return await axios.delete(`/api/user/team/${teamId}`);
+  await axios.delete(`/api/user/team/${teamId}`).catch(ignoreNotFound);
 };
 
 export const useDeleteTeamMutation = (teamId: string) => {

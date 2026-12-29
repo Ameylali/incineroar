@@ -17,12 +17,7 @@ import {
   MAX_TURNS_PER_BATTLE,
 } from '@/src/constants/training-limits';
 import DBConnection from '@/src/db/DBConnection';
-import { TeamNotFoundError } from '@/src/db/models/team';
-import {
-  BattleNotFoundError,
-  TrainingNotFoundError,
-  TrainingStorageExceededError,
-} from '@/src/db/models/training';
+import { TrainingStorageExceededError } from '@/src/db/models/training';
 import UserRepository from '@/src/db/models/user';
 import BattleParserFactory, {
   BattleMetadata,
@@ -67,13 +62,6 @@ export const createTraining = async (
     const training = await createTrainingForUser(userId, validatedFields.data);
     console.log('Training created successfully', training);
   } catch (error) {
-    if (error instanceof TeamNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Team not found',
-      };
-    }
     return baseFormActionErrorHandler<AddTrainingFormData>(
       error,
       validatedFields.data,
@@ -135,13 +123,6 @@ export const editTraining = async (
 
     console.log('Training updated successfully', training);
   } catch (error) {
-    if (error instanceof TeamNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Team not found',
-      };
-    }
     return baseFormActionErrorHandler<EditTrainingFormData>(
       error,
       validatedFields.data,
@@ -288,27 +269,6 @@ export const editBattle = async (
     console.log('Updated battle', updatedBattle);
   } catch (error) {
     console.error('Faild to update battle', error);
-    if (error instanceof TeamNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Team not found',
-      };
-    }
-    if (error instanceof TrainingNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Training not found',
-      };
-    }
-    if (error instanceof BattleNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Battle not found',
-      };
-    }
     return baseFormActionErrorHandler<EditBattleFormData>(
       error,
       validatedFields.data,
@@ -414,14 +374,6 @@ export const importBattles = async (
     console.log('Successfully imported battles');
   } catch (error) {
     console.error('Failed to import battles', error);
-    if (error instanceof TrainingNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Training not found',
-      };
-    }
-
     return baseFormActionErrorHandler<ImportBattlesFormData>(
       error,
       validatedFields.data,

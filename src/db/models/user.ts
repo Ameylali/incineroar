@@ -152,9 +152,11 @@ export default class UserRepository implements BaseRepository<User> {
 
   async deleteTeam(id: string, teamId: string) {
     const user = await this.model.findById(id);
-    if (!user) return;
+    if (!user) throw new UserNotFoundError(id);
     await user.populate('teams');
-    if (!user.teams.some((t) => t.id === teamId)) return;
+    if (!user.teams.some((t) => t.id === teamId)) {
+      throw new TeamNotFoundError(teamId);
+    }
     await this.model.findByIdAndUpdate(id, {
       $pull: { teams: teamId },
     });
@@ -203,9 +205,11 @@ export default class UserRepository implements BaseRepository<User> {
 
   async deleteTraining(userId: string, trainingId: string) {
     const user = await this.model.findById(userId);
-    if (!user) return;
+    if (!user) throw new UserNotFoundError(userId);
     await user.populate('trainings');
-    if (!user.trainings.some((t) => t.id === trainingId)) return;
+    if (!user.trainings.some((t) => t.id === trainingId)) {
+      throw new TrainingNotFoundError(trainingId);
+    }
     await this.model.findByIdAndUpdate(userId, {
       $pull: { trainings: trainingId },
     });
@@ -262,9 +266,11 @@ export default class UserRepository implements BaseRepository<User> {
 
   async deleteBattle(userId: string, trainingId: string, battleId: string) {
     const user = await this.model.findById(userId);
-    if (!user) return;
+    if (!user) throw new UserNotFoundError(userId);
     await user.populate('trainings');
-    if (!user.trainings.some((t) => t.id === trainingId)) return;
+    if (!user.trainings.some((t) => t.id === trainingId)) {
+      throw new TrainingNotFoundError(trainingId);
+    }
     return await this.trainingRepository.deleteBattle(trainingId, battleId);
   }
 
