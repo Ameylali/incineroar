@@ -1,5 +1,6 @@
 import { Tabs, TabsProps } from 'antd';
 
+import useIsMobile from '@/src/hooks/useIsMobile';
 import {
   BattlePokemonAnalytics,
   KeyActionsAnalytics,
@@ -22,6 +23,7 @@ interface MatchupTabProps {
 }
 
 export const MatchupTab = ({ all, openings }: MatchupTabProps) => {
+  const isMobile = useIsMobile();
   const items: TabsProps['items'] = [
     {
       key: 'all',
@@ -35,7 +37,7 @@ export const MatchupTab = ({ all, openings }: MatchupTabProps) => {
     },
   ];
 
-  return <Tabs tabPosition="left" items={items} />;
+  return <Tabs tabPosition={isMobile ? 'top' : 'left'} items={items} />;
 };
 
 interface PokemonTabProps {
@@ -43,6 +45,7 @@ interface PokemonTabProps {
 }
 
 export const PokemonTab = ({ pokemonAnalytics }: PokemonTabProps) => {
+  const isMobile = useIsMobile();
   const items: TabsProps['items'] = [
     {
       key: 'usage',
@@ -84,7 +87,7 @@ export const PokemonTab = ({ pokemonAnalytics }: PokemonTabProps) => {
     },
   ];
 
-  return <Tabs tabPosition="left" items={items} />;
+  return <Tabs tabPosition={isMobile ? 'top' : 'left'} items={items} />;
 };
 
 interface KeyActionsTabProps {
@@ -92,6 +95,7 @@ interface KeyActionsTabProps {
 }
 
 export const KeyActionsTab = ({ keyActions }: KeyActionsTabProps) => {
+  const isMobile = useIsMobile();
   const items: TabsProps['items'] = [
     {
       key: 'kos',
@@ -128,7 +132,7 @@ export const KeyActionsTab = ({ keyActions }: KeyActionsTabProps) => {
     },
   ];
 
-  return <Tabs tabPosition="left" items={items} />;
+  return <Tabs tabPosition={isMobile ? 'top' : 'left'} items={items} />;
 };
 
 export const createAnalyticsTabItems = (

@@ -955,7 +955,7 @@ const EditBattle = ({
             aria-label="result input"
           />
         </BattleFormItem>
-        <Flex justify="space-between">
+        <Flex justify="space-between" wrap gap="small">
           <BattleFormItem
             name="format"
             validateStatus={getValidateStatus(state, 'format', isPending)}

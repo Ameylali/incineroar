@@ -153,11 +153,13 @@ const TrainingsOrBattlesTable = ({
       title: 'Season',
       dataIndex: 'season',
       key: 'season',
+      responsive: ['md'],
     },
     {
       title: 'Format',
       dataIndex: 'format',
       key: 'format',
+      responsive: ['md'],
     },
     {
       title: 'Actions',

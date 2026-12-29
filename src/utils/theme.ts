@@ -117,6 +117,9 @@ export const theme = {
     ========================= */
     Layout: {
       siderBg: '#0c0c14',
+      headerBg: '#0c0c14',
+      headerHeight: 56,
+      headerPadding: '0 12px',
       triggerBg: '#161022',
       triggerColor: '#cfc8d8',
     },

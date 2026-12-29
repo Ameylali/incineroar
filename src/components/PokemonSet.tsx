@@ -79,13 +79,13 @@ const PokemonSet = ({ pokemon }: PokemonSetProps) => {
           </List>
         </Col>
       </Row>
-      <Row>
-        <Col span={3}>
+      <Row wrap={false}>
+        <Col flex="4rem">
           <List>
             <SetPropertyLabel property="Moves" />
           </List>
         </Col>
-        <Col span={21}>
+        <Col flex="1">
           <List
             itemLayout="horizontal"
             dataSource={pokemon.moves || []}
@@ -93,13 +93,13 @@ const PokemonSet = ({ pokemon }: PokemonSetProps) => {
           ></List>
         </Col>
       </Row>
-      <Row>
-        <Col span={3}>
+      <Row wrap={false}>
+        <Col flex="4rem">
           <List>
             <SetPropertyLabel property="Evs" />
           </List>
         </Col>
-        <Col span={21}>
+        <Col flex="1">
           <List
             itemLayout="horizontal"
             dataSource={evsList || []}

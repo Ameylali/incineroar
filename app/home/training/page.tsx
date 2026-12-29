@@ -84,8 +84,8 @@ const Page = () => {
         </Row>
       )}
       <Row className="mb-3">
-        <Flex gap={3} justify="space-between" align="center">
-          <Flex gap={3}>
+        <Flex gap={3} justify="space-between" align="center" wrap>
+          <Flex gap={3} wrap>
             <AddTraining />
             {defaultTraining && (
               <NewBattle
