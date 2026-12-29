@@ -15,3 +15,42 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Commands
+
+Use Node 24 (`.nvmrc`) and set up `.env` as described in `README.md`.
+
+| Task              | Command                                                                      |
+| ----------------- | ---------------------------------------------------------------------------- |
+| Start MongoDB     | `npm run db:build` once, then `npm run db:run`                               |
+| Dev server        | `npm run dev`                                                                |
+| Production build  | `npm run build`, then `npm run start`                                        |
+| Lint, and fix     | `npm run lint`, `npm run lint:fix`                                           |
+| Type check        | `npm run compile` (on a fresh clone, build first to generate route types)    |
+| Unit tests        | `npm run genmocks`, then `npm test`                                          |
+| Integration tests | `npm run test:integration` (needs MongoDB, see `MONGODB_TEST_URI` in README) |
+| End-to-end tests  | `npm run test:e2e` against a running, seeded app (see `e2e/README.md`)       |
+
+CI runs build, lint, type check, unit and integration tests, but not the
+end-to-end tests. Run those locally after changing pages or flows.
+
+## Conventions
+
+Design decisions are recorded in `docs/decisions/`; add one when you make a
+choice that others need to know about.
+
+- One concern per commit, with a Conventional Commit message.
+- Ask before changing a database schema or upgrading a major dependency.
+  Existing user data must keep working.
+- Add tests for current behaviour before refactoring it.
+- Services are classes, built by class-based factories.
+- Anything that reads or writes data calls `verifyUserAuth`, and goes through
+  `UserRepository` so that ownership is checked.
+- One Zod schema per payload, shared by the server action and the API route.
+- Errors become status codes in `src/actions/error-handlers.ts`.
+- Never log passwords or tokens.
+- Check new UI at phone width, give icon-only buttons an `aria-label`, and give
+  lists loading, empty and error states.
+- In tests, mock modules by relative path: `jest.mock('@/...')` doesn't resolve.
+- Format with `npm run lint:fix`; the Prettier options are in
+  `eslint.config.mjs`.
