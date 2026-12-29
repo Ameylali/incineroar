@@ -150,6 +150,15 @@ export default class UserRepository implements BaseRepository<User> {
     await this.teamRepository.deleteById(teamId);
   }
 
+  async updateTeam(
+    userId: string,
+    teamId: string,
+    data: Partial<CreateTeamData>,
+  ): Promise<Team> {
+    await this.getTeamById(userId, teamId);
+    return await this.teamRepository.updateById(teamId, data);
+  }
+
   async getTeamById(userId: string, teamId: string): Promise<Team> {
     const user = await this.model.findById(userId);
     if (!user) throw new UserNotFoundError(userId);

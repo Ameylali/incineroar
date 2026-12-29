@@ -9,4 +9,10 @@ const config: Config = {
   testMatch: ['**/*.integration.test.ts'],
 };
 
-export default createJestConfig(config);
+const jestConfig = async (): Promise<Config> => ({
+  ...(await createJestConfig(config)()),
+  // these packages only ship ES modules
+  transformIgnorePatterns: ['/node_modules/(?!(jose|@razr/formdata)/)'],
+});
+
+export default jestConfig;
