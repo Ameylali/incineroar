@@ -171,7 +171,7 @@ class BattlePage:
         }
 
         # Turn and action controls
-        self.add_tab_button = self.page.get_by_role("button", name="Add tab")
+        self.add_tab_button = self.page.get_by_role("button", name="Add turn")
         self.add_action_button = self.page.get_by_role("button", name="plus Add action")
 
     def navigate(self, training_id: str, battle_id: str):

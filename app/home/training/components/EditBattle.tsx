@@ -539,11 +539,8 @@ const TurnsTabs = ({
     targetKey: React.MouseEvent | React.KeyboardEvent | string,
     action: 'add' | 'remove',
   ) => {
-    if (action === 'add') {
-      handleAddTurn();
-    } else if (action === 'remove' && typeof targetKey === 'string') {
-      const index = parseInt(targetKey);
-      handleRemoveTurn(index);
+    if (action === 'remove' && typeof targetKey === 'string') {
+      handleRemoveTurn(parseInt(targetKey));
     }
   };
 
@@ -561,7 +558,18 @@ const TurnsTabs = ({
       onChange={setActiveTabKey}
       onEdit={onEdit}
       items={tabItems}
-      addIcon={<PlusOutlined />}
+      hideAdd
+      // antd's add button sits inside the tab list, where only tabs belong
+      renderTabBar={(props, DefaultTabBar) => (
+        <div className="mb-4 flex items-center gap-2">
+          <DefaultTabBar {...props} className="mb-0 min-w-0 flex-1" />
+          <Button
+            icon={<PlusOutlined />}
+            aria-label="Add turn"
+            onClick={handleAddTurn}
+          />
+        </div>
+      )}
     />
   );
 };

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import { DeepRequired } from '@/src/types';
 import { Battle } from '@/src/types/api';
@@ -125,5 +125,17 @@ describe('EditBattle', () => {
     render(<Component result="loose" />);
 
     expect(screen.getByTitle('loss')).toBeInTheDocument();
+  });
+
+  // A tab list may only contain tabs, so screen readers can count its turns
+  it('adds turns from a button outside the tab list', () => {
+    const { container } = render(<Component />);
+    const tablist = container.querySelector<HTMLElement>('[role="tablist"]')!;
+
+    expect(within(tablist).queryAllByLabelText(/add/i)).toHaveLength(0);
+
+    fireEvent.click(screen.getByLabelText('Add turn'));
+
+    expect(within(tablist).getByText('Turn 2')).toBeInTheDocument();
   });
 });
