@@ -55,6 +55,10 @@ Before running this project, make sure you have the following installed:
 - **`npm run start`** - Start the production server
 - **`npm run lint`** - Run ESLint
 - **`npm run test`** - Run Jest unit tests
+- **`npm run test:integration`** - Run tests against a real MongoDB server
+  (`MONGODB_TEST_URI`, default `mongodb://127.0.0.1:27017`). Each
+  `*.integration.test.ts` file uses its own temporary database and drops it
+  afterwards.
 - **`npm run test:e2e`** - Run end-to-end tests
 - **`npm run compile`** - Type check with TypeScript
 - **`npm run genmocks`** - Generate Ant Design mocks for testing

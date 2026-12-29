@@ -9,6 +9,7 @@
     "lint": "eslint",
     "lint:fix": "eslint --fix",
     "test": "jest",
+    "test:integration": "jest --config jest.integration.config.ts",
     "db:build": "docker build -t incineroar-db-image:$(npm pkg get version | tr -d '\"') -f Dockerfile.db .",
     "db:run": "docker start incineroar-db 2>/dev/null || docker run -d -p 27017:27017 --name incineroar-db incineroar-db-image:$(npm pkg get version | tr -d '\"')",
     "genmocks": "tsx ./scripts/gen-antd-mocks.ts",
