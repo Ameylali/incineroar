@@ -120,7 +120,7 @@ const Page = () => {
         </Col>
       </Row>
       <EditTrainingModal
-        isOpen={!!setSelectedTraining}
+        isOpen={!!selectedTraining}
         closeModal={() => setSelectedTraining(null)}
         training={selectedTraining}
       />
