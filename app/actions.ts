@@ -9,3 +9,10 @@ export const signOut = async () => {
 
   redirect('/');
 };
+
+export const endRejectedSession = async () => {
+  const cookieStore = await cookies();
+  cookieStore.delete('jwt');
+
+  redirect('/auth');
+};

@@ -9,11 +9,13 @@ import {
 } from '@ant-design/icons';
 import {
   Breadcrumb,
+  Button,
   Col,
   Flex,
   Layout,
   Menu,
   MenuProps,
+  Result,
   Row,
   Skeleton,
 } from 'antd';
@@ -22,15 +24,18 @@ import Sider from 'antd/es/layout/Sider';
 import Title from 'antd/es/typography/Title';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { PropsWithChildren, ReactNode, useState } from 'react';
+import { PropsWithChildren, ReactNode, useEffect, useState } from 'react';
 
 import foLabsLogo from '@/public/fo-labs.svg';
 import pokeballIcon from '@/public/pokeball.svg';
 import useBreadcrumbs from '@/src/hooks/useBreadcrumbs';
-import { useClientUserQuery } from '@/src/hooks/useUserQuery';
+import {
+  isSessionRejected,
+  useClientUserQuery,
+} from '@/src/hooks/useUserQuery';
 import { queryClient } from '@/src/utils/query-clients';
 
-import { signOut } from '../../actions';
+import { endRejectedSession, signOut } from '../../actions';
 
 const ContentLayout = ({ children }: PropsWithChildren) => {
   const breadcrumbs = useBreadcrumbs();
@@ -54,17 +59,41 @@ const ContentLayout = ({ children }: PropsWithChildren) => {
 const AppLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
   const [collapsed, setCollapsed] = useState(false);
   const router = useRouter();
-  const { data: user, isLoading, isError } = useClientUserQuery();
+  const { data: user, isLoading, error, refetch } = useClientUserQuery();
+  const sessionRejected = isSessionRejected(error);
 
-  // Handle loading and error states
-  if (isLoading) {
+  useEffect(() => {
+    if (sessionRejected) {
+      queryClient.clear();
+      void endRejectedSession();
+    }
+  }, [sessionRejected]);
+
+  const handleSignOut = () => {
+    queryClient.clear();
+    void signOut();
+  };
+
+  if (isLoading || sessionRejected) {
     return <Skeleton active />;
   }
 
-  if (isError || !user) {
-    // Redirect to auth if user query fails
-    router.push('/auth');
-    return <div>Redirecting...</div>;
+  if (!user) {
+    return (
+      <Result
+        status="error"
+        title="Could not load your account"
+        subTitle="Check your connection and try again."
+        extra={[
+          <Button key="retry" type="primary" onClick={() => void refetch()}>
+            Try again
+          </Button>,
+          <Button key="signout" onClick={handleSignOut}>
+            Sign out
+          </Button>,
+        ]}
+      />
+    );
   }
 
   const UpperMenuItems: MenuProps['items'] = [
@@ -113,10 +142,7 @@ const AppLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
       label: 'Sign out',
       key: 'signout',
       icon: <LogoutOutlined />,
-      onClick: () => {
-        queryClient.clear();
-        void signOut();
-      },
+      onClick: handleSignOut,
     },
   ];
 
