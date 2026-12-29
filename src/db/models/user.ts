@@ -309,10 +309,11 @@ export class UserNotFoundError extends Error {
 }
 
 export class UserAlreadyExistsError extends Error {
-  user: SignUpData;
-  constructor(user: SignUpData) {
-    super(`User with username: ${user.username} already exists`);
-    this.user = user;
+  username: string;
+  // errors get logged with their properties, so keep the password out
+  constructor({ username }: SignUpData) {
+    super(`User with username: ${username} already exists`);
+    this.username = username;
   }
 }
 

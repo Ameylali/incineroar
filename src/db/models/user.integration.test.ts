@@ -38,12 +38,14 @@ describe('UserRepository', () => {
     ]);
   });
 
-  it('rejects a username that is already taken', async () => {
+  it('rejects a username that is already taken, without keeping the password', async () => {
     await signUp('Serena');
 
-    await expect(signUp('serena')).rejects.toBeInstanceOf(
-      UserAlreadyExistsError,
-    );
+    const error = await signUp('serena').catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(UserAlreadyExistsError);
+    // errors are logged with all their properties
+    expect(JSON.stringify(error)).not.toContain(password);
   });
 
   it('matches usernames exactly, ignoring case', async () => {
