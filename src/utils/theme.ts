@@ -63,6 +63,14 @@ export const theme = {
     colorLink: '#5b8fe0',
 
     /* =========================
+       Focus rings
+    ========================= */
+    // antd derives these from its light palette, a white ring on this theme
+    controlOutline: 'rgba(168, 69, 204, 0.35)',
+    colorErrorOutline: 'rgba(217, 74, 74, 0.35)',
+    colorWarningOutline: 'rgba(215, 172, 97, 0.35)',
+
+    /* =========================
        Chart & Results
     ========================= */
     colorChartWin: '#52c41a',
