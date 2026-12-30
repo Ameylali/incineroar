@@ -674,6 +674,23 @@ const useActionNameAutocomplete = (): AutocompleteService => {
       ActionKeyWords.Z_MOVE,
       ActionKeyWords.MEGA,
       ActionKeyWords.FORME,
+      ActionKeyWords.DYNAMAX,
+      ActionKeyWords.GIGANTAMAX,
+      `dynamax ${ActionKeyWords.ENDED}`,
+      `${ActionKeyWords.BURST} into`,
+      `${ActionKeyWords.TRANSFORMED} into`,
+      `${ActionKeyWords.CURED} the team`,
+      `revealed ${ActionKeyWords.ITEM}`,
+      `ate ${ActionKeyWords.ITEM}`,
+      `lost ${ActionKeyWords.ITEM}`,
+      `ability ${ActionKeyWords.SUPPRESSED}`,
+      `boosts ${ActionKeyWords.INVERTED}`,
+      `boosts ${ActionKeyWords.CLEARED}`,
+      `all boosts ${ActionKeyWords.CLEARED}`,
+      `negative boosts ${ActionKeyWords.CLEARED}`,
+      `${ActionKeyWords.SWAPPED} boosts with`,
+      `${ActionKeyWords.COPIED} boosts from`,
+      `side conditions ${ActionKeyWords.SWAPPED}`,
     ];
     data.push(...keyWords);
     const STATUSES = ['slp', 'par', 'frz', 'brn', 'psn', 'tox', 'confusion'];

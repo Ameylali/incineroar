@@ -76,7 +76,7 @@ const config: Config = {
     global: { statements: 53, branches: 74, functions: 43, lines: 53 },
     './src/services/': {
       statements: 95,
-      branches: 85,
+      branches: 87,
       functions: 97,
       lines: 95,
     },
