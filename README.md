@@ -91,17 +91,25 @@ schedule starts enabled even if legacy Cron Jobs were disabled. Path schedules
 do not automatically retry failed runs.
 
 The importer uses a MongoDB lease to reject overlapping runs. The route and
-local script have a 300-second limit. Locally, Ctrl+C, SIGTERM, and the timeout
-cancel the import and release its own lease before closing MongoDB; cleanup
-waits for any active parsing or database operation to settle. Cancellation
-stops further writes and is not emailed as an import failure.
+local script have a 300-second limit. Vercel ends the function at its limit
+without running any more code, so the route stops the import 30 seconds
+earlier, releases the lease and answers 503. It also stops on SIGTERM and,
+under `next start`, when the caller disconnects. Locally, Ctrl+C, SIGTERM, and
+the timeout cancel the script's import and release its lease before closing
+MongoDB. In both cases cleanup waits for any active parsing or database
+operation to settle. Cancellation stops further writes and is not emailed as an
+import failure. Tournaments imported before the stop are kept, and the next run
+skips them, so run the import again to continue.
 An uncatchable termination (such as SIGKILL or a crash) can still leave a lease
 behind; a later run can acquire it after 15 minutes from acquisition. Do not
 delete an unexpired lease unless you have confirmed its owner is no longer
 running, since the local script and deployed job share this lock. Keep the
-execution limit shorter than the lease. Verify the duration and imported data after
-deployment: historical backfills may need additional runs, and path schedules
-do not retry failures automatically.
+execution limit shorter than the lease, and set the route's limit only with
+`maxDuration` in `app/api/tournament/import/route.ts`, which also decides when
+it stops (see [decision 11](docs/decisions/0011-scheduled-import-time-limit.md)).
+Verify the duration and imported data after deployment: historical backfills
+may need additional runs, and path schedules do not retry failures
+automatically.
 
 ### Database Management
 
