@@ -66,7 +66,7 @@ describe('ChangePasswordForm', () => {
     expect(mockChangePassword).not.toHaveBeenCalled();
   });
 
-  it('shows the error of a wrong current password next to it', async () => {
+  it('shows the error of a wrong current password and clears the form', async () => {
     mockChangePassword.mockResolvedValue({
       success: false,
       data: { currentPassword: '', newPassword: '' },
@@ -84,6 +84,8 @@ describe('ChangePasswordForm', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Current password')).toHaveValue(''),
     );
+    expect(screen.getByLabelText('New password')).toHaveValue('');
+    expect(screen.getByLabelText('Confirm new password')).toHaveValue('');
   });
 
   it('shows errors that belong to no field', async () => {

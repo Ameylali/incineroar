@@ -10,7 +10,12 @@ import { ChangePasswordData } from '@/src/types/api';
 
 import { changePassword, ChangePasswordActionState } from '../actions';
 
-const ChangePasswordFormItem = FormItem<ChangePasswordData>;
+// the confirmation is only checked here; the action reads the other two
+type ChangePasswordFormData = ChangePasswordData & {
+  newPasswordConfirm?: string;
+};
+
+const ChangePasswordFormItem = FormItem<ChangePasswordFormData>;
 
 const INITIAL_STATE: ChangePasswordActionState = {
   success: false,
@@ -27,12 +32,15 @@ const validateSamePassword: RuleRender = ({ getFieldValue }) => ({
 const ChangePasswordForm = () => {
   const { message } = App.useApp();
   const { state, isPending, form, onFinish } =
-    useFormAction<ChangePasswordData>(INITIAL_STATE, changePassword);
+    useFormAction<ChangePasswordFormData>(INITIAL_STATE, changePassword);
 
   useEffect(() => {
     if (state.success) {
       form.resetFields();
       void message.success('Password changed');
+    } else {
+      // a failure sends back the other two fields empty, but not this one
+      form.resetFields(['newPasswordConfirm']);
     }
   }, [form, message, state]);
 
@@ -76,7 +84,7 @@ const ChangePasswordForm = () => {
         >
           <Input.Password autoComplete="new-password" />
         </ChangePasswordFormItem>
-        <FormItem
+        <ChangePasswordFormItem
           label="Confirm new password"
           name="newPasswordConfirm"
           dependencies={['newPassword']}
@@ -86,7 +94,7 @@ const ChangePasswordForm = () => {
           ]}
         >
           <Input.Password autoComplete="new-password" />
-        </FormItem>
+        </ChangePasswordFormItem>
         <FormItem className="mb-0">
           <Button type="primary" htmlType="submit" loading={isPending}>
             Update password
