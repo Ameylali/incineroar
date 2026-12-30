@@ -249,6 +249,20 @@ describe('BattleParser', () => {
       expect(action.targets).toMatchObject(['p1:Muk']);
     });
 
+    it('should log the healed Pokémon when the heal has no source', () => {
+      const lines = defaultLines([
+        '|move|p2a: Amoonguss|Pollen Puff|p2b: Incineroar',
+        '|-heal|p2b: Incineroar|100\/100',
+      ]);
+      const battle = parser.parse(metadata, lines);
+      expect(battle.turns[0].actions[1]).toMatchObject({
+        type: 'effect',
+        name: 'heal',
+        user: '',
+        targets: ['p2:Incineroar'],
+      });
+    });
+
     it('should log teratype', () => {
       const lines = defaultLines(['|-terastallize|p1a: Dragonite|Steel|']);
       const battle = parser.parse(metadata, lines);

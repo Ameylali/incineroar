@@ -528,7 +528,7 @@ export class ShowdownSimProtocolParser
         {
           type,
           name: (fromName ? `${fromName} caused ` : '') + ActionKeyWords.HEAL,
-          targets: fromName ? [taggedPokemon ?? ActionKeyWords.UNKNOWN] : [],
+          targets: [taggedPokemon ?? ActionKeyWords.UNKNOWN],
           user: ofPokemon ?? '',
         },
         ctx,
