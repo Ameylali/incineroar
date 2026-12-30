@@ -74,6 +74,20 @@ describe('Action', () => {
       [...container.querySelectorAll('code')].map((el) => el.textContent),
     ).toEqual(['p1:Incineroar', 'Leftovers']);
   });
+
+  it.each([
+    ['used Z move', ['Z move']],
+    [
+      'ability changed to Intimidate due to unknown',
+      ['ability changed', 'unknown'],
+    ],
+  ])('highlights multi-word keywords in "%s"', (name, keywords) => {
+    const { container } = renderThemed(<Action action={action({ name })} />);
+
+    expect(
+      [...container.querySelectorAll('strong')].map((el) => el.textContent),
+    ).toEqual(keywords);
+  });
 });
 
 describe('Turn', () => {

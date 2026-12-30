@@ -36,10 +36,28 @@ const PokemonName = ({ player: playerProp, pokemon }: PokemonNameProps) => {
 };
 
 const KEYWORDS = Object.values(ActionKeyWords);
+// Longest first, so that "ability changed" wins over "changed"
+const KEYWORD_WORDS = KEYWORDS.map((keyword) => keyword.split(' ')).sort(
+  (a, b) => b.length - a.length,
+);
+
+const tokenize = (text: string) => {
+  const words = text.split(' ');
+  const tokens: string[] = [];
+  for (let index = 0; index < words.length; ) {
+    const length =
+      KEYWORD_WORDS.find((keyword) =>
+        keyword.every((word, offset) => words[index + offset] === word),
+      )?.length ?? 1;
+    tokens.push(words.slice(index, index + length).join(' '));
+    index += length;
+  }
+  return tokens;
+};
 
 const formatText = (text: string) => {
   const { token } = theme.useToken();
-  const tokenized = text.split(' ');
+  const tokenized = tokenize(text);
   const formatted: React.ReactNode[] = [];
   let flags: {
     prevTokenWasItem?: boolean;
