@@ -469,6 +469,8 @@ describe('BattleParser', () => {
           {
             type: 'effect',
             name: 'failed to Fake Out against',
+            user: 'Incineroar',
+            player: 'p1',
             targets: ['p2:Amoonguss'],
           },
         ],

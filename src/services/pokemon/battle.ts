@@ -277,13 +277,15 @@ export class ShowdownSimProtocolParser
       const { args } = this.parseLineData<'|-fail|'>(lineData);
       const [_, rawPokemon, action] = args;
       const { taggedPokemon: target } = this.parsePokemon(rawPokemon, ctx);
-      const { user = ActionKeyWords.UNKNOWN } = ctx.currActions.at(-1) ?? {};
+      const { user = ActionKeyWords.UNKNOWN, player } =
+        ctx.currActions.at(-1) ?? {};
       this.pushAction(
         {
           type: 'effect',
           name: `${ActionKeyWords.FAILED} to ${action} against`,
           targets: [target ?? ActionKeyWords.UNKNOWN],
           user,
+          player,
         },
         ctx,
       );
