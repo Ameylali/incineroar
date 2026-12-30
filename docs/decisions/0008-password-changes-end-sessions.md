@@ -10,10 +10,14 @@ collection or a per-user counter would need a schema change.
 
 ## Decisions
 
-- Each token carries a `stamp` claim: the first 16 characters of the base64url
-  SHA-256 digest of the account's stored bcrypt hash. Changing the password
-  changes the hash, so it changes the stamp. The bcrypt salt stays secret, so
-  the stamp can't be checked against guessed passwords.
+- Each token carries a `stamp` claim: the first 16 characters of a base64url
+  HMAC-SHA256 of a fixed label, keyed with the account's stored bcrypt hash.
+  Changing the password changes the hash, so it changes the stamp. The bcrypt
+  salt stays secret, so the stamp can't be checked against guessed passwords.
+- The hash is the HMAC key, not the digested input, because CodeQL's
+  `js/insufficient-password-hash` reads any digested `password` value as a
+  plain password. It flagged the first version, a SHA-256 digest of the hash,
+  although both give the same guarantees.
 - `verifyUserAuth` already loads the account, so it also loads the hash
   (`UserRepository.findSession`) and rejects tokens whose stamp doesn't match,
   or that have none, with 401. The `proxy` still only checks the token; the
