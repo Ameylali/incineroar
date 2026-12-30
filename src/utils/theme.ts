@@ -159,7 +159,9 @@ export const theme = {
       defaultBorderColor: '#2a1f3d',
       defaultColor: '#e6e1ea',
 
+      // antd derives these from its light palette, a white line on this theme
       primaryShadow: '0 0 0 2px rgba(168, 69, 204, 0.35)',
+      dangerShadow: '0 0 0 2px rgba(217, 74, 74, 0.35)',
     },
 
     /* =========================
