@@ -127,3 +127,21 @@ class TestTeams:
         expect(page.get_by_role("main")).to_contain_text("my test description")
         expect(page.get_by_text("tag1")).to_be_visible()
         expect(page.get_by_text("tag2")).to_be_visible()
+
+    def test_copy_team_paste(self, page: Page):
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        copy_team = self.teams[2]
+        self.teams_page.row_actions_button(copy_team.name).click()
+        self.teams_page.row_action_copy_button.click()
+
+        expect(self.teams_page.copied_message).to_be_visible()
+        assert page.evaluate("navigator.clipboard.readText()") == copy_team.data
+
+    def test_copy_team_paste_from_team_page(self, page: Page):
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        copy_team = self.teams[2]
+        self.teams_page.row_link(copy_team.name).click()
+        self.teams_page.copy_paste_button.click()
+
+        expect(self.teams_page.copied_message).to_be_visible()
+        assert page.evaluate("navigator.clipboard.readText()") == copy_team.data

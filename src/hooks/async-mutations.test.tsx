@@ -49,6 +49,7 @@ const user: ExposedUser = {
       format: '',
       tags: [],
       parsedTeam: [],
+      statSystem: 'evs',
       data: '',
       description: '',
       createdAt: '',

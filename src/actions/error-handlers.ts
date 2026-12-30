@@ -8,6 +8,7 @@ import {
   TrainingStorageExceededError,
 } from '../db/models/training';
 import {
+  IncorrectPasswordError,
   UserNotFoundError,
   UserStorageLimitExceededError,
 } from '../db/models/user';
@@ -52,6 +53,12 @@ export const baseErrorHandler = (
       {
         status: 401,
       },
+    );
+  }
+  if (error instanceof IncorrectPasswordError) {
+    return NextResponse.json<ErrorResponse>(
+      { message: error.message },
+      { status: 403 },
     );
   }
   if (error instanceof UnauthorizedError) {

@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server';
 
 import UserRepository from '../db/models/user';
-import AuthService from '../services/auth';
 import { User } from '../types/api';
+import { sessionTokenFor } from './auth';
 
 type Handler = (req: NextRequest, ctx: never) => Promise<Response>;
 
@@ -38,6 +38,6 @@ export const createAccount = async (
     { username, password: 'a-test-password' },
     role,
   );
-  const token = await new AuthService().createUserJwt({ id, username, role });
+  const token = await sessionTokenFor({ id, username, role });
   return { id, token };
 };

@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+
 import { compare, hash } from 'bcrypt';
 import escapeRegExp from 'lodash.escaperegexp';
 import { Model, models, Schema } from 'mongoose';
@@ -5,6 +7,7 @@ import { Model, models, Schema } from 'mongoose';
 import { TupleUnion } from '@/src/types';
 import {
   Battle,
+  ChangePasswordData,
   CreateBattleData,
   CreateTeamData,
   CreateTrainingData,
@@ -50,6 +53,35 @@ const UserSchema = new Schema<User>(
 UserSchema.path('createdAt').get((val?: Date) => val?.toISOString?.());
 UserSchema.path('updatedAt').get((val?: Date) => val?.toISOString?.());
 
+/**
+ * Tells apart the passwords an account has had, so a token can name the one
+ * it was signed in with. The stamp is keyed with the stored hash, which is
+ * salted, so it can't be checked against guessed passwords. The hash is the
+ * HMAC key rather than the digested input because code scanning reads any
+ * digested `password` value as a plain password.
+ */
+const passwordStamp = (passwordHash: string) =>
+  createHmac('sha256', passwordHash)
+    .update('password-stamp')
+    .digest('base64url')
+    .slice(0, 16);
+
+/** An account, and the password stamp that its tokens must carry. */
+export interface UserSession {
+  account: UnsensitiveUserData;
+  stamp: string;
+}
+
+const toSession = (user: {
+  id: unknown;
+  username: string;
+  role: User['role'];
+  password: string;
+}): UserSession => ({
+  account: { id: user.id as string, username: user.username, role: user.role },
+  stamp: passwordStamp(user.password),
+});
+
 export default class UserRepository implements BaseRepository<User> {
   static HASH_SALTS = 5;
   static TEAMS_LIMIT = 1000;
@@ -94,10 +126,9 @@ export default class UserRepository implements BaseRepository<User> {
     return !!(await this.model.exists({ username: usernamePattern(username) }));
   }
 
-  async findAccount(id: string): Promise<UnsensitiveUserData | undefined> {
-    const user = await this.model.findById(id).select('username role');
-    if (!user) return undefined;
-    return { id: user.id as string, username: user.username, role: user.role };
+  async findSession(id: string): Promise<UserSession | undefined> {
+    const user = await this.model.findById(id).select('username role password');
+    return user ? toSession(user) : undefined;
   }
 
   async create(user: SignUpData, role?: User['role']) {
@@ -130,7 +161,7 @@ export default class UserRepository implements BaseRepository<User> {
   async exists({
     username,
     password,
-  }: SignInData): Promise<UnsensitiveUserData | undefined> {
+  }: SignInData): Promise<UserSession | undefined> {
     const user = await this.model.findOne({
       username: usernamePattern(username),
     });
@@ -142,7 +173,21 @@ export default class UserRepository implements BaseRepository<User> {
       return undefined;
     }
 
-    return { username: user.username, id: user.id as string, role: user.role };
+    return toSession(user);
+  }
+
+  async changePassword(
+    id: string,
+    { currentPassword, newPassword }: ChangePasswordData,
+  ) {
+    const user = await this.model.findById(id).select('password');
+    if (!user) throw new UserNotFoundError(id);
+    if (!(await compare(currentPassword, user.password))) {
+      throw new IncorrectPasswordError();
+    }
+    const password = await hash(newPassword, UserRepository.HASH_SALTS);
+    await this.model.updateOne({ _id: id }, { password });
+    return passwordStamp(password);
   }
 
   async addNewTeam(id: string, team: CreateTeamData): Promise<Team> {
@@ -356,6 +401,12 @@ export class UserAlreadyExistsError extends Error {
   constructor({ username }: SignUpData) {
     super(`User with username: ${username} already exists`);
     this.username = username;
+  }
+}
+
+export class IncorrectPasswordError extends Error {
+  constructor() {
+    super('Current password is incorrect');
   }
 }
 

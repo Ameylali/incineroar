@@ -41,6 +41,18 @@ export const TournamentSchema = new Schema<Tournament>(
   {
     id: true,
     timestamps: true,
+    virtuals: {
+      statSystem: {
+        get: function (this: Tournament) {
+          return (
+            teamsService.statSystemOfFormat(this.format) ??
+            teamsService.statSystemOfSets(
+              this.teams.flatMap(({ team }) => team),
+            )
+          );
+        },
+      },
+    },
   },
 );
 

@@ -14,7 +14,8 @@ const deleteCookie = jest.fn();
 const signedIn = async (jwt?: string) => {
   const store = jwt
     ? ({ get: () => ({ name: 'jwt', value: jwt }) } as unknown as CookieStore)
-    : await cookieStoreFor({ id: '1', username: 'ash', role: 'user' });
+    : // the proxy reads the token only, so the account need not be stored
+      await cookieStoreFor({ id: '1', username: 'ash', role: 'user' }, 'stamp');
   jest.mocked(cookies).mockResolvedValue({ ...store, delete: deleteCookie });
 };
 

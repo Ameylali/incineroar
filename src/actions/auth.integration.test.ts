@@ -4,8 +4,7 @@ import { cookies } from 'next/headers';
 import { NextRequest } from 'next/server';
 
 import UserRepository from '@/src/db/models/user';
-import AuthService from '@/src/services/auth';
-import { setupJwtKeys } from '@/src/test-utils/auth';
+import { sessionTokenFor, setupJwtKeys } from '@/src/test-utils/auth';
 import { setupTestDatabase } from '@/src/test-utils/database';
 import { UnsensitiveUserData } from '@/src/types/api';
 
@@ -33,7 +32,7 @@ const verifyHeader = (authorization: string) =>
   );
 
 const verifyUser = async (user: UnsensitiveUserData) =>
-  verifyHeader(`Bearer ${await new AuthService().createUserJwt(user)}`);
+  verifyHeader(`Bearer ${await sessionTokenFor(user)}`);
 
 describe('verifyUserAuth', () => {
   setupTestDatabase();
@@ -47,7 +46,7 @@ describe('verifyUserAuth', () => {
 
   it('only reads Bearer tokens from the authorization header', async () => {
     const user = await createUser('lyra');
-    const jwt = await new AuthService().createUserJwt(user);
+    const jwt = await sessionTokenFor(user);
 
     await expect(verifyHeader(`Bearer ${jwt}`)).resolves.toEqual(user);
     await expect(verifyHeader(`Token: ${jwt}`)).rejects.toThrow(
@@ -104,8 +103,39 @@ describe('verifyUserAuth', () => {
 
   it('rejects the token of a deleted account', async () => {
     const user = await createUser('kris');
+    const jwt = await sessionTokenFor(user);
     await new UserRepository().deleteById(user.id);
 
-    await expect(verifyUser(user)).rejects.toThrow(UnauthenticatedError);
+    await expect(verifyHeader(`Bearer ${jwt}`)).rejects.toThrow(
+      UnauthenticatedError,
+    );
+  });
+
+  it('rejects tokens issued before the password changed', async () => {
+    const user = await createUser('crystal');
+    const jwt = await sessionTokenFor(user);
+    await new UserRepository().changePassword(user.id, {
+      currentPassword: 'a-test-password',
+      newPassword: 'a-new-password',
+    });
+
+    await expect(verifyHeader(`Bearer ${jwt}`)).rejects.toThrow(
+      UnauthenticatedError,
+    );
+    await expect(verifyUser(user)).resolves.toEqual(user);
+  });
+
+  it('rejects tokens issued before sessions carried a password stamp', async () => {
+    const user = await createUser('marina');
+    const legacy = await new SignJWT({ user })
+      .setProtectedHeader({ alg: 'RS256' })
+      .setIssuer('INCINEROAR')
+      .setAudience('INCINEROAR')
+      .setExpirationTime('1h')
+      .sign(await importPKCS8(process.env.JWT_PRIVATE_KEY!, 'RS256'));
+
+    await expect(verifyHeader(`Bearer ${legacy}`)).rejects.toThrow(
+      UnauthenticatedError,
+    );
   });
 });

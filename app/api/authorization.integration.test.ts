@@ -6,6 +6,7 @@ import { setupTestDatabase } from '@/src/test-utils/database';
 
 import * as tournamentById from './tournament/[id]/route';
 import * as tournaments from './tournament/route';
+import * as password from './user/me/password/route';
 import * as me from './user/me/route';
 import * as teamById from './user/team/[id]/route';
 import * as teams from './user/team/route';
@@ -60,6 +61,7 @@ describe('API authorization', () => {
   const protectedCalls: [string, RouteCall][] = [
     ['GET /user/me', { handler: me.GET }],
     ['DELETE /user/me', { handler: me.DELETE, method: 'DELETE' }],
+    ['PUT /user/me/password', { handler: password.PUT, method: 'PUT' }],
     ['POST /user/team', { handler: teams.POST, method: 'POST' }],
     ['GET /user/team/[id]', { handler: teamById.GET }],
     ['DELETE /user/team/[id]', { handler: teamById.DELETE, method: 'DELETE' }],

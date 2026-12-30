@@ -24,6 +24,7 @@ const team = (id: string): Team => ({
   season: 2026,
   tags: [],
   parsedTeam: [],
+  statSystem: 'evs',
   createdAt: '',
 });
 const battle = (id: string): Battle => ({
@@ -47,6 +48,7 @@ const tournament = (id: string): Tournament => ({
   season: 2026,
   format: '',
   teams: [],
+  statSystem: 'evs',
   createdAt: '',
 });
 

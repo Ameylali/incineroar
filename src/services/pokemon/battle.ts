@@ -56,6 +56,16 @@ export const ActionKeyWords = {
   ABILITY_CHANGED: 'ability changed',
   HEAL: 'heal',
   ACTIVATED: 'activated',
+  ITEM: 'item',
+  DYNAMAX: 'dynamaxed',
+  GIGANTAMAX: 'gigantamaxed',
+  BURST: 'ultra burst',
+  TRANSFORMED: 'transformed',
+  SUPPRESSED: 'suppressed',
+  INVERTED: 'inverted',
+  SWAPPED: 'swapped',
+  CLEARED: 'cleared',
+  COPIED: 'copied',
   UNKNOWN: 'unknown',
 };
 
@@ -554,6 +564,239 @@ export class ShowdownSimProtocolParser
       this.registerFormeChange('|-mega|', ActionKeyWords.MEGA, lineData, ctx, {
         shouldIncludePlayer: true,
       }),
+    '-burst': (lineData, ctx) =>
+      this.registerFormeChange(
+        '|-burst|',
+        `${ActionKeyWords.BURST} into`,
+        lineData,
+        ctx,
+        { shouldIncludePlayer: true },
+      ),
+    '-zbroken': (lineData, ctx) => {
+      const { args } = this.parseLineData<'|-zbroken|'>(lineData);
+      const [_, rawPokemon] = args;
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      this.pushAction(
+        {
+          type: 'effect',
+          name: `${ActionKeyWords.FAILED} to fully protect itself`,
+          targets: [],
+          user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+        },
+        ctx,
+      );
+    },
+    '-cureteam': (lineData, ctx) => {
+      const { args, kwArgs } = this.parseLineData<'|-cureteam|'>(lineData);
+      const [_, rawPokemon] = args;
+      const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      this.pushAction(
+        {
+          type,
+          name: `${ActionKeyWords.CURED} the team` + this.dueTo(from?.fromName),
+          targets: [],
+          user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+        },
+        ctx,
+      );
+    },
+    '-item': (lineData, ctx) => {
+      const { args, kwArgs } = this.parseLineData<'|-item|'>(lineData);
+      const [_, rawPokemon, rawItem] = args;
+      const item = rawItem || ActionKeyWords.UNKNOWN;
+      const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+      const fromName = from?.fromName;
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      const { taggedPokemon: ofPokemon } = this.parsePokemon(kwArgs.of, ctx);
+      const holder = taggedPokemon ?? ActionKeyWords.UNKNOWN;
+      if (kwArgs.identify) {
+        // Frisk and the like: [of] found out what the holder carries
+        this.pushAction(
+          {
+            type,
+            name: `${fromName ?? ActionKeyWords.UNKNOWN} revealed ${ActionKeyWords.ITEM} ${item} of`,
+            targets: [holder],
+            user: ofPokemon ?? '',
+          },
+          ctx,
+        );
+        return;
+      }
+      if (ofPokemon) {
+        // Thief, Magician, Pickpocket: taken from [of]
+        this.pushAction(
+          {
+            type,
+            name: `${fromName ?? ActionKeyWords.UNKNOWN} got ${ActionKeyWords.ITEM} ${item} from`,
+            targets: [ofPokemon],
+            user: holder,
+          },
+          ctx,
+        );
+        return;
+      }
+      this.pushAction(
+        {
+          type,
+          name: fromName
+            ? `got ${ActionKeyWords.ITEM} ${item}` + this.dueTo(fromName)
+            : // Air Balloon announces itself on switch-in
+              `revealed ${ActionKeyWords.ITEM} ${item}`,
+          targets: [],
+          user: holder,
+        },
+        ctx,
+      );
+    },
+    '-enditem': (lineData, ctx) => {
+      const { args, kwArgs } = this.parseLineData<'|-enditem|'>(lineData);
+      // the item changed hands, and the -item line that follows says so
+      if (kwArgs.silent) return;
+      const [_, rawPokemon, rawItem] = args;
+      const item = rawItem || ActionKeyWords.UNKNOWN;
+      const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+      // Bug Bite and Pluck come as [from] stealeat|[move] MOVE
+      const source = kwArgs.move ?? from?.fromName;
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      const { taggedPokemon: ofPokemon } = this.parsePokemon(kwArgs.of, ctx);
+      const holder = taggedPokemon ?? ActionKeyWords.UNKNOWN;
+      if (ofPokemon) {
+        this.pushAction(
+          {
+            type,
+            name: `${source ?? ActionKeyWords.UNKNOWN} removed ${ActionKeyWords.ITEM} ${item} from`,
+            targets: [holder],
+            user: ofPokemon,
+          },
+          ctx,
+        );
+        return;
+      }
+      const verb = kwArgs.eat || kwArgs.weaken ? 'ate' : 'lost';
+      this.pushAction(
+        {
+          type,
+          name: `${verb} ${ActionKeyWords.ITEM} ${item}` + this.dueTo(source),
+          targets: [],
+          user: holder,
+        },
+        ctx,
+      );
+    },
+    '-endability': (lineData, ctx) => {
+      const { args, kwArgs } = this.parseLineData<'|-endability|'>(lineData);
+      const [_, rawPokemon, ability] = args;
+      const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      this.pushAction(
+        {
+          type,
+          name:
+            (ability && ability !== 'none' ? `${ability} ` : '') +
+            `ability ${ActionKeyWords.SUPPRESSED}` +
+            this.dueTo(from?.fromName),
+          targets: [],
+          user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+        },
+        ctx,
+      );
+    },
+    '-transform': (lineData, ctx) => {
+      const { args, kwArgs } = this.parseLineData<'|-transform|'>(lineData);
+      const [_, rawPokemon, rawTarget] = args;
+      const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+      const fromName = from?.fromName;
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      const { taggedPokemon: target } = this.parsePokemon(rawTarget, ctx);
+      this.pushAction(
+        {
+          type,
+          name:
+            (fromName ? `${fromName} ` : '') +
+            `${ActionKeyWords.TRANSFORMED} into`,
+          targets: [target ?? ActionKeyWords.UNKNOWN],
+          user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+        },
+        ctx,
+      );
+    },
+    '-invertboost': (lineData, ctx) =>
+      this.boostReset(
+        '|-invertboost|',
+        `boosts ${ActionKeyWords.INVERTED}`,
+        lineData,
+        ctx,
+      ),
+    '-clearboost': (lineData, ctx) =>
+      this.boostReset(
+        '|-clearboost|',
+        `boosts ${ActionKeyWords.CLEARED}`,
+        lineData,
+        ctx,
+      ),
+    '-clearnegativeboost': (lineData, ctx) =>
+      this.boostReset(
+        '|-clearnegativeboost|',
+        `negative boosts ${ActionKeyWords.CLEARED}`,
+        lineData,
+        ctx,
+      ),
+    '-clearallboost': (lineData, ctx) => {
+      const { kwArgs } = this.parseLineData<'|-clearallboost|'>(lineData);
+      const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+      this.pushAction(
+        {
+          type,
+          name:
+            `all boosts ${ActionKeyWords.CLEARED}` + this.dueTo(from?.fromName),
+          targets: [],
+          user: '',
+        },
+        ctx,
+      );
+    },
+    '-clearpositiveboost': (lineData, ctx) => {
+      const { args } = this.parseLineData<'|-clearpositiveboost|'>(lineData);
+      const [_, rawTarget, rawPokemon, rawEffect] = args;
+      const effect = Protocol.parseEffect(rawEffect);
+      const { taggedPokemon: target } = this.parsePokemon(rawTarget, ctx);
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      this.pushAction(
+        {
+          type: effect.type === 'ability' ? 'ability' : 'effect',
+          name: `${effect.name} ${ActionKeyWords.CLEARED} positive boosts of`,
+          targets: [target ?? ActionKeyWords.UNKNOWN],
+          user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+        },
+        ctx,
+      );
+    },
+    '-swapboost': (lineData, ctx) =>
+      this.boostTransfer(
+        '|-swapboost|',
+        `${ActionKeyWords.SWAPPED} %s with`,
+        lineData,
+        ctx,
+      ),
+    '-copyboost': (lineData, ctx) =>
+      this.boostTransfer(
+        '|-copyboost|',
+        `${ActionKeyWords.COPIED} %s from`,
+        lineData,
+        ctx,
+      ),
+    '-swapsideconditions': (_lineData, ctx) => {
+      this.pushAction(
+        {
+          type: 'effect',
+          name: `side conditions ${ActionKeyWords.SWAPPED}`,
+          targets: [],
+          user: '',
+        },
+        ctx,
+      );
+    },
     '-primal': (lineData, ctx) => {
       const { args } = this.parseLineData<'|-primal|'>(lineData);
       const [_, rawPokemon] = args;
@@ -717,7 +960,8 @@ export class ShowdownSimProtocolParser
       | '|-formechange|'
       | '|detailschange|'
       | '|replace|'
-      | '|-mega|',
+      | '|-mega|'
+      | '|-burst|',
   >(_command: command, lineData: (string | undefined)[], ctx: SSPPContext) {
     const { args } = this.parseLineData<command>(lineData);
     const [_, rawPokemon, detailsOrSpecies] = args;
@@ -753,7 +997,7 @@ export class ShowdownSimProtocolParser
   }
 
   protected registerFormeChange<
-    command extends '|detailschange|' | '|replace|' | '|-mega|',
+    command extends '|detailschange|' | '|replace|' | '|-mega|' | '|-burst|',
   >(
     _command: command,
     reason: string,
@@ -838,6 +1082,24 @@ export class ShowdownSimProtocolParser
     const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
     const { taggedPokemon: ofPokemon } = this.parsePokemon(kwArgs.of, ctx);
     const effect = Protocol.parseEffect(rawEffect);
+    if (effect.name === 'Dynamax') {
+      const started = label === ActionKeyWords.STARTED;
+      const gigantamax = lineData[3] === 'Gmax';
+      this.pushAction(
+        {
+          type: 'effect',
+          name: started
+            ? gigantamax
+              ? ActionKeyWords.GIGANTAMAX
+              : ActionKeyWords.DYNAMAX
+            : `dynamax ${ActionKeyWords.ENDED}`,
+          targets: [],
+          user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+        },
+        ctx,
+      );
+      return;
+    }
     this.pushAction(
       {
         type: effect.type === 'ability' ? 'ability' : inferredActionType,
@@ -894,6 +1156,60 @@ export class ShowdownSimProtocolParser
       },
       ctx,
     );
+  }
+
+  /** Boosts of one Pokémon changed as a whole: inverted or cleared. */
+  protected boostReset<
+    command extends
+      | '|-invertboost|'
+      | '|-clearboost|'
+      | '|-clearnegativeboost|',
+  >(
+    _command: command,
+    label: string,
+    lineData: (string | undefined)[],
+    ctx: SSPPContext,
+  ) {
+    const { args, kwArgs } = this.parseLineData<command>(lineData);
+    const [_, rawPokemon] = args;
+    const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+    const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+    this.pushAction(
+      {
+        type,
+        name: label + this.dueTo(from?.fromName),
+        targets: [],
+        user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+      },
+      ctx,
+    );
+  }
+
+  /** The first Pokémon swapped or copied boosts with the second one. */
+  protected boostTransfer<command extends '|-swapboost|' | '|-copyboost|'>(
+    _command: command,
+    label: string,
+    lineData: (string | undefined)[],
+    ctx: SSPPContext,
+  ) {
+    const { args, kwArgs } = this.parseLineData<command>(lineData);
+    const [_, rawPokemon, rawTarget, stats] = args;
+    const { inferredActionType: type } = this.parseFrom(kwArgs.from);
+    const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+    const { taggedPokemon: target } = this.parsePokemon(rawTarget, ctx);
+    this.pushAction(
+      {
+        type,
+        name: label.replace('%s', stats ? `${stats} boosts` : 'boosts'),
+        targets: [target ?? ActionKeyWords.UNKNOWN],
+        user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+      },
+      ctx,
+    );
+  }
+
+  protected dueTo(source: string | undefined) {
+    return source ? ` due to ${source}` : '';
   }
 
   protected getTypeFrom(data: FromData): Action['type'] {

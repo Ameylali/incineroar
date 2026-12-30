@@ -247,6 +247,7 @@ describe('importTournamentData', () => {
         format,
         season: 2026,
         teams: [],
+        statSystem: 'evs',
         createdAt: '',
       });
     }
@@ -312,6 +313,7 @@ describe('importTournamentData', () => {
       format: 'unknown',
       season: 2027,
       teams: [],
+      statSystem: 'evs',
       createdAt: '',
     };
     const findByName = jest.spyOn(TournamentRepository.prototype, 'findByName');

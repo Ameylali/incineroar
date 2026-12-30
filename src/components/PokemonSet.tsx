@@ -4,20 +4,36 @@ import Text from 'antd/es/typography/Text';
 import Title from 'antd/es/typography/Title';
 
 import { PokemonSet as PokemonSetType } from '@/src/services/pokemon';
+import { STAT_POINT_LIMITS } from '@/src/services/pokemon/team';
+import { StatSystem } from '@/src/types/api';
 
 import ItemSprite from './ItemSprite';
 import PokemonSprite from './PokemonSprite';
 import TypeBadge from './TypeBadge';
 
-const StatEvs = ({ value, stat }: { value?: number; stat: string }) => {
+const SPREADS = {
+  evs: { label: 'Evs', unit: 'EVs', max: 252 },
+  sp: { label: 'SP', unit: 'SP', max: STAT_POINT_LIMITS.perStat },
+} as const;
+
+const StatSpread = ({
+  value,
+  stat,
+  statSystem,
+}: {
+  value?: number;
+  stat: string;
+  statSystem: StatSystem;
+}) => {
+  const { unit, max } = SPREADS[statSystem];
   return (
     <Item>
       <Flex gap={2} className="w-full">
         <Text className="w-[2rem]">{stat}</Text>
         <Progress
-          percent={((value ?? 0) / 252) * 100}
+          percent={((value ?? 0) / max) * 100}
           showInfo={false}
-          aria-label={`${stat} EVs`}
+          aria-label={`${stat} ${unit}`}
         />
         <Text className="w-[2rem] text-right">{value ?? ''}</Text>
       </Flex>
@@ -27,14 +43,18 @@ const StatEvs = ({ value, stat }: { value?: number; stat: string }) => {
 
 interface PokemonSetProps {
   pokemon: Partial<PokemonSetType>;
+  statSystem?: StatSystem;
 }
 
-const PokemonSet = ({ pokemon }: PokemonSetProps) => {
+const PokemonSet = ({ pokemon, statSystem = 'evs' }: PokemonSetProps) => {
   const properties = [
     { label: 'Ability', value: pokemon.ability },
     { label: 'Item', value: pokemon.item },
     { label: 'Nature', value: pokemon.nature },
-    { label: 'Tera type', value: <TypeBadge type={pokemon.teraType} /> },
+    // Pokémon Champions has no Terastallization
+    ...(statSystem === 'sp'
+      ? []
+      : [{ label: 'Tera type', value: <TypeBadge type={pokemon.teraType} /> }]),
   ];
   const evsList = Object.keys(pokemon.evs ?? {}).map((key) => ({
     stat: key,
@@ -87,14 +107,14 @@ const PokemonSet = ({ pokemon }: PokemonSetProps) => {
       </Row>
       <Row wrap={false}>
         <Col flex="4rem">
-          <Text className="block py-3">Evs:</Text>
+          <Text className="block py-3">{`${SPREADS[statSystem].label}:`}</Text>
         </Col>
         <Col flex="1">
           <List
             itemLayout="horizontal"
             dataSource={evsList || []}
             renderItem={({ stat, value }) => (
-              <StatEvs stat={stat} value={value} />
+              <StatSpread stat={stat} value={value} statSystem={statSystem} />
             )}
           ></List>
         </Col>

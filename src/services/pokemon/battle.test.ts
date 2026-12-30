@@ -614,9 +614,339 @@ describe('BattleParser', () => {
           { type: 'effect', name: 'hit 5 times', user: 'p1:Cinccino' },
         ],
       },
+      {
+        command: 'heal cure team',
+        lines: ['|-cureteam|p1a: Blissey|[from] move: HealBell'],
+        actions: [
+          {
+            type: 'effect',
+            name: 'cured the team due to move: HealBell',
+            user: 'p1:Blissey',
+            targets: [],
+          },
+        ],
+      },
+      {
+        command: 'item',
+        lines: [
+          '|-item|p1a: Rillaboom|Air Balloon',
+          '|-item|p2a: Amoonguss|Rocky Helmet|[from] ability: Frisk|[of] p1a: Farigiraf|[identify]',
+          '|-item|p1a: Gholdengo|Choice Scarf|[from] move: Trick',
+          '|-item|p2a: Weavile|Life Orb|[from] ability: Pickpocket|[of] p1a: Urshifu',
+        ],
+        actions: [
+          {
+            type: 'effect',
+            name: 'revealed item Air Balloon',
+            user: 'p1:Rillaboom',
+            targets: [],
+          },
+          {
+            type: 'ability',
+            name: 'Frisk revealed item Rocky Helmet of',
+            user: 'p1:Farigiraf',
+            targets: ['p2:Amoonguss'],
+          },
+          {
+            type: 'effect',
+            name: 'got item Choice Scarf due to move: Trick',
+            user: 'p1:Gholdengo',
+            targets: [],
+          },
+          {
+            type: 'ability',
+            name: 'Pickpocket got item Life Orb from',
+            user: 'p2:Weavile',
+            targets: ['p1:Urshifu'],
+          },
+        ],
+      },
+      {
+        command: 'enditem',
+        lines: [
+          '|-enditem|p1a: Amoonguss|Sitrus Berry|[eat]',
+          '|-enditem|p2a: Incineroar|Safety Goggles|[from] move: Knock Off|[of] p1a: Rillaboom',
+          '|-enditem|p2a: Dragonite|Sitrus Berry|[from] stealeat|[move] Bug Bite|[of] p1a: Volcarona',
+          '|-enditem|p1a: Kingambit|Focus Sash',
+          '|-enditem|p2a: Garchomp|Yache Berry|[weaken]',
+          '|-enditem|p2a: Rillaboom|Leftovers|[silent]|[from] move: Thief|[of] p1a: Sneasler',
+        ],
+        actions: [
+          {
+            type: 'effect',
+            name: 'ate item Sitrus Berry',
+            user: 'p1:Amoonguss',
+            targets: [],
+          },
+          {
+            type: 'effect',
+            name: 'move: Knock Off removed item Safety Goggles from',
+            user: 'p1:Rillaboom',
+            targets: ['p2:Incineroar'],
+          },
+          {
+            name: 'Bug Bite removed item Sitrus Berry from',
+            user: 'p1:Volcarona',
+            targets: ['p2:Dragonite'],
+          },
+          { name: 'lost item Focus Sash', user: 'p1:Kingambit', targets: [] },
+          { name: 'ate item Yache Berry', user: 'p2:Garchomp', targets: [] },
+        ],
+      },
+      {
+        command: 'z-move',
+        lines: [
+          '|-zpower|p1a: Pikachu',
+          '|move|p1a: Pikachu|Catastropika|p2a: Snorlax',
+          '|-zbroken|p2a: Snorlax',
+        ],
+        actions: [
+          { name: 'used Z move', user: 'p1:Pikachu' },
+          { type: 'move', name: 'Catastropika', targets: ['p2:Snorlax'] },
+          {
+            type: 'effect',
+            name: 'failed to fully protect itself',
+            user: 'p2:Snorlax',
+            targets: [],
+          },
+        ],
+      },
+      {
+        command: 'dynamax',
+        lines: [
+          '|-start|p1a: Charizard|Dynamax|Gmax',
+          '|-start|p2a: Venusaur|Dynamax|',
+          '|-end|p1a: Charizard|Dynamax',
+        ],
+        actions: [
+          {
+            type: 'effect',
+            name: 'gigantamaxed',
+            user: 'p1:Charizard',
+            targets: [],
+          },
+          { name: 'dynamaxed', user: 'p2:Venusaur', targets: [] },
+          { name: 'dynamax ended', user: 'p1:Charizard', targets: [] },
+        ],
+      },
+      {
+        command: 'invertboost',
+        lines: ['|-invertboost|p2a: Dragonite|[from] move: Topsy-Turvy'],
+        actions: [
+          {
+            type: 'effect',
+            name: 'boosts inverted due to move: Topsy-Turvy',
+            user: 'p2:Dragonite',
+            targets: [],
+          },
+        ],
+      },
+      {
+        command: 'swapboost',
+        lines: [
+          '|-swapboost|p1a: Shuckle|p2a: Azumarill|atk, spa|[from] move: Power Swap',
+          '|-swapboost|p1a: Manaphy|p2a: Dragonite|[from] move: Heart Swap',
+        ],
+        actions: [
+          {
+            type: 'effect',
+            name: 'swapped atk, spa boosts with',
+            user: 'p1:Shuckle',
+            targets: ['p2:Azumarill'],
+          },
+          {
+            name: 'swapped boosts with',
+            user: 'p1:Manaphy',
+            targets: ['p2:Dragonite'],
+          },
+        ],
+      },
+      {
+        command: 'clearboost',
+        lines: ['|-clearboost|p2a: Dragonite'],
+        actions: [
+          { name: 'boosts cleared', user: 'p2:Dragonite', targets: [] },
+        ],
+      },
+      {
+        command: 'clearallboost',
+        lines: ['|-clearallboost'],
+        actions: [
+          { type: 'effect', name: 'all boosts cleared', user: '', targets: [] },
+        ],
+      },
+      {
+        command: 'clearpositiveboost',
+        lines: [
+          '|-clearpositiveboost|p2a: Dragonite|p1a: Marshadow|move: Spectral Thief',
+        ],
+        actions: [
+          {
+            type: 'effect',
+            name: 'Spectral Thief cleared positive boosts of',
+            user: 'p1:Marshadow',
+            targets: ['p2:Dragonite'],
+          },
+        ],
+      },
+      {
+        command: 'clearnegativeboost',
+        lines: ['|-clearnegativeboost|p1a: Kingambit|[silent]'],
+        actions: [
+          {
+            name: 'negative boosts cleared',
+            user: 'p1:Kingambit',
+            targets: [],
+          },
+        ],
+      },
+      {
+        command: 'copyboost',
+        lines: [
+          '|-copyboost|p1a: Flamigo|p1b: Indeedee|[from] ability: Costar',
+        ],
+        actions: [
+          {
+            type: 'ability',
+            name: 'copied boosts from',
+            user: 'p1:Flamigo',
+            targets: ['p1:Indeedee'],
+          },
+        ],
+      },
+      {
+        command: 'swapsideconditions',
+        lines: [
+          '|-swapsideconditions',
+          '|-activate|p1a: Cinderace|move: Court Change',
+        ],
+        actions: [
+          { name: 'side conditions swapped', user: '', targets: [] },
+          { name: 'activated Court Change', user: 'p1:Cinderace' },
+        ],
+      },
+      {
+        command: 'endability',
+        lines: [
+          '|-endability|p2a: Rillaboom|[from] move: Gastro Acid',
+          '|-endability|p2a: Kingambit|Supreme Overlord|[from] move: Core Enforcer',
+        ],
+        actions: [
+          {
+            type: 'effect',
+            name: 'ability suppressed due to move: Gastro Acid',
+            user: 'p2:Rillaboom',
+          },
+          {
+            name: 'Supreme Overlord ability suppressed due to move: Core Enforcer',
+            user: 'p2:Kingambit',
+          },
+        ],
+      },
+      {
+        command: 'transform',
+        lines: [
+          '|-transform|p1a: Ditto|p2a: Incineroar|[from] ability: Imposter',
+          '|-transform|p2a: Mew|p1a: Garchomp',
+        ],
+        actions: [
+          {
+            type: 'ability',
+            name: 'Imposter transformed into',
+            user: 'p1:Ditto',
+            targets: ['p2:Incineroar'],
+          },
+          {
+            type: 'effect',
+            name: 'transformed into',
+            user: 'p2:Mew',
+            targets: ['p1:Garchomp'],
+          },
+        ],
+      },
+      {
+        command: 'burst',
+        lines: [
+          '|-burst|p1a: Necrozma|Necrozma-Ultra|Ultranecrozium Z',
+          '|move|p1a: Necrozma|Photon Geyser|p2a: Incineroar',
+        ],
+        actions: [
+          {
+            type: 'effect',
+            name: 'ultra burst into',
+            player: 'p1',
+            user: 'Necrozma',
+            targets: ['necrozma-ultra'],
+          },
+          { type: 'move', user: 'necrozma-ultra' },
+        ],
+      },
     ])('should log $command', ({ lines, actions }) => {
       const battle = parser.parse(metadata, defaultLines(lines));
       expect(battle.turns[0].actions).toMatchObject(actions);
+    });
+
+    it('should fall back to unknown when a line misses its pokemon', () => {
+      const battle = parser.parse(
+        metadata,
+        defaultLines([
+          '|-zbroken|',
+          '|-cureteam|',
+          '|-item|',
+          '|-item||Rocky Helmet|[identify]',
+          '|-item||Life Orb|[of] p1a: Urshifu',
+          '|-enditem||Safety Goggles|[of] p1a: Rillaboom',
+          '|-endability||none',
+          '|-transform|',
+          '|-invertboost|',
+          '|-clearpositiveboost|||ability: Foo',
+          '|-swapboost|',
+          '|-copyboost|',
+        ]),
+      );
+      expect(battle.turns[0].actions).toMatchObject([
+        { name: 'failed to fully protect itself', user: 'unknown' },
+        { name: 'cured the team', user: 'unknown' },
+        { name: 'revealed item unknown', user: 'unknown' },
+        {
+          name: 'unknown revealed item Rocky Helmet of',
+          user: '',
+          targets: ['unknown'],
+        },
+        {
+          name: 'unknown got item Life Orb from',
+          user: 'unknown',
+          targets: ['p1:Urshifu'],
+        },
+        {
+          name: 'unknown removed item Safety Goggles from',
+          user: 'p1:Rillaboom',
+          targets: ['unknown'],
+        },
+        { name: 'ability suppressed', user: 'unknown' },
+        { name: 'transformed into', user: 'unknown', targets: ['unknown'] },
+        { name: 'boosts inverted', user: 'unknown' },
+        {
+          type: 'ability',
+          name: 'Foo cleared positive boosts of',
+          user: 'unknown',
+          targets: ['unknown'],
+        },
+        { name: 'swapped boosts with', user: 'unknown', targets: ['unknown'] },
+        { name: 'copied boosts from', user: 'unknown', targets: ['unknown'] },
+      ]);
+    });
+
+    it('should invert both sides of an item removal', () => {
+      const battle = parser.parse(
+        { ...metadata, playerTag: 'p2' },
+        defaultLines([
+          '|-enditem|p2a: Incineroar|Safety Goggles|[from] move: Knock Off|[of] p1a: Rillaboom',
+        ]),
+      );
+      expect(battle.turns[0].actions).toMatchObject([
+        { user: 'p2:Rillaboom', targets: ['p1:Incineroar'] },
+      ]);
     });
 
     describe('malformed logs', () => {
@@ -656,25 +986,5 @@ describe('BattleParser', () => {
         expect(warn).toHaveBeenCalledWith('Some actions were not assigned');
       });
     });
-
-    // TODO: Medium priority
-    it.todo('should log heal cure team');
-    it.todo('should log item');
-    it.todo('should log enditem');
-
-    // TODO: Low priority
-    it.todo('should log z-move');
-    it.todo('should log dynamax');
-    it.todo('should log inverboost');
-    it.todo('should log swapboost');
-    it.todo('should log clearboost');
-    it.todo('should log clearallboost');
-    it.todo('should log clearpositiveboost');
-    it.todo('should log clearnegativeboost');
-    it.todo('should log copyboost');
-    it.todo('should log swapsideconditions');
-    it.todo('should log endability');
-    it.todo('should log transform');
-    it.todo('should log burst');
   });
 });

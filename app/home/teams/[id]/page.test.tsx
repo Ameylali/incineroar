@@ -1,0 +1,88 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { App } from 'antd';
+import { Suspense } from 'react';
+
+import { Team } from '@/src/types/api';
+
+import Page from './page';
+
+const team: Team = {
+  id: 'team-1',
+  name: 'Sun offense',
+  description: '',
+  data: '\nTorkoal @ Charcoal\nAbility: Drought\n\n',
+  season: 2026,
+  format: 'reg f',
+  tags: [],
+  parsedTeam: [],
+  statSystem: 'evs',
+  createdAt: '2026-01-01T00:00:00.000Z',
+};
+
+let mockTeam = team;
+
+jest.mock('../../../../src/hooks/team-queries', () => ({
+  useTeamQuery: () => ({ data: mockTeam }),
+}));
+
+const renderPage = async () => {
+  const params = Promise.resolve({ id: 'team-1' });
+  await act(async () => {
+    render(
+      <App>
+        <Suspense fallback={null}>
+          <Page params={params} searchParams={Promise.resolve({})} />
+        </Suspense>
+      </App>,
+    );
+    await params;
+  });
+};
+
+jest.mock('../../../../src/hooks/usePokemonQuery', () => ({
+  __esModule: true,
+  default: () => ({ data: undefined }),
+}));
+jest.mock('../../../../src/hooks/useItemQuery', () => ({
+  __esModule: true,
+  default: () => ({ data: undefined }),
+}));
+
+jest.mock('../../../../src/components/MarkdownText', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+
+describe('Team page', () => {
+  it('copies the team as a Showdown paste', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    mockTeam = team;
+    await renderPage();
+
+    fireEvent.click(await screen.findByText('Copy Showdown paste'));
+
+    expect(
+      await screen.findByText('Team copied as a Showdown paste'),
+    ).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(
+      'Torkoal @ Charcoal\nAbility: Drought',
+    );
+  });
+
+  it('shows stat points for a Pokémon Champions team', async () => {
+    mockTeam = {
+      ...team,
+      format: 'reg m-b',
+      parsedTeam: [{ species: 'Incineroar', evs: { hp: 32 } as never }],
+      statSystem: 'sp',
+    };
+    await renderPage();
+
+    expect(await screen.findByText('SP:')).toBeInTheDocument();
+    expect(screen.getByLabelText('hp SP')).toBeInTheDocument();
+  });
+});

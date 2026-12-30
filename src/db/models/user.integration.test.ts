@@ -5,7 +5,10 @@ import { CreateTeamData } from '@/src/types/api';
 
 import { TeamNotFoundError } from './team';
 import { BattleNotFoundError, TrainingNotFoundError } from './training';
-import UserRepository, { UserAlreadyExistsError } from './user';
+import UserRepository, {
+  IncorrectPasswordError,
+  UserAlreadyExistsError,
+} from './user';
 
 const password = 'a-test-password';
 
@@ -28,10 +31,8 @@ describe('UserRepository', () => {
     const { id } = await signUp('Ash');
     const users = new UserRepository();
 
-    expect(await users.exists({ username: 'Ash', password })).toEqual({
-      id,
-      username: 'Ash',
-      role: 'user',
+    expect(await users.exists({ username: 'Ash', password })).toMatchObject({
+      account: { id, username: 'Ash', role: 'user' },
     });
     expect(
       await users.exists({ username: 'Ash', password: 'wrong' }),
@@ -56,12 +57,37 @@ describe('UserRepository', () => {
     const users = new UserRepository();
 
     expect(await users.exists({ username: 'Dawn', password })).toBeUndefined();
-    expect(await users.exists({ username: 'dawnstar', password })).toEqual({
-      id,
-      username: 'Dawnstar',
-      role: 'user',
-    });
+    expect(
+      await users.exists({ username: 'dawnstar', password }),
+    ).toMatchObject({ account: { id, username: 'Dawnstar', role: 'user' } });
     await expect(signUp('Dawn')).resolves.toMatchObject({ username: 'Dawn' });
+  });
+
+  it('changes the password only when the current one matches', async () => {
+    const { id } = await signUp('Hilda');
+    const users = new UserRepository();
+
+    const error = await users
+      .changePassword(id, { currentPassword: 'wrong', newPassword: 'leaked' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(IncorrectPasswordError);
+    expect(JSON.stringify(error)).not.toContain('leaked');
+    const before = await users.exists({ username: 'Hilda', password });
+    expect(before).toMatchObject({ account: { id, username: 'Hilda' } });
+
+    const stamp = await users.changePassword(id, {
+      currentPassword: password,
+      newPassword: 'a-new-password',
+    });
+    expect(stamp).not.toBe(before?.stamp);
+    expect(await users.exists({ username: 'Hilda', password })).toBeUndefined();
+    expect(
+      await users.exists({ username: 'Hilda', password: 'a-new-password' }),
+    ).toEqual({ account: before?.account, stamp });
+    expect(await users.findSession(id)).toEqual({
+      account: before?.account,
+      stamp,
+    });
   });
 
   it('deletes everything an account owns along with it', async () => {

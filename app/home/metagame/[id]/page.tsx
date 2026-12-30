@@ -13,6 +13,7 @@ import useIsMobile from '@/src/hooks/useIsMobile';
 import {
   AnalyticsResponse,
   type PokemonAnalytics,
+  StatSystem,
   TeamAnalytics,
   TournamentTeam,
 } from '@/src/types/api';
@@ -24,6 +25,7 @@ const CoreAnalyticsTable = Table<TeamAnalytics>;
 
 interface PokemonUsageModalProps {
   pokemon: PokemonAnalytics;
+  statSystem: StatSystem;
   isOpen: boolean;
   closeModal: () => void;
 }
@@ -32,11 +34,12 @@ const PokemonUsageModal = ({
   isOpen,
   closeModal,
   pokemon,
+  statSystem,
 }: PokemonUsageModalProps) => {
   return (
     <Modal open={isOpen} onCancel={closeModal} title={pokemon.species}>
       <div className="max-h-[70vh] overflow-y-scroll">
-        <PokemonUsageCard pokemon={pokemon} />
+        <PokemonUsageCard pokemon={pokemon} statSystem={statSystem} />
       </div>
     </Modal>
   );
@@ -85,9 +88,10 @@ const PokemonAnalyticsTableActions = ({
 
 interface PokemonAnalyticsProps {
   analysis: AnalyticsResponse;
+  statSystem: StatSystem;
 }
 
-const PokemonAnalytics = ({ analysis }: PokemonAnalyticsProps) => {
+const PokemonAnalytics = ({ analysis, statSystem }: PokemonAnalyticsProps) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPokemon, setSelectedPokemon] =
     useState<PokemonAnalytics | null>(null);
@@ -136,6 +140,7 @@ const PokemonAnalytics = ({ analysis }: PokemonAnalyticsProps) => {
           isOpen={isModalOpen}
           closeModal={() => setIsModalOpen(false)}
           pokemon={selectedPokemon}
+          statSystem={statSystem}
         />
       )}
     </>
@@ -176,9 +181,10 @@ const CoreAnalytics = ({ analysis, coreSize }: CoreAnalyticsProps) => {
 
 interface AnalyticsTabProps {
   analysis?: AnalyticsResponse;
+  statSystem: StatSystem;
 }
 
-const AnalyticsTab = ({ analysis }: AnalyticsTabProps) => {
+const AnalyticsTab = ({ analysis, statSystem }: AnalyticsTabProps) => {
   const isMobile = useIsMobile();
   if (!analysis) {
     return <h3>No analysis data</h3>;
@@ -188,7 +194,9 @@ const AnalyticsTab = ({ analysis }: AnalyticsTabProps) => {
     {
       key: 'pokemon',
       label: 'Pokemon',
-      children: <PokemonAnalytics analysis={analysis} />,
+      children: (
+        <PokemonAnalytics analysis={analysis} statSystem={statSystem} />
+      ),
     },
     ...[2, 3, 4, 5, 6].map((size) => ({
       key: `core-${size}`,
@@ -221,7 +229,9 @@ const Page = ({ params }: PageProps<'/home/metagame/[id]'>) => {
     {
       key: 'analytics',
       label: 'Analytics',
-      children: <AnalyticsTab analysis={analysis} />,
+      children: (
+        <AnalyticsTab analysis={analysis} statSystem={tournament.statSystem} />
+      ),
     },
   ];
 

@@ -7,6 +7,7 @@ import {
   LogoutOutlined,
   MenuOutlined,
   ReconciliationOutlined,
+  UserOutlined,
 } from '@ant-design/icons';
 import {
   Breadcrumb,
@@ -25,7 +26,7 @@ import { Content, Header } from 'antd/es/layout/layout';
 import Sider from 'antd/es/layout/Sider';
 import Title from 'antd/es/typography/Title';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { PropsWithChildren, ReactNode, useEffect, useState } from 'react';
 
 import foLabsLogo from '@/public/fo-labs.svg';
@@ -39,6 +40,24 @@ import {
 import { queryClient } from '@/src/utils/query-clients';
 
 import { endRejectedSession, signOut } from '../../actions';
+
+const menuPaths = {
+  teams: '/home/teams',
+  metagame: '/home/metagame',
+  training: '/home/training',
+  tools: '/home/tools',
+  'admin-metagame': '/home/metagame/admin',
+  account: '/home/account',
+} as const;
+
+// Both menus select the item of the current page, so only one item is ever
+// selected. The longest path wins: /home/metagame/admin is Admin > Metagame
+const selectedMenuKeys = (pathname: string) =>
+  Object.entries(menuPaths)
+    .filter(([, path]) => pathname === path || pathname.startsWith(`${path}/`))
+    .sort(([, a], [, b]) => b.length - a.length)
+    .slice(0, 1)
+    .map(([key]) => key);
 
 // The body background is light unless the OS prefers dark, so states shown
 // outside the app shell need their own themed background
@@ -74,6 +93,7 @@ const AppLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isMobile = useIsMobile();
   const router = useRouter();
+  const pathname = usePathname();
   const { data: user, isLoading, error, refetch } = useClientUserQuery();
   const sessionRejected = isSessionRejected(error);
 
@@ -122,25 +142,25 @@ const AppLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
       label: 'Teams',
       key: 'teams',
       icon: <Image src={pokeballIcon as string} alt="pokeball" width={14} />,
-      onClick: () => router.push('/home/teams'),
+      onClick: () => router.push(menuPaths.teams),
     },
     {
       label: 'Metagame',
       key: 'metagame',
       icon: <DotChartOutlined />,
-      onClick: () => router.push('/home/metagame'),
+      onClick: () => router.push(menuPaths.metagame),
     },
     {
       label: 'Training',
       key: 'training',
       icon: <ReconciliationOutlined />,
-      onClick: () => router.push('/home/training'),
+      onClick: () => router.push(menuPaths.training),
     },
     {
       label: 'Other Tools',
       key: 'tools',
       icon: <LinkOutlined />,
-      onClick: () => router.push('/home/tools'),
+      onClick: () => router.push(menuPaths.tools),
     },
     user.role === 'admin'
       ? {
@@ -151,7 +171,7 @@ const AppLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
             {
               label: 'Metagame',
               key: 'admin-metagame',
-              onClick: () => router.push('/home/metagame/admin'),
+              onClick: () => router.push(menuPaths['admin-metagame']),
             },
           ],
         }
@@ -159,6 +179,12 @@ const AppLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
   ];
 
   const LowerMenuItems: MenuProps['items'] = [
+    {
+      label: 'Account',
+      key: 'account',
+      icon: <UserOutlined />,
+      onClick: () => router.push(menuPaths.account),
+    },
     {
       label: 'Sign out',
       key: 'signout',
@@ -168,11 +194,13 @@ const AppLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
   ];
 
   const closeMenu = () => setIsMenuOpen(false);
+  const selectedKeys = selectedMenuKeys(pathname);
   const upperMenu = (
     <Menu
       theme="light"
       mode="inline"
       items={UpperMenuItems}
+      selectedKeys={selectedKeys}
       onClick={closeMenu}
     />
   );
@@ -181,6 +209,7 @@ const AppLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
       theme="light"
       mode="inline"
       items={LowerMenuItems}
+      selectedKeys={selectedKeys}
       onClick={closeMenu}
     />
   );

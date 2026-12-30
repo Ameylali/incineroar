@@ -13,6 +13,11 @@ class TeamsPage:
         )
         self.row_action_edit_button = page.get_by_role("menuitem", name="Edit")
         self.row_action_delete_button = page.get_by_role("menuitem", name="Delete")
+        self.row_action_copy_button = page.get_by_role(
+            "menuitem", name="Copy Showdown paste"
+        )
+        self.copy_paste_button = page.get_by_role("button", name="Copy Showdown paste")
+        self.copied_message = page.get_by_text("Team copied as a Showdown paste")
         dialog = page.get_by_role("dialog")
         self.confirm_delete_button = dialog.get_by_role("button", name="Delete")
         self.cancel_delete_button = dialog.get_by_role("button", name="Cancel")

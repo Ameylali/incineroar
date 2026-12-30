@@ -54,6 +54,32 @@ describe('PokemonSet', () => {
     );
   });
 
+  it('shows stat points and no tera type for a Pokémon Champions set', () => {
+    render(
+      <PokemonSet
+        statSystem="sp"
+        pokemon={{
+          species: 'Incineroar',
+          teraType: 'Ghost',
+          evs: { hp: 32, atk: 16, def: 0, spa: 0, spd: 18, spe: 0 },
+        }}
+      />,
+    );
+
+    expect(screen.getByText('SP:')).toBeInTheDocument();
+    expect(screen.queryByText('Evs:')).toBeNull();
+    expect(screen.getByLabelText('hp SP')).toHaveAttribute(
+      'aria-valuenow',
+      '100',
+    );
+    expect(screen.getByLabelText('atk SP')).toHaveAttribute(
+      'aria-valuenow',
+      '50',
+    );
+    expect(screen.queryByText(/Tera type/)).toBeNull();
+    expect(screen.queryByText('Ghost')).toBeNull();
+  });
+
   it('handles a set with only a species', () => {
     render(<PokemonSet pokemon={{ species: 'Ditto' }} />);
 

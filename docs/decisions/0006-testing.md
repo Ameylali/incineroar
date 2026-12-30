@@ -33,5 +33,10 @@ coverage dropped.
   not tested twice to satisfy the unit floor.
 - Floors are the measured coverage rounded down. Raise them when coverage goes
   up; never lower them to make a change pass. Add tests with the code instead.
+- V8 counts a function's branches only once a test runs it, so a test that
+  runs a large module for the first time can lower the branch percentage while
+  covering more. If another suite already tests that module's failure paths,
+  give it its own floor next to `global`, as `src/actions/scrap.ts` has in the
+  integration config, instead of lowering `global`.
 - Reports go to `coverage/` (unit) and `coverage/integration/`, both ignored by
   git. Open `coverage/lcov-report/index.html` to see uncovered lines.

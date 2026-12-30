@@ -87,6 +87,10 @@ export interface POST_AUTH {
   jwt: string;
 }
 
+export interface PUT_PASSWORD {
+  jwt: string;
+}
+
 export interface REQ_POST_AUTH {
   username?: string;
   password?: string;
