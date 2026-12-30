@@ -7,6 +7,25 @@ const config: Config = {
   clearMocks: true,
   testEnvironment: 'node',
   testMatch: ['**/*.integration.test.ts'],
+  collectCoverage: true,
+  coverageProvider: 'v8',
+  coverageDirectory: 'coverage/integration',
+  coverageReporters: ['lcov', 'text-summary'],
+  // the server boundary these tests own: request handlers, server actions,
+  // the database layer and the auth proxy
+  collectCoverageFrom: [
+    'app/api/**/*.ts',
+    'app/**/actions.ts',
+    'src/actions/**/*.ts',
+    'src/db/**/*.ts',
+    'proxy.ts',
+    '!**/*.test.ts',
+    '!app/dev/**',
+  ],
+  // a ratchet: raise these when coverage goes up, never lower them
+  coverageThreshold: {
+    global: { statements: 66, branches: 78, functions: 84, lines: 66 },
+  },
 };
 
 const jestConfig = async (): Promise<Config> => ({
