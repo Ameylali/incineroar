@@ -7,6 +7,7 @@ import {
   LogoutOutlined,
   MenuOutlined,
   ReconciliationOutlined,
+  UserOutlined,
 } from '@ant-design/icons';
 import {
   Breadcrumb,
@@ -159,6 +160,12 @@ const AppLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
   ];
 
   const LowerMenuItems: MenuProps['items'] = [
+    {
+      label: 'Account',
+      key: 'account',
+      icon: <UserOutlined />,
+      onClick: () => router.push('/home/account'),
+    },
     {
       label: 'Sign out',
       key: 'signout',

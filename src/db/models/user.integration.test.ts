@@ -5,7 +5,10 @@ import { CreateTeamData } from '@/src/types/api';
 
 import { TeamNotFoundError } from './team';
 import { BattleNotFoundError, TrainingNotFoundError } from './training';
-import UserRepository, { UserAlreadyExistsError } from './user';
+import UserRepository, {
+  IncorrectPasswordError,
+  UserAlreadyExistsError,
+} from './user';
 
 const password = 'a-test-password';
 
@@ -62,6 +65,31 @@ describe('UserRepository', () => {
       role: 'user',
     });
     await expect(signUp('Dawn')).resolves.toMatchObject({ username: 'Dawn' });
+  });
+
+  it('changes the password only when the current one matches', async () => {
+    const { id } = await signUp('Hilda');
+    const users = new UserRepository();
+
+    const error = await users
+      .changePassword(id, { currentPassword: 'wrong', newPassword: 'leaked' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(IncorrectPasswordError);
+    expect(JSON.stringify(error)).not.toContain('leaked');
+    expect(await users.exists({ username: 'Hilda', password })).toEqual({
+      id,
+      username: 'Hilda',
+      role: 'user',
+    });
+
+    await users.changePassword(id, {
+      currentPassword: password,
+      newPassword: 'a-new-password',
+    });
+    expect(await users.exists({ username: 'Hilda', password })).toBeUndefined();
+    expect(
+      await users.exists({ username: 'Hilda', password: 'a-new-password' }),
+    ).toMatchObject({ id });
   });
 
   it('deletes everything an account owns along with it', async () => {

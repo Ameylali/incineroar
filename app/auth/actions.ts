@@ -14,6 +14,7 @@ import UserRepository, { UserAlreadyExistsError } from '@/src/db/models/user';
 import { TOKEN_LIFETIME_SECONDS } from '@/src/services/auth';
 import { SignInData, SignUpData } from '@/src/types/api';
 import { FormActionState } from '@/src/types/form';
+import { validators } from '@/src/utils/validators';
 
 const signUpDataSchema = z.object({
   username: z
@@ -22,10 +23,7 @@ const signUpDataSchema = z.object({
     .refine((s) => !/\s/.test(s), 'Username can not contain whitespace')
     .min(4, 'Username must be at least 4 characters')
     .max(20, 'Username must be at most 20 characters'),
-  password: z
-    .string()
-    .min(6, 'Password must be at least 6 characters')
-    .max(25, 'Password must be at most 25 characters'),
+  password: validators.password,
 }) satisfies ZodType<SignUpData>;
 
 export type SignInActionState = FormActionState<SignInData>;

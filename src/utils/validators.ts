@@ -78,6 +78,15 @@ export const createTagsValidator = (
     .max(maxTags, `Cannot have more than ${maxTags} tags`);
 
 /**
+ * Creates the password rules of new accounts and password changes
+ */
+export const createPasswordValidator = (minLength = 6, maxLength = 25) =>
+  z
+    .string()
+    .min(minLength, `Password must be at least ${minLength} characters`)
+    .max(maxLength, `Password must be at most ${maxLength} characters`);
+
+/**
  * Pre-configured common validators for consistency
  */
 export const validators = {
@@ -104,6 +113,8 @@ export const validators = {
   tag: createTagValidator(),
   tags: createTagsValidator(),
   limitedTags: createTagsValidator(5, 20),
+
+  password: createPasswordValidator(),
 };
 
 /**

@@ -5,6 +5,7 @@ import { Model, models, Schema } from 'mongoose';
 import { TupleUnion } from '@/src/types';
 import {
   Battle,
+  ChangePasswordData,
   CreateBattleData,
   CreateTeamData,
   CreateTrainingData,
@@ -143,6 +144,19 @@ export default class UserRepository implements BaseRepository<User> {
     }
 
     return { username: user.username, id: user.id as string, role: user.role };
+  }
+
+  async changePassword(
+    id: string,
+    { currentPassword, newPassword }: ChangePasswordData,
+  ) {
+    const user = await this.model.findById(id).select('password');
+    if (!user) throw new UserNotFoundError(id);
+    if (!(await compare(currentPassword, user.password))) {
+      throw new IncorrectPasswordError();
+    }
+    const password = await hash(newPassword, UserRepository.HASH_SALTS);
+    await this.model.updateOne({ _id: id }, { password });
   }
 
   async addNewTeam(id: string, team: CreateTeamData): Promise<Team> {
@@ -356,6 +370,12 @@ export class UserAlreadyExistsError extends Error {
   constructor({ username }: SignUpData) {
     super(`User with username: ${username} already exists`);
     this.username = username;
+  }
+}
+
+export class IncorrectPasswordError extends Error {
+  constructor() {
+    super('Current password is incorrect');
   }
 }
 

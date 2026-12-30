@@ -116,6 +116,10 @@ describe('AppLayout', () => {
 
     fireEvent.click(screen.getByText('Training'));
     expect(mockPush).toHaveBeenCalledWith('/home/training');
+
+    openMenu();
+    fireEvent.click(screen.getByText('Account'));
+    expect(mockPush).toHaveBeenCalledWith('/home/account');
   });
 
   it('adds the admin menu for admins', () => {
