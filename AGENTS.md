@@ -27,7 +27,8 @@ Use Node 24 (`.nvmrc`) and set up `.env` as described in `README.md`.
 | Production build  | `npm run build`, then `npm run start`                                        |
 | Lint, and fix     | `npm run lint`, `npm run lint:fix`                                           |
 | Type check        | `npm run compile` (on a fresh clone, build first to generate route types)    |
-| Unit tests        | `npm run genmocks`, then `npm test`                                          |
+| Unit tests        | `npm run genmocks`, then `npm test` (with coverage floors)                   |
+| One test file     | `npx jest <path>` (no coverage, so the floors don't apply)                   |
 | Integration tests | `npm run test:integration` (needs MongoDB, see `MONGODB_TEST_URI` in README) |
 | End-to-end tests  | `npm run test:e2e` against a running, seeded app (see `e2e/README.md`)       |
 
@@ -52,5 +53,9 @@ choice that others need to know about.
 - Check new UI at phone width, give icon-only buttons an `aria-label`, and give
   lists loading, empty and error states.
 - In tests, mock modules by relative path: `jest.mock('@/...')` doesn't resolve.
+- Coverage floors are in `jest.config.ts` (per layer) and
+  `jest.integration.config.ts`. Add tests with new code, raise a floor when
+  coverage goes up, and never lower one to make a change pass
+  (`docs/decisions/0006-testing.md`).
 - Format with `npm run lint:fix`; the Prettier options are in
   `eslint.config.mjs`.
