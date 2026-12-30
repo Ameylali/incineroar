@@ -56,4 +56,27 @@ describe('PokemonUsageCard', () => {
     expect(screen.getByText('252')).toBeInTheDocument();
     expect(screen.getByText('90.00%')).toBeInTheDocument();
   });
+
+  it('shows stat points and no tera types for Pokémon Champions', () => {
+    render(
+      <PokemonUsageCard
+        statSystem="sp"
+        pokemon={{
+          ...analytics,
+          teraTypes: [],
+          evs: [
+            { stat: 'hp', values: [{ value: 32, percentage: 1 }], average: 32 },
+          ],
+        }}
+      />,
+    );
+    expect(screen.queryByText('teraTypes')).toBeNull();
+    expect(screen.queryByText('Evs')).toBeNull();
+
+    fireEvent.click(screen.getByText('SP'));
+    fireEvent.click(screen.getByText('hp'));
+
+    expect(screen.getByText('32')).toBeInTheDocument();
+    expect(screen.getByText('100.00%')).toBeInTheDocument();
+  });
 });

@@ -27,6 +27,12 @@ export const TeamSchema = new Schema<Team>(
           return teamsService.parseTeam(this.data);
         },
       },
+      statSystem: {
+        get: function (this: Team) {
+          const teamsService = new TeamService();
+          return teamsService.statSystem(this.parsedTeam, this.format);
+        },
+      },
     },
   },
 );

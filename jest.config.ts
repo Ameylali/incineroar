@@ -84,7 +84,7 @@ const config: Config = {
     './src/hooks/': { statements: 92, branches: 92, functions: 84, lines: 92 },
     './src/components/': {
       statements: 95,
-      branches: 88,
+      branches: 89,
       functions: 94,
       lines: 95,
     },

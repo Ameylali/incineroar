@@ -15,11 +15,37 @@ const team: Team = {
   format: 'reg f',
   tags: [],
   parsedTeam: [],
+  statSystem: 'evs',
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 
+let mockTeam = team;
+
 jest.mock('../../../../src/hooks/team-queries', () => ({
-  useTeamQuery: () => ({ data: team }),
+  useTeamQuery: () => ({ data: mockTeam }),
+}));
+
+const renderPage = async () => {
+  const params = Promise.resolve({ id: 'team-1' });
+  await act(async () => {
+    render(
+      <App>
+        <Suspense fallback={null}>
+          <Page params={params} searchParams={Promise.resolve({})} />
+        </Suspense>
+      </App>,
+    );
+    await params;
+  });
+};
+
+jest.mock('../../../../src/hooks/usePokemonQuery', () => ({
+  __esModule: true,
+  default: () => ({ data: undefined }),
+}));
+jest.mock('../../../../src/hooks/useItemQuery', () => ({
+  __esModule: true,
+  default: () => ({ data: undefined }),
 }));
 
 jest.mock('../../../../src/components/MarkdownText', () => ({
@@ -34,17 +60,8 @@ describe('Team page', () => {
       value: { writeText },
       configurable: true,
     });
-    const params = Promise.resolve({ id: 'team-1' });
-    await act(async () => {
-      render(
-        <App>
-          <Suspense fallback={null}>
-            <Page params={params} searchParams={Promise.resolve({})} />
-          </Suspense>
-        </App>,
-      );
-      await params;
-    });
+    mockTeam = team;
+    await renderPage();
 
     fireEvent.click(await screen.findByText('Copy Showdown paste'));
 
@@ -54,5 +71,18 @@ describe('Team page', () => {
     expect(writeText).toHaveBeenCalledWith(
       'Torkoal @ Charcoal\nAbility: Drought',
     );
+  });
+
+  it('shows stat points for a Pokémon Champions team', async () => {
+    mockTeam = {
+      ...team,
+      format: 'reg m-b',
+      parsedTeam: [{ species: 'Incineroar', evs: { hp: 32 } as never }],
+      statSystem: 'sp',
+    };
+    await renderPage();
+
+    expect(await screen.findByText('SP:')).toBeInTheDocument();
+    expect(screen.getByLabelText('hp SP')).toBeInTheDocument();
   });
 });

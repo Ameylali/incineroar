@@ -128,6 +128,31 @@ describe('TeamModals', () => {
     });
   });
 
+  describe('TeamForm - stat points', () => {
+    const hint = 'Read as Pokémon Champions stat points (SP), not EVs.';
+    const change = (id: string, value: string) =>
+      fireEvent.change(document.getElementById(id)!, { target: { value } });
+
+    it('says when the paste or the format reads as stat points', async () => {
+      render(
+        <ValidatedCreateForm
+          state={{ success: false, data: createFormData }}
+        />,
+      );
+      expect(screen.queryByText(hint)).toBeNull();
+
+      change('createTeam_data', 'Incineroar\nEVs: 32 HP / 2 Atk\n- Fake Out');
+      expect(await screen.findByText(hint)).toBeInTheDocument();
+
+      change('createTeam_format', 'reg h');
+      await waitFor(() => expect(screen.queryByText(hint)).toBeNull());
+
+      change('createTeam_data', 'Incineroar\nEVs: 252 HP\n- Fake Out');
+      change('createTeam_format', 'reg m-b');
+      expect(await screen.findByText(hint)).toBeInTheDocument();
+    });
+  });
+
   describe('TeamForm - edit', () => {
     itShouldContainFormItems({
       formData: editFormData,

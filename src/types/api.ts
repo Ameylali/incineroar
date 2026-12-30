@@ -1,5 +1,8 @@
 import { type PokemonSet } from '@/src/services/pokemon';
 
+/** Pokémon Champions replaced EVs with stat points (SP) */
+export type StatSystem = 'evs' | 'sp';
+
 export interface Team {
   id: string;
   data: string;
@@ -9,11 +12,14 @@ export interface Team {
   name: string;
   description: string;
   parsedTeam: Partial<PokemonSet>[];
+  statSystem: StatSystem;
   createdAt: string;
 }
 
-export type CreateTeamData = Omit<Team, 'id' | 'parsedTeam' | 'createdAt'>;
-export type UpdateTeamData = Omit<Team, 'parsedTeam' | 'createdAt'>;
+type TeamVirtuals = 'parsedTeam' | 'statSystem';
+
+export type CreateTeamData = Omit<Team, 'id' | TeamVirtuals | 'createdAt'>;
+export type UpdateTeamData = Omit<Team, TeamVirtuals | 'createdAt'>;
 
 type Role = 'user' | 'admin';
 
@@ -56,12 +62,13 @@ export interface Tournament {
   season: number;
   format: string;
   teams: TournamentTeam[];
+  statSystem: StatSystem;
   createdAt: string;
 }
 
 export type CreateTournamentData = Omit<
   Tournament,
-  'teams' | 'createdAt' | 'id'
+  'teams' | 'statSystem' | 'createdAt' | 'id'
 > & {
   teams: Omit<TournamentTeam, 'team'>[];
 };

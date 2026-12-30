@@ -47,7 +47,7 @@ const Page = ({ params }: PageProps<'/home/teams/[id]'>) => {
       <Flex wrap>
         {data.parsedTeam.map((pokemon, index) => (
           <div key={pokemon.species || index} className="w-full md:w-1/2">
-            <PokemonSet pokemon={pokemon} />
+            <PokemonSet pokemon={pokemon} statSystem={data.statSystem} />
           </div>
         ))}
       </Flex>

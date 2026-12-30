@@ -24,7 +24,7 @@ const config: Config = {
   ],
   // a ratchet: raise these when coverage goes up, never lower them
   coverageThreshold: {
-    global: { statements: 68, branches: 80, functions: 85, lines: 68 },
+    global: { statements: 68, branches: 80, functions: 86, lines: 68 },
   },
 };
 

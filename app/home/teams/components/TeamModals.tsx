@@ -1,12 +1,14 @@
 import { PlusCircleOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Form, FormInstance, Input, Modal, Select } from 'antd';
+import { useWatch } from 'antd/es/form/Form';
 import FormItem from 'antd/es/form/FormItem';
 import TextArea from 'antd/es/input/TextArea';
 import { useEffect, useMemo, useState } from 'react';
 
 import { optimisticTeam } from '@/src/hooks/optimistic-mutations';
 import useFormAction, { getValidateStatus } from '@/src/hooks/useFormAction';
+import TeamService from '@/src/services/pokemon/team';
 import { CreateTeamData, Team, UpdateTeamData } from '@/src/types/api';
 import { FormActionState } from '@/src/types/form';
 import { optimisticId } from '@/src/utils/optimistic-update';
@@ -42,6 +44,13 @@ export const TeamForm = <T extends CreateTeamData | UpdateTeamData>(
 ) => {
   const CreateOrUpdateForm = Form<T>;
   const { state, isPending, initialValues, onFinish } = props;
+  const data = useWatch((values: T) => values?.data, props.form);
+  const format = useWatch((values: T) => values?.format, props.form);
+  const readsStatPoints = useMemo(() => {
+    if (!data?.trim()) return false;
+    const teamService = new TeamService();
+    return teamService.statSystem(teamService.parseTeam(data), format) === 'sp';
+  }, [data, format]);
   const TeamFormContent = useMemo(
     () => (
       <>
@@ -80,12 +89,17 @@ export const TeamForm = <T extends CreateTeamData | UpdateTeamData>(
           label="Data"
           rules={[{ required: true, message: 'Please enter the team data' }]}
           validateStatus={getValidateStatus(state, 'data', isPending)}
+          extra={
+            readsStatPoints
+              ? 'Read as Pokémon Champions stat points (SP), not EVs.'
+              : undefined
+          }
         >
           <TextArea autoSize={{ minRows: 4, maxRows: 12 }} />
         </TeamFormItem>
       </>
     ),
-    [state, isPending],
+    [state, isPending, readsStatPoints],
   );
 
   return (
@@ -137,6 +151,7 @@ const TeamFormModal = <T extends CreateTeamData | UpdateTeamData>(
     ) => Promise<FormActionState<T>>,
     (values) => {
       const id = props.team?.id ?? optimisticId();
+      const teamService = new TeamService();
       return optimisticTeam(queryClient, id, {
         ...values,
         id,
@@ -144,6 +159,10 @@ const TeamFormModal = <T extends CreateTeamData | UpdateTeamData>(
         tags: values.tags ?? [],
         parsedTeam:
           props.team?.data === values.data ? props.team.parsedTeam : [],
+        statSystem: teamService.statSystem(
+          teamService.parseTeam(values.data),
+          values.format,
+        ),
         createdAt: props.team?.createdAt ?? new Date().toISOString(),
       });
     },

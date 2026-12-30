@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { optimisticTournament } from '@/src/hooks/optimistic-mutations';
 import useFormAction, { getValidateStatus } from '@/src/hooks/useFormAction';
+import TeamService from '@/src/services/pokemon/team';
 import { AddTournamentFormData } from '@/src/types/form';
 import { optimisticId } from '@/src/utils/optimistic-update';
 
@@ -52,6 +53,7 @@ export const AddTournamentModal = ({
           season: Number(values.season),
           format: values.format,
           teams: [],
+          statSystem: new TeamService().statSystem([], values.format),
           createdAt: new Date().toISOString(),
         });
       },
