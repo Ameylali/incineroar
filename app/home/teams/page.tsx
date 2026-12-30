@@ -1,7 +1,7 @@
 'use client';
 
 import { MoreOutlined } from '@ant-design/icons';
-import { Button, Col, Dropdown, Row, Table, TableProps } from 'antd';
+import { App, Button, Col, Dropdown, Row, Table, TableProps } from 'antd';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -24,13 +24,23 @@ interface ActionsMenuProps {
 
 const ActionsMenu = ({ team, onEdit }: ActionsMenuProps) => {
   const { mutate, isPending } = useDeleteTeamMutation(team.id);
+  const { modal } = App.useApp();
   if (isOptimisticRecord(team)) return <span>Saving...</span>;
+  const confirmDelete = () => {
+    void modal.confirm({
+      title: `Delete ${team.name}?`,
+      content: 'This cannot be undone.',
+      okText: 'Delete',
+      okButtonProps: { danger: true },
+      onOk: () => mutate(),
+    });
+  };
   return (
     <Dropdown
       menu={{
         items: [
           { label: 'Edit', key: 'edit', onClick: () => onEdit(team) },
-          { label: 'Delete', key: 'delete', onClick: () => mutate() },
+          { label: 'Delete', key: 'delete', onClick: confirmDelete },
         ],
       }}
     >

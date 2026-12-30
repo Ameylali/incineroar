@@ -13,6 +13,9 @@ class TeamsPage:
         )
         self.row_action_edit_button = page.get_by_role("menuitem", name="Edit")
         self.row_action_delete_button = page.get_by_role("menuitem", name="Delete")
+        dialog = page.get_by_role("dialog")
+        self.confirm_delete_button = dialog.get_by_role("button", name="Delete")
+        self.cancel_delete_button = dialog.get_by_role("button", name="Cancel")
 
         self.team_modal = {
             "name": self.page.get_by_role("textbox", name="Name"),
