@@ -10,6 +10,7 @@ const mockUserQuery = jest.fn();
 const mockSignOut = jest.fn();
 const mockEndRejectedSession = jest.fn();
 const mockPush = jest.fn();
+let mockPathname = '/home';
 
 jest.mock('../../../src/hooks/useUserQuery', () => ({
   ...jest.requireActual<object>('../../../src/hooks/useUserQuery'),
@@ -28,6 +29,7 @@ jest.mock('../../../src/hooks/useBreadcrumbs', () => ({
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
+  usePathname: () => mockPathname,
 }));
 
 const httpError = (status: number) =>
@@ -52,11 +54,18 @@ const user = (role: UnsensitiveUserData['role']): UnsensitiveUserData => ({
 // jsdom matches no breakpoint, so the layout is the phone one with a drawer
 const openMenu = () => fireEvent.click(screen.getByLabelText('Open menu'));
 
+const selectedItems = () =>
+  Array.from(
+    document.querySelectorAll('.ant-menu-item-selected'),
+    (item) => item.textContent,
+  );
+
 describe('AppLayout', () => {
   let clearCache: jest.SpyInstance;
 
   beforeEach(() => {
     clearCache = jest.spyOn(queryClient, 'clear');
+    mockPathname = '/home';
   });
 
   afterEach(() => {
@@ -129,5 +138,42 @@ describe('AppLayout', () => {
     openMenu();
 
     expect(screen.getByText('Admin')).toBeInTheDocument();
+  });
+
+  it('selects only the menu item of the current page', () => {
+    mockUserQuery.mockReturnValue(userQuery({ data: user('user') }));
+    const { rerender } = render(<AppLayout>Team list</AppLayout>);
+    const goTo = (pathname: string) => {
+      mockPathname = pathname;
+      rerender(<AppLayout>Team list</AppLayout>);
+    };
+    openMenu();
+    expect(selectedItems()).toEqual([]);
+
+    fireEvent.click(screen.getByText('Teams'));
+    goTo('/home/teams');
+    expect(selectedItems()).toEqual(['Teams']);
+
+    // Account is in the other menu
+    fireEvent.click(screen.getByText('Account'));
+    goTo('/home/account');
+    expect(selectedItems()).toEqual(['Account']);
+
+    goTo('/home/training/a-training-id');
+    expect(selectedItems()).toEqual(['Training']);
+  });
+
+  it('selects the admin metagame page under Admin, not Metagame', () => {
+    mockUserQuery.mockReturnValue(userQuery({ data: user('admin') }));
+    mockPathname = '/home/metagame/admin';
+
+    render(<AppLayout>Team list</AppLayout>);
+    openMenu();
+    fireEvent.click(screen.getByText('Admin'));
+
+    expect(selectedItems()).toEqual(['Metagame']);
+    expect(screen.getByText('Admin').closest('.ant-menu-submenu')).toHaveClass(
+      'ant-menu-submenu-selected',
+    );
   });
 });
