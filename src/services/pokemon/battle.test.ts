@@ -294,6 +294,18 @@ describe('BattleParser', () => {
       expect(switchAction2.targets).toMatchObject(['dragonite']);
     });
 
+    it('should log side conditions on the inverted side', () => {
+      const lines = defaultLines([
+        '|-sidestart|p2: usernamePlayerB|move: Tailwind',
+        '|-sideend|p1: usernamePlayerA|move: Reflect',
+      ]);
+      const battle = parser.parse({ ...metadata, playerTag: 'p2' }, lines);
+      expect(battle.turns[0].actions).toMatchObject([
+        { name: 'move: Tailwind started for p1: usernamePlayerB' },
+        { name: 'move: Reflect ended for p2: usernamePlayerA' },
+      ]);
+    });
+
     it('should normalize gendered species suffix and casing', () => {
       const lines = defaultLines([
         '|switch|p1a: Indeedee|Indeedee-F, L50, F, 100\/100|',

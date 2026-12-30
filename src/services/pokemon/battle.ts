@@ -880,7 +880,11 @@ export class ShowdownSimProtocolParser
     ctx: SSPPContext,
   ) {
     const { args } = this.parseLineData<command>(lineData);
-    const [_, side, condition] = args;
+    const [_, rawSide, condition] = args;
+    const [player, ...username] = rawSide.split(': ');
+    const side = ctx.invertSides
+      ? [this.oppositeSide(player as Side), ...username].join(': ')
+      : rawSide;
     this.pushAction(
       {
         type: 'effect',
