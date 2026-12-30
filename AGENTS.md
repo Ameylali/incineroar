@@ -50,6 +50,7 @@ choice that others need to know about.
 - One Zod schema per payload, shared by the server action and the API route.
 - Errors become status codes in `src/actions/error-handlers.ts`.
 - Never log passwords or tokens.
+- Parse HTML on the server with `node-html-parser`; `jsdom` is only for Jest.
 - Check new UI at phone width, give icon-only buttons an `aria-label`, and give
   lists loading, empty and error states.
 - In tests, mock modules by relative path: `jest.mock('@/...')` doesn't resolve.
