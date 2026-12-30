@@ -19,10 +19,10 @@ export const getValidateStatus = <T>(
   key: keyof T,
   isPending: boolean,
 ): FormItemProps['validateStatus'] => {
-  if (state.success) return 'success';
-  if (state.errors?.[key]?.errors) return 'error';
+  if (!state.success && state.errors?.[key]?.errors) return 'error';
   if (isPending) return 'validating';
-  return '';
+  // any other value, even '', hides the errors of the field's own rules
+  return undefined;
 };
 
 export const actionToOnFinishAdapter = <T extends FormDataObject>(
