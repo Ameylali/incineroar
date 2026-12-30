@@ -26,7 +26,9 @@ const config: Config = {
   clearMocks: true,
 
   // Indicates whether the coverage information should be collected while executing the test
-  collectCoverage: true,
+  // npm test turns it on; targeted runs (npx jest <path>) skip it, because
+  // the thresholds below only make sense for the whole suite
+  collectCoverage: false,
 
   // An array of glob patterns indicating a set of files for which coverage information should be collected
   // count untested files too, not only the ones the tests import
@@ -65,7 +67,34 @@ const config: Config = {
   // ],
 
   // An object that configures minimum threshold enforcement for coverage results
-  // coverageThreshold: undefined,
+  // Floors are the measured coverage rounded down: raise them when coverage
+  // goes up, never lower them to make a change pass (docs/decisions/0006).
+  // Files under a listed directory count only towards that directory, so
+  // "global" is everything else: pages, API routes and src/db, which the
+  // integration suite covers (jest.integration.config.ts).
+  coverageThreshold: {
+    global: { statements: 50, branches: 72, functions: 42, lines: 50 },
+    './src/services/': {
+      statements: 95,
+      branches: 85,
+      functions: 97,
+      lines: 95,
+    },
+    './src/utils/': { statements: 95, branches: 93, functions: 91, lines: 95 },
+    './src/hooks/': { statements: 91, branches: 89, functions: 84, lines: 91 },
+    './src/components/': {
+      statements: 95,
+      branches: 88,
+      functions: 94,
+      lines: 95,
+    },
+    './src/actions/': {
+      statements: 81,
+      branches: 81,
+      functions: 80,
+      lines: 81,
+    },
+  },
 
   // A path to a custom dependency extractor
   // dependencyExtractor: undefined,

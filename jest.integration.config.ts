@@ -7,7 +7,7 @@ const config: Config = {
   clearMocks: true,
   testEnvironment: 'node',
   testMatch: ['**/*.integration.test.ts'],
-  collectCoverage: true,
+  // npm run test:integration turns coverage on, like npm test
   coverageProvider: 'v8',
   coverageDirectory: 'coverage/integration',
   coverageReporters: ['lcov', 'text-summary'],
