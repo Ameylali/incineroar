@@ -8,6 +8,7 @@ import { useState } from 'react';
 import TableEmpty from '@/src/components/TableEmpty';
 import TeamPreview from '@/src/components/TeamPreview';
 import { useDeleteTeamMutation } from '@/src/hooks/team-queries';
+import useCopyToClipboard from '@/src/hooks/useCopyToClipboard';
 import useUserQuery from '@/src/hooks/useUserQuery';
 import { Team } from '@/src/types/api';
 import { withKeys } from '@/src/utils/antd-adapters';
@@ -25,6 +26,7 @@ interface ActionsMenuProps {
 const ActionsMenu = ({ team, onEdit }: ActionsMenuProps) => {
   const { mutate, isPending } = useDeleteTeamMutation(team.id);
   const { modal } = App.useApp();
+  const copy = useCopyToClipboard();
   if (isOptimisticRecord(team)) return <span>Saving...</span>;
   const confirmDelete = () => {
     void modal.confirm({
@@ -40,6 +42,12 @@ const ActionsMenu = ({ team, onEdit }: ActionsMenuProps) => {
       menu={{
         items: [
           { label: 'Edit', key: 'edit', onClick: () => onEdit(team) },
+          {
+            label: 'Copy Showdown paste',
+            key: 'copy',
+            onClick: () =>
+              void copy(team.data.trim(), 'Team copied as a Showdown paste'),
+          },
           { label: 'Delete', key: 'delete', onClick: confirmDelete },
         ],
       }}

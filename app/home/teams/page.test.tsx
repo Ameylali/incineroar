@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { App } from 'antd';
 
 import { Team } from '@/src/types/api';
@@ -24,7 +30,16 @@ jest.mock('../../../src/hooks/useUserQuery', () => ({
   __esModule: true,
   default: () => ({
     isLoading: false,
-    data: { teams: [team(), team({ id: 'team-2', name: 'Rain balance' })] },
+    data: {
+      teams: [
+        team(),
+        team({
+          id: 'team-2',
+          name: 'Rain balance',
+          data: 'Pelipper @ Damp Rock\nAbility: Drizzle\n\n',
+        }),
+      ],
+    },
   }),
 }));
 
@@ -49,10 +64,12 @@ jest.mock('../../../src/components/TeamPreview', () => ({
 
 const CONFIRM_TITLE = { selector: '.ant-modal-confirm-title' };
 
-const openDelete = async (name: string) => {
+const openAction = async (name: string, action: string) => {
   fireEvent.mouseEnter(screen.getByLabelText(`Actions for ${name}`));
-  fireEvent.click(await screen.findByText('Delete'));
+  fireEvent.click(await screen.findByText(action));
 };
+
+const openDelete = (name: string) => openAction(name, 'Delete');
 
 const renderPage = () =>
   render(
@@ -97,5 +114,28 @@ describe('Teams page', () => {
       ).not.toBeInTheDocument(),
     );
     expect(mockDeleteTeam).not.toHaveBeenCalled();
+  });
+
+  it('copies the team as a Showdown paste', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    renderPage();
+
+    fireEvent.mouseEnter(screen.getByLabelText('Actions for Rain balance'));
+    const copy = await screen.findByText('Copy Showdown paste');
+    await act(async () => {
+      fireEvent.click(copy);
+      await writeText.mock.results[0]?.value;
+    });
+
+    expect(
+      await screen.findByText('Team copied as a Showdown paste'),
+    ).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(
+      'Pelipper @ Damp Rock\nAbility: Drizzle',
+    );
   });
 });

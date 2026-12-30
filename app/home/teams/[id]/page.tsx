@@ -1,6 +1,7 @@
 'use client';
 
-import { Flex, Tag } from 'antd';
+import { CopyOutlined } from '@ant-design/icons';
+import { Button, Flex, Tag } from 'antd';
 import Text from 'antd/es/typography/Text';
 import Title from 'antd/es/typography/Title';
 import { use } from 'react';
@@ -8,14 +9,32 @@ import { use } from 'react';
 import MarkdownText from '@/src/components/MarkdownText';
 import PokemonSet from '@/src/components/PokemonSet';
 import { useTeamQuery } from '@/src/hooks/team-queries';
+import useCopyToClipboard from '@/src/hooks/useCopyToClipboard';
 
 const Page = ({ params }: PageProps<'/home/teams/[id]'>) => {
   const { id } = use(params);
   const { data } = useTeamQuery(id);
+  const copy = useCopyToClipboard();
 
   return (
     <Flex vertical>
-      <Title level={2}>{data.name}</Title>
+      <Flex
+        justify="space-between"
+        align="center"
+        wrap
+        gap="small"
+        className="mb-3"
+      >
+        <Title level={2}>{data.name}</Title>
+        <Button
+          icon={<CopyOutlined />}
+          onClick={() =>
+            void copy(data.data.trim(), 'Team copied as a Showdown paste')
+          }
+        >
+          Copy Showdown paste
+        </Button>
+      </Flex>
       <Flex justify="space-between" align="center" wrap gap="small">
         <Text>{`${data.season} - ${data.format}`}</Text>
         <Flex wrap>
