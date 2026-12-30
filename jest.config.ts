@@ -38,6 +38,11 @@ const config: Config = {
     '!**/*.d.ts',
     '!src/test-utils/**',
     '!src/utils/jest{,-ui}.{ts,tsx}',
+    // type-only modules have no runtime code to cover
+    '!src/types/**',
+    // dev-only tooling: proxy.ts blocks /dev outside local development
+    '!app/dev/**',
+    '!src/services/gameplay-parsing/**',
   ],
 
   // The directory where Jest should output its coverage files
