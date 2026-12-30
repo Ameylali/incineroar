@@ -1,17 +1,26 @@
 import type { NextConfig } from 'next';
 
+const securityHeaders = [
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+];
+
 const nextConfig: NextConfig = {
   allowedDevOrigins: ['127.0.0.1', 'localhost'],
   typedRoutes: true,
+  poweredByHeader: false,
   headers: () =>
-    Promise.resolve(
-      ['/api/:path*', '/home/:path*', '/auth/:path*', '/dev/:path*'].map(
+    Promise.resolve([
+      { source: '/:path*', headers: securityHeaders },
+      ...['/api/:path*', '/home/:path*', '/auth/:path*', '/dev/:path*'].map(
         (source) => ({
           source,
           headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
         }),
       ),
-    ),
+    ]),
   images: {
     remotePatterns: [
       {

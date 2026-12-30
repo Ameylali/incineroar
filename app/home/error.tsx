@@ -1,9 +1,13 @@
 'use client';
 
 import { useQueryErrorResetBoundary } from '@tanstack/react-query';
-import { Button } from 'antd';
+import { Button, Result } from 'antd';
 import Title from 'antd/es/typography/Title';
+import { Route } from 'next';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+
+import { isNotFoundError } from '@/src/utils/http-errors';
 
 const Error = ({
   error,
@@ -13,6 +17,8 @@ const Error = ({
   reset: () => void;
 }) => {
   const { reset: resetQueries } = useQueryErrorResetBoundary();
+  const router = useRouter();
+  const section = usePathname().split('/')[2];
   const restAll = () => {
     resetQueries();
     reset();
@@ -21,6 +27,24 @@ const Error = ({
   useEffect(() => {
     console.error(error);
   }, [error]);
+
+  if (isNotFoundError(error)) {
+    return (
+      <Result
+        status="404"
+        title="Not found"
+        subTitle="It may have been deleted, or the link is wrong."
+        extra={
+          <Button
+            type="primary"
+            onClick={() => router.push(`/home/${section}` as Route)}
+          >
+            Back to {section}
+          </Button>
+        }
+      />
+    );
+  }
 
   return (
     <>

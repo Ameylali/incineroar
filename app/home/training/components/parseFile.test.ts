@@ -9,4 +9,8 @@ describe('parseFile', () => {
 
     expect(playerTag).toBe('p2');
   });
+
+  it('rejects a page that is not a replay', () => {
+    expect(() => parseFile('<p>Notes</p>')).toThrow('Not a Showdown replay');
+  });
 });

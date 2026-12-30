@@ -41,6 +41,14 @@ export default defineConfig([
       'react/react-in-jsx-scope': 'off',
       'simple-import-sort/imports': 'error',
       'simple-import-sort/exports': 'error',
+      'no-restricted-imports': [
+        'error',
+        {
+          name: 'jsdom',
+          message:
+            'jsdom fails to load in the Vercel function (ERR_REQUIRE_ESM). Parse HTML with node-html-parser, see docs/decisions/0007-dependencies.md.',
+        },
+      ],
       semi: ['error', 'always'],
     },
   },

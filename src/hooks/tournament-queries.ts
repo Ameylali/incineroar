@@ -1,4 +1,5 @@
 import {
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
@@ -13,6 +14,7 @@ import {
   GET_TOURNAMENTS,
   PaginationParams,
 } from '../types/endpoints';
+import { ignoreNotFound } from '../utils/http-errors';
 import { optimisticTournament } from './optimistic-mutations';
 
 const getAllTournaments = async (params?: PaginationParams) => {
@@ -27,7 +29,7 @@ const getAllTournaments = async (params?: PaginationParams) => {
 };
 
 const deleteTournament = async (id: string) => {
-  return await axios.delete(`/api/tournament/${id}`);
+  await axios.delete(`/api/tournament/${id}`).catch(ignoreNotFound);
 };
 
 const getTournament = async (id: string) => {
@@ -35,12 +37,15 @@ const getTournament = async (id: string) => {
   return result.data;
 };
 
-export const useTournamentQuery = (id: string) => {
-  return useSuspenseQuery({
+export const tournamentQueryOptions = (id: string) =>
+  queryOptions({
     queryKey: MetagameKeys.tournament(id),
     queryFn: () => getTournament(id),
     staleTime: Infinity,
   });
+
+export const useTournamentQuery = (id: string) => {
+  return useSuspenseQuery(tournamentQueryOptions(id));
 };
 
 export const useDeleteTournamentMutation = (id: string) => {

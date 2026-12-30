@@ -1,4 +1,4 @@
-import { JSDOM } from 'jsdom';
+import { HTMLElement, parse, TextNode } from 'node-html-parser';
 import { z } from 'zod';
 
 import DBConnection from '../db/DBConnection';
@@ -105,7 +105,24 @@ const eventKey = (title: string, date: string) => {
 
 type LegacyEvent = TournamentFormatEvent & { id: string };
 
-const legacyEvents = (document: Document) => {
+const escapeText = (text: string) =>
+  text
+    .replace(/&/g, '&amp;')
+    .replace(/\u00a0/g, '&nbsp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+// Legacy titles become tournament names, so they are serialized exactly as the
+// DOM's innerHTML did when they were first imported
+const legacyTitle = (html: string) =>
+  parse(html)
+    .querySelector('h2')
+    ?.childNodes.map((node) =>
+      node instanceof TextNode ? escapeText(node.text) : node.toString(),
+    )
+    .join('');
+
+const legacyEvents = (document: HTMLElement) => {
   const events = new Map<string, LegacyEvent[]>();
   for (const button of document.querySelectorAll('button')) {
     const id = button
@@ -158,7 +175,7 @@ const importNewTournaments = async (
   signal?: AbortSignal,
 ): Promise<Tournament[]> => {
   const html = await fetchTournamentData(`${POKEDATA_NEW_URL}/`, signal);
-  const document = new JSDOM(html).window.document;
+  const document = parse(html);
   const cards = document.querySelectorAll('.tournament.vg');
   if (!cards.length)
     throw new Error('No VGC tournaments found on new standings page');
@@ -181,7 +198,7 @@ const importNewTournaments = async (
   for (const card of cards) {
     const title = card.querySelector('.title')?.textContent?.trim();
     const date = card.querySelector('.dates')?.textContent?.trim();
-    const id = card.querySelector<HTMLInputElement>('input[name="id"]')?.value;
+    const id = card.querySelector('input[name="id"]')?.getAttribute('value');
     if (!title || !date || !id || !/^\d+$/.test(id)) {
       throw new Error('Invalid tournament card on new standings page');
     }
@@ -201,8 +218,7 @@ const importNewTournaments = async (
       `${POKEDATA_NEW_URL}/${id}`,
       signal,
     );
-    const detail = new JSDOM(detailHtml).window.document;
-    const divisionInputs = detail.querySelectorAll<HTMLInputElement>(
+    const divisionInputs = parse(detailHtml).querySelectorAll(
       '.division input[name="division"]',
     );
     if (!divisionInputs.length) {
@@ -220,12 +236,10 @@ const importNewTournaments = async (
         );
         cachedLegacyPages.set(legacyId, legacyHtml);
       }
-      const legacyTitle = new JSDOM(legacyHtml).window.document.querySelector(
-        'h2',
-      )?.innerHTML;
-      if (!legacyTitle)
+      const heading = legacyTitle(legacyHtml);
+      if (!heading)
         throw new Error(`Missing legacy title for tournament ${legacyId}`);
-      tournamentTitle = legacyTitle;
+      tournamentTitle = heading;
     }
 
     const missing: { codes: string[]; name: string; legacyNames: string[] }[] =
@@ -233,7 +247,7 @@ const importNewTournaments = async (
     for (const input of divisionInputs) {
       let division: ReturnType<typeof parseDivision>;
       try {
-        division = parseDivision(input.value, id);
+        division = parseDivision(input.getAttribute('value') ?? '', id);
       } catch (error) {
         if (!(error instanceof UnknownDivisionError)) throw error;
         console.error(error.message);
@@ -392,17 +406,15 @@ const tryImportTournament = async (
   const htmlData =
     cachedLegacyPages.get(id) ??
     (await fetchTournamentData(`${POKEDATA_URL}/${id}`, signal));
-  const dom = new JSDOM(htmlData);
-  const [titleElement] = dom.window.document.getElementsByTagName('h2');
-  if (!titleElement) {
+  const title = legacyTitle(htmlData);
+  if (title === undefined) {
     const error = `Title not found for tournament ${id}`;
     console.error(error);
     errors.push(error);
     return [];
   }
 
-  const title = titleElement.innerHTML;
-  console.log(title, titleElement);
+  console.log(title);
 
   if (title.length === 0) {
     const error = `Empty title for tournament ${id}`;
@@ -500,8 +512,9 @@ const runTournamentImport = async (
 
   try {
     const htmlData = await fetchTournamentData(POKEDATA_URL, options.signal);
-    const dom = new JSDOM(htmlData);
-    const ids = [...dom.window.document.querySelectorAll('button')]
+    const document = parse(htmlData);
+    const ids = document
+      .querySelectorAll('button')
       .map(
         (button) =>
           button
@@ -515,7 +528,7 @@ const runTournamentImport = async (
     const cachedLegacyPages = new Map<string, string>();
     const legacyAliases = new Map<string, Set<string>>();
     const ambiguousLegacyIds = new Set<string>();
-    const legacy = legacyEvents(dom.window.document);
+    const legacy = legacyEvents(document);
     const legacyById = new Map(
       [...legacy.values()].flat().map((event) => [event.id, event]),
     );

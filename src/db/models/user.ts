@@ -17,7 +17,7 @@ import {
 } from '@/src/types/api';
 
 import DBConnection from '../DBConnection';
-import { BaseRepository } from '../repository';
+import { BaseRepository, orUndo } from '../repository';
 import TeamRepository, { TeamModelName, TeamNotFoundError } from './team';
 import TrainingRepository, {
   BattleNotFoundError,
@@ -28,6 +28,10 @@ import TrainingRepository, {
 const UserModelName = 'User';
 
 const UserRoleEnumList: TupleUnion<User['role']> = ['user', 'admin'];
+
+/** Matches the whole username, ignoring case. */
+const usernamePattern = (username: string) =>
+  new RegExp(`^${escapeRegExp(username)}$`, 'i');
 
 const UserSchema = new Schema<User>(
   {
@@ -71,15 +75,33 @@ export default class UserRepository implements BaseRepository<User> {
     return user.toObject();
   }
 
+  /** Also deletes the teams, trainings and battles of the account. */
   async deleteById(id: string) {
+    const user = await this.model.findById(id);
+    if (!user) return null;
+    await user.populate(['teams', 'trainings']);
+    // the account goes last, so that a failed deletion can be retried
+    await Promise.all([
+      ...user.teams.map((team) => this.teamRepository.deleteById(team.id)),
+      ...user.trainings.map((training) =>
+        this.trainingRepository.deleteById(training.id),
+      ),
+    ]);
     return await this.model.findByIdAndDelete(id);
   }
 
+  async isUsernameTaken(username: string) {
+    return !!(await this.model.exists({ username: usernamePattern(username) }));
+  }
+
+  async findAccount(id: string): Promise<UnsensitiveUserData | undefined> {
+    const user = await this.model.findById(id).select('username role');
+    if (!user) return undefined;
+    return { id: user.id as string, username: user.username, role: user.role };
+  }
+
   async create(user: SignUpData, role?: User['role']) {
-    const sameUsernameCount = await this.model.countDocuments({
-      username: new RegExp(escapeRegExp(user.username), 'i'),
-    });
-    if (sameUsernameCount) {
+    if (await this.isUsernameTaken(user.username)) {
       throw new UserAlreadyExistsError(user);
     }
     user.password = await hash(user.password, UserRepository.HASH_SALTS);
@@ -94,14 +116,15 @@ export default class UserRepository implements BaseRepository<User> {
       teams: [],
       trainings: [],
     });
-    const training = await this.addNewTraining(
-      createdUser.id as string,
-      defaultTraining,
+    const userId = createdUser.id as string;
+    await orUndo(
+      async () => {
+        const training = await this.addNewTraining(userId, defaultTraining);
+        await this.updateTraining(userId, training.id, { isDefault: true });
+      },
+      () => this.deleteById(userId),
     );
-    await this.updateTraining(createdUser.id as string, training.id, {
-      isDefault: true,
-    });
-    return this.getById(createdUser.id as string);
+    return this.getById(userId);
   }
 
   async exists({
@@ -109,7 +132,7 @@ export default class UserRepository implements BaseRepository<User> {
     password,
   }: SignInData): Promise<UnsensitiveUserData | undefined> {
     const user = await this.model.findOne({
-      username: new RegExp(escapeRegExp(username), 'i'),
+      username: usernamePattern(username),
     });
     if (!user) {
       return undefined;
@@ -119,7 +142,7 @@ export default class UserRepository implements BaseRepository<User> {
       return undefined;
     }
 
-    return { username, id: user.id as string, role: user.role };
+    return { username: user.username, id: user.id as string, role: user.role };
   }
 
   async addNewTeam(id: string, team: CreateTeamData): Promise<Team> {
@@ -133,21 +156,36 @@ export default class UserRepository implements BaseRepository<User> {
       );
     }
     const createdTeam = await this.teamRepository.create(team);
-    await this.model.findByIdAndUpdate(id, {
-      $push: { teams: createdTeam.id },
-    });
+    await orUndo(
+      () =>
+        this.model.findByIdAndUpdate(id, {
+          $push: { teams: createdTeam.id },
+        }),
+      () => this.teamRepository.deleteById(createdTeam.id),
+    );
     return createdTeam;
   }
 
   async deleteTeam(id: string, teamId: string) {
     const user = await this.model.findById(id);
-    if (!user) return;
+    if (!user) throw new UserNotFoundError(id);
     await user.populate('teams');
-    if (!user.teams.some((t) => t.id === teamId)) return;
+    if (!user.teams.some((t) => t.id === teamId)) {
+      throw new TeamNotFoundError(teamId);
+    }
     await this.model.findByIdAndUpdate(id, {
       $pull: { teams: teamId },
     });
     await this.teamRepository.deleteById(teamId);
+  }
+
+  async updateTeam(
+    userId: string,
+    teamId: string,
+    data: Partial<CreateTeamData>,
+  ): Promise<Team> {
+    await this.getTeamById(userId, teamId);
+    return await this.teamRepository.updateById(teamId, data);
   }
 
   async getTeamById(userId: string, teamId: string): Promise<Team> {
@@ -175,17 +213,23 @@ export default class UserRepository implements BaseRepository<User> {
       );
     }
     const createdTraining = await this.trainingRepository.create(training);
-    await this.model.findByIdAndUpdate(userId, {
-      $push: { trainings: createdTraining.id },
-    });
+    await orUndo(
+      () =>
+        this.model.findByIdAndUpdate(userId, {
+          $push: { trainings: createdTraining.id },
+        }),
+      () => this.trainingRepository.deleteById(createdTraining.id),
+    );
     return createdTraining;
   }
 
   async deleteTraining(userId: string, trainingId: string) {
     const user = await this.model.findById(userId);
-    if (!user) return;
+    if (!user) throw new UserNotFoundError(userId);
     await user.populate('trainings');
-    if (!user.trainings.some((t) => t.id === trainingId)) return;
+    if (!user.trainings.some((t) => t.id === trainingId)) {
+      throw new TrainingNotFoundError(trainingId);
+    }
     await this.model.findByIdAndUpdate(userId, {
       $pull: { trainings: trainingId },
     });
@@ -227,24 +271,34 @@ export default class UserRepository implements BaseRepository<User> {
     trainingId: string,
     battle: CreateBattleData,
   ): Promise<Battle> {
+    const [createdBattle] = await this.addNewBattles(userId, trainingId, [
+      battle,
+    ]);
+    return createdBattle;
+  }
+
+  /** Adds all of the battles to the training, or none of them. */
+  async addNewBattles(
+    userId: string,
+    trainingId: string,
+    battles: CreateBattleData[],
+  ): Promise<Battle[]> {
     const user = await this.model.findById(userId);
     if (!user) throw new UserNotFoundError(userId);
     await user.populate('trainings');
     if (!user.trainings.some((t) => t.id === trainingId)) {
       throw new TrainingNotFoundError(trainingId);
     }
-    const createdBattle = await this.trainingRepository.addNewBattle(
-      trainingId,
-      battle,
-    );
-    return createdBattle;
+    return await this.trainingRepository.addNewBattles(trainingId, battles);
   }
 
   async deleteBattle(userId: string, trainingId: string, battleId: string) {
     const user = await this.model.findById(userId);
-    if (!user) return;
+    if (!user) throw new UserNotFoundError(userId);
     await user.populate('trainings');
-    if (!user.trainings.some((t) => t.id === trainingId)) return;
+    if (!user.trainings.some((t) => t.id === trainingId)) {
+      throw new TrainingNotFoundError(trainingId);
+    }
     return await this.trainingRepository.deleteBattle(trainingId, battleId);
   }
 
@@ -268,13 +322,14 @@ export default class UserRepository implements BaseRepository<User> {
   }
 
   async getTrainingById(userId: string, trainingId: string) {
-    const training = (await this.getTrainings(userId)).find(
-      ({ id }) => id === trainingId,
-    );
-    if (!training) {
+    const user = await this.model.findById(userId);
+    if (!user) throw new UserNotFoundError(userId);
+    // only the ids, to check ownership without loading every training
+    await user.populate({ path: 'trainings', select: '_id' });
+    if (!user.trainings.some((t) => t.id === trainingId)) {
       throw new TrainingNotFoundError(trainingId);
     }
-    return training;
+    return await this.trainingRepository.getById(trainingId);
   }
 
   async getBattleById(userId: string, trainingId: string, battleId: string) {
@@ -296,10 +351,11 @@ export class UserNotFoundError extends Error {
 }
 
 export class UserAlreadyExistsError extends Error {
-  user: SignUpData;
-  constructor(user: SignUpData) {
-    super(`User with username: ${user.username} already exists`);
-    this.user = user;
+  username: string;
+  // errors get logged with their properties, so keep the password out
+  constructor({ username }: SignUpData) {
+    super(`User with username: ${username} already exists`);
+    this.username = username;
   }
 }
 

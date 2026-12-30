@@ -1,3 +1,6 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Form } from 'antd';
+
 import useFormAction from '@/src/hooks/useFormAction';
 import { CreateTeamData, UpdateTeamData } from '@/src/types/api';
 import { itShouldContainFormItems } from '@/src/utils/jest';
@@ -77,7 +80,54 @@ const CreateComponent = () => {
   );
 };
 
+const ValidatedCreateForm = ({ state }: { state: CreateTeamActionState }) => {
+  const [form] = Form.useForm<CreateTeamData>();
+  const CreateForm = TeamForm<CreateTeamData>;
+  return (
+    <>
+      <CreateForm
+        initialValues={createFormData}
+        form={form}
+        state={state}
+        isPending={false}
+        onFinish={jest.fn()}
+      />
+      <button onClick={() => form.submit()}>Submit</button>
+    </>
+  );
+};
+
+const nameInput = () => document.getElementById('createTeam_name');
+
 describe('TeamModals', () => {
+  describe('TeamForm - validation', () => {
+    it.each<[string, CreateTeamActionState]>([
+      ['before any submission', { success: false, data: createFormData }],
+      ['after a successful submission', { success: true }],
+    ])('marks fields that fail the form rules %s', async (_, state) => {
+      render(<ValidatedCreateForm state={state} />);
+      fireEvent.click(screen.getByText('Submit'));
+
+      await screen.findByText('Please enter a team name');
+      await waitFor(() =>
+        expect(nameInput()).toHaveClass('ant-input-status-error'),
+      );
+    });
+
+    it('marks fields the server rejected', () => {
+      render(
+        <ValidatedCreateForm
+          state={{
+            success: false,
+            data: createFormData,
+            errors: { name: { errors: ['Name is taken'] } },
+          }}
+        />,
+      );
+      expect(nameInput()).toHaveClass('ant-input-status-error');
+    });
+  });
+
   describe('TeamForm - edit', () => {
     itShouldContainFormItems({
       formData: editFormData,

@@ -1,6 +1,6 @@
 import { InboxOutlined, PlusCircleOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Form, Input, Modal, Select } from 'antd';
+import { Alert, App, Button, Form, Input, Modal, Select } from 'antd';
 import { useWatch } from 'antd/es/form/Form';
 import FormItem from 'antd/es/form/FormItem';
 import Dragger, { type DraggerProps } from 'antd/es/upload/Dragger';
@@ -41,6 +41,7 @@ export const ImportBattlesModal = ({
   training,
 }: ImportBattlesModalProps) => {
   const queryClient = useQueryClient();
+  const { message } = App.useApp();
   const INITIAL_STATE: FormActionState<
     ImportBattlesFormData & { username: string }
   > = {
@@ -93,19 +94,25 @@ export const ImportBattlesModal = ({
     }
   }, [source]);
   const intertecptOnFinish = async (data: ImportBattlesFormData) => {
-    const battles = await Promise.all(
-      (files ?? []).map(async (file) => {
-        if (!file.originFileObj) {
-          console.warn('Missing origin file data');
-          return { name: '', data: '' };
-        }
-        const result = parseFile(await readFile(file.originFileObj), username);
-        return {
+    const battles: ImportBattlesFormData['battles'] = [];
+    for (const file of files ?? []) {
+      if (!file.originFileObj) {
+        console.warn('Missing origin file data');
+        battles.push({ name: '', data: '' });
+        continue;
+      }
+      const content = await readFile(file.originFileObj);
+      try {
+        battles.push({
           name: file.name.replace('.html', ''),
-          ...result,
-        };
-      }),
-    );
+          ...parseFile(content, username),
+        });
+      } catch (error) {
+        console.warn('Failed to read replay', error);
+        void message.error(`${file.name} is not a Showdown replay`);
+        return;
+      }
+    }
     onFinish({
       ...data,
       battles,
@@ -160,7 +167,6 @@ export const ImportBattlesModal = ({
           name="source"
           label="Source"
           validateStatus={getValidateStatus(state, 'source', isPending)}
-          required
         >
           <Select options={sources} />
         </ImportFormItem>

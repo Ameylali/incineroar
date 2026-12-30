@@ -1,4 +1,5 @@
 import {
+  queryOptions,
   useMutation,
   useQueryClient,
   useSuspenseQuery,
@@ -9,6 +10,7 @@ import axios from 'axios';
 import { UserKeys } from '../constants/query-keys';
 import { Team } from '../types/api';
 import { GET_TEAM } from '../types/endpoints';
+import { ignoreNotFound } from '../utils/http-errors';
 import { optimisticTeam } from './optimistic-mutations';
 
 const getTeam = async (id: string): Promise<Team> => {
@@ -17,7 +19,7 @@ const getTeam = async (id: string): Promise<Team> => {
 };
 
 const deleteTeam = async (teamId: string) => {
-  return await axios.delete(`/api/user/team/${teamId}`);
+  await axios.delete(`/api/user/team/${teamId}`).catch(ignoreNotFound);
 };
 
 export const useDeleteTeamMutation = (teamId: string) => {
@@ -34,10 +36,13 @@ export const useDeleteTeamMutation = (teamId: string) => {
   });
 };
 
-export const useTeamQuery = (id: string) => {
-  return useSuspenseQuery({
+export const teamQueryOptions = (id: string) =>
+  queryOptions({
     queryKey: UserKeys.team(id),
     queryFn: () => getTeam(id),
     staleTime: 1000 * 60 * 60, // 1 hour
   });
+
+export const useTeamQuery = (id: string) => {
+  return useSuspenseQuery(teamQueryOptions(id));
 };

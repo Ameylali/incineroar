@@ -26,10 +26,26 @@ const config: Config = {
   clearMocks: true,
 
   // Indicates whether the coverage information should be collected while executing the test
-  collectCoverage: true,
+  // npm test turns it on; targeted runs (npx jest <path>) skip it, because
+  // the thresholds below only make sense for the whole suite
+  collectCoverage: false,
 
   // An array of glob patterns indicating a set of files for which coverage information should be collected
-  // collectCoverageFrom: undefined,
+  // count untested files too, not only the ones the tests import
+  collectCoverageFrom: [
+    'app/**/*.{ts,tsx}',
+    'src/**/*.{ts,tsx}',
+    'proxy.ts',
+    '!**/*.test.{ts,tsx}',
+    '!**/*.d.ts',
+    '!src/test-utils/**',
+    '!src/utils/jest{,-ui}.{ts,tsx}',
+    // type-only modules have no runtime code to cover
+    '!src/types/**',
+    // dev-only tooling: proxy.ts blocks /dev outside local development
+    '!app/dev/**',
+    '!src/services/gameplay-parsing/**',
+  ],
 
   // The directory where Jest should output its coverage files
   coverageDirectory: 'coverage',
@@ -51,7 +67,34 @@ const config: Config = {
   // ],
 
   // An object that configures minimum threshold enforcement for coverage results
-  // coverageThreshold: undefined,
+  // Floors are the measured coverage rounded down: raise them when coverage
+  // goes up, never lower them to make a change pass (docs/decisions/0006).
+  // Files under a listed directory count only towards that directory, so
+  // "global" is everything else: pages, API routes and src/db, which the
+  // integration suite covers (jest.integration.config.ts).
+  coverageThreshold: {
+    global: { statements: 53, branches: 74, functions: 42, lines: 53 },
+    './src/services/': {
+      statements: 95,
+      branches: 85,
+      functions: 97,
+      lines: 95,
+    },
+    './src/utils/': { statements: 95, branches: 93, functions: 91, lines: 95 },
+    './src/hooks/': { statements: 91, branches: 91, functions: 84, lines: 91 },
+    './src/components/': {
+      statements: 95,
+      branches: 88,
+      functions: 94,
+      lines: 95,
+    },
+    './src/actions/': {
+      statements: 81,
+      branches: 81,
+      functions: 81,
+      lines: 81,
+    },
+  },
 
   // A path to a custom dependency extractor
   // dependencyExtractor: undefined,
@@ -169,10 +212,8 @@ const config: Config = {
   //   "**/?(*.)+(spec|test).?([mc])[jt]s?(x)"
   // ],
 
-  // An array of regexp pattern strings that are matched against all test paths, matched tests are skipped
-  // testPathIgnorePatterns: [
-  //   "/node_modules/"
-  // ],
+  // Integration tests need MongoDB and run through jest.integration.config.ts
+  testPathIgnorePatterns: ['/node_modules/', '\\.integration\\.test\\.ts$'],
 
   // The regexp pattern or array of patterns that Jest uses to detect test files
   // testRegex: [],

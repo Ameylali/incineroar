@@ -277,13 +277,15 @@ export class ShowdownSimProtocolParser
       const { args } = this.parseLineData<'|-fail|'>(lineData);
       const [_, rawPokemon, action] = args;
       const { taggedPokemon: target } = this.parsePokemon(rawPokemon, ctx);
-      const { user = ActionKeyWords.UNKNOWN } = ctx.currActions.at(-1) ?? {};
+      const { user = ActionKeyWords.UNKNOWN, player } =
+        ctx.currActions.at(-1) ?? {};
       this.pushAction(
         {
           type: 'effect',
           name: `${ActionKeyWords.FAILED} to ${action} against`,
           targets: [target ?? ActionKeyWords.UNKNOWN],
           user,
+          player,
         },
         ctx,
       );
@@ -528,7 +530,7 @@ export class ShowdownSimProtocolParser
         {
           type,
           name: (fromName ? `${fromName} caused ` : '') + ActionKeyWords.HEAL,
-          targets: fromName ? [taggedPokemon ?? ActionKeyWords.UNKNOWN] : [],
+          targets: [taggedPokemon ?? ActionKeyWords.UNKNOWN],
           user: ofPokemon ?? '',
         },
         ctx,
@@ -878,7 +880,11 @@ export class ShowdownSimProtocolParser
     ctx: SSPPContext,
   ) {
     const { args } = this.parseLineData<command>(lineData);
-    const [_, side, condition] = args;
+    const [_, rawSide, condition] = args;
+    const [player, ...username] = rawSide.split(': ');
+    const side = ctx.invertSides
+      ? [this.oppositeSide(player as Side), ...username].join(': ')
+      : rawSide;
     this.pushAction(
       {
         type: 'effect',

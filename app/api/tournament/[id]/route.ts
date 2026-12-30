@@ -3,9 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { UnauthorizedError, verifyUserAuth } from '@/src/actions/auth';
 import { baseErrorHandler } from '@/src/actions/error-handlers';
 import DBConnection from '@/src/db/DBConnection';
-import TournamentRepository, {
-  TournamentNotFoundError,
-} from '@/src/db/models/tournament';
+import TournamentRepository from '@/src/db/models/tournament';
 import AnalyticsService from '@/src/services/pokemon/analytics';
 import { ErrorResponse } from '@/src/types/api';
 import { DELETE_TOURNAMENT, GET_TOURNAMENT } from '@/src/types/endpoints';
@@ -31,15 +29,7 @@ export const GET = async (
 
     return NextResponse.json({ tournament, analysis });
   } catch (error) {
-    console.error(`Failed to get team`, error);
-    if (error instanceof TournamentNotFoundError) {
-      return NextResponse.json<ErrorResponse>(
-        { message: 'Tournament not found' },
-        {
-          status: 404,
-        },
-      );
-    }
+    console.error(`Failed to get tournament`, error);
     return baseErrorHandler(error, req);
   }
 };

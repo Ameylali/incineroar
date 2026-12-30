@@ -83,6 +83,7 @@ class TestTeams:
         self.teams_page.team_modal["cancel_changes_button"].click()
         self.teams_page.row_actions_button(import_name).click()
         self.teams_page.row_action_delete_button.click()
+        self.teams_page.confirm_delete_button.click()
 
         expect(self.teams_page.row_link(import_name)).not_to_be_visible()
 
@@ -103,8 +104,18 @@ class TestTeams:
         delete_name = self.teams[1].name
         self.teams_page.row_actions_button(delete_name).click()
         self.teams_page.row_action_delete_button.click()
+        self.teams_page.confirm_delete_button.click()
 
         expect(self.teams_page.row_link(delete_name)).not_to_be_visible()
+
+    def test_cancel_delete_team(self):
+        keep_name = self.teams[2].name
+        self.teams_page.row_actions_button(keep_name).click()
+        self.teams_page.row_action_delete_button.click()
+        self.teams_page.cancel_delete_button.click()
+
+        expect(self.teams_page.confirm_delete_button).not_to_be_visible()
+        expect(self.teams_page.row_link(keep_name)).to_be_visible()
 
     def test_navigate_to_team(self, page: Page):
         navigate_name = self.teams[2].name

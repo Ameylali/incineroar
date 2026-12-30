@@ -45,6 +45,12 @@ Before running this project, make sure you have the following installed:
    ```bash
    npm run seed
    ```
+   This creates the accounts in `data/users.json` that have a password in
+   `BASE_USER_PASSWORDS_MAP` and don't exist yet. With
+   `NEXT_PUBLIC_ENVIRONMENT=prod` (the production seed workflow) only admin
+   accounts are created, and their passwords need at least 12 characters and
+   must not contain the username. The script exits with an error if any account
+   fails.
 
 ## Development
 
@@ -54,7 +60,14 @@ Before running this project, make sure you have the following installed:
 - **`npm run build`** - Build the application for production
 - **`npm run start`** - Start the production server
 - **`npm run lint`** - Run ESLint
-- **`npm run test`** - Run Jest unit tests
+- **`npm run test`** - Run Jest unit tests with coverage. It fails below the
+  coverage floors in `jest.config.ts`; the report is in `coverage/`. Run one
+  file without coverage with `npx jest <path>`.
+- **`npm run test:integration`** - Run tests against a real MongoDB server
+  (`MONGODB_TEST_URI`, default `mongodb://127.0.0.1:27017`). Each
+  `*.integration.test.ts` file uses its own temporary database and drops it
+  afterwards. It fails below the coverage floor in
+  `jest.integration.config.ts`; the report is in `coverage/integration/`.
 - **`npm run test:e2e`** - Run end-to-end tests
 - **`npm run compile`** - Type check with TypeScript
 - **`npm run genmocks`** - Generate Ant Design mocks for testing

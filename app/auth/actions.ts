@@ -4,9 +4,14 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z, ZodType } from 'zod';
 
-import { authenticateUser, UnauthorizedError } from '@/src/actions/auth';
+import {
+  authenticateUser,
+  signInDataSchema,
+  UnauthorizedError,
+} from '@/src/actions/auth';
 import DBConnection from '@/src/db/DBConnection';
 import UserRepository, { UserAlreadyExistsError } from '@/src/db/models/user';
+import { TOKEN_LIFETIME_SECONDS } from '@/src/services/auth';
 import { SignInData, SignUpData } from '@/src/types/api';
 import { FormActionState } from '@/src/types/form';
 
@@ -16,7 +21,7 @@ const signUpDataSchema = z.object({
     .trim()
     .refine((s) => !/\s/.test(s), 'Username can not contain whitespace')
     .min(4, 'Username must be at least 4 characters')
-    .max(20, 'Username must be at most 10 characters'),
+    .max(20, 'Username must be at most 20 characters'),
   password: z
     .string()
     .min(6, 'Password must be at least 6 characters')
@@ -33,12 +38,26 @@ export const signIn = async (
     username: formData.get('username') as string,
     password: formData.get('password') as string,
   };
+  const credentials = signInDataSchema.safeParse(rawData);
+  if (!credentials.success) {
+    return {
+      success: false,
+      data: rawData,
+      error: 'Incorrect username or password',
+    };
+  }
 
   try {
-    const jwt = await authenticateUser(rawData);
+    const jwt = await authenticateUser(credentials.data);
 
     const cookieStore = await cookies();
-    cookieStore.set('jwt', jwt, { httpOnly: true });
+    cookieStore.set('jwt', jwt, {
+      httpOnly: true,
+      // browsers treat http://localhost as secure, so local builds still work
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: TOKEN_LIFETIME_SECONDS,
+    });
   } catch (error) {
     console.error('Failed to sign in user', error);
     if (error instanceof UnauthorizedError) {

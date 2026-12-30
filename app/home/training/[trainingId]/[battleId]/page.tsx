@@ -14,6 +14,7 @@ import { useBattleQuery } from '@/src/hooks/training-queries';
 import useUserQuery from '@/src/hooks/useUserQuery';
 import { PokemonSet } from '@/src/services/pokemon';
 import { Battle } from '@/src/types/api';
+import { battleResultLabel } from '@/src/utils/battle-result';
 
 import EditBattle from '../../components/EditBattle';
 import Turn from '../../components/Turn';
@@ -102,29 +103,33 @@ const Page = ({
 
   return (
     <>
-      <Flex justify="space-between">
+      <Flex justify="space-between" align="start" gap="small">
         <Title level={2}>{battle.name}</Title>
-        <Button icon={<EditOutlined />} onClick={() => setIsEdit(true)} />
+        <Button
+          icon={<EditOutlined />}
+          aria-label="Edit battle"
+          onClick={() => setIsEdit(true)}
+        />
       </Flex>
       {battle.result && (
         <Text className="mb-3 block">
           {'Result: '}
           <Tag color={BattleResultTagColorMap[battle.result]}>
-            {battle.result}
+            {battleResultLabel(battle.result)}
           </Tag>
         </Text>
       )}
-      <Flex className="mb-3" justify="space-between">
+      <Flex className="mb-3" justify="space-between" wrap gap="small">
         {battle.season && battle.format && (
           <Text>{`${battle.season} - ${battle.format}`}</Text>
         )}
         {battle.team && <TeamPreview team={battle.team.parsedTeam} />}
       </Flex>
-      <Flex className="mb-3" align="center">
+      <Flex className="mb-3" align="center" wrap gap="small">
         <Text>My picked team:</Text>
         <TeamPreview team={teamP1} />
       </Flex>
-      <Flex className="mb-3" align="center">
+      <Flex className="mb-3" align="center" wrap gap="small">
         <Text>Rival picked team:</Text>
         <TeamPreview team={teamP2} />
       </Flex>

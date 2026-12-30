@@ -16,9 +16,9 @@ const Page = ({ params }: PageProps<'/home/teams/[id]'>) => {
   return (
     <Flex vertical>
       <Title level={2}>{data.name}</Title>
-      <Flex justify="space-between">
+      <Flex justify="space-between" align="center" wrap gap="small">
         <Text>{`${data.season} - ${data.format}`}</Text>
-        <Flex>
+        <Flex wrap>
           {data.tags.map((tag) => (
             <Tag key={tag}>{tag}</Tag>
           ))}
@@ -27,7 +27,7 @@ const Page = ({ params }: PageProps<'/home/teams/[id]'>) => {
       <MarkdownText>{data.description}</MarkdownText>
       <Flex wrap>
         {data.parsedTeam.map((pokemon, index) => (
-          <div key={pokemon.species || index} className="w-[50%]">
+          <div key={pokemon.species || index} className="w-full md:w-1/2">
             <PokemonSet pokemon={pokemon} />
           </div>
         ))}

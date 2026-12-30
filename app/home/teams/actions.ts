@@ -3,7 +3,7 @@
 import { decode } from '@razr/formdata';
 import z, { ZodType } from 'zod';
 
-import { UnauthorizedError, verifyUserAuth } from '@/src/actions/auth';
+import { verifyUserAuth } from '@/src/actions/auth';
 import { baseFormActionErrorHandler } from '@/src/actions/error-handlers';
 import {
   createTeamDataSchema,
@@ -11,8 +11,7 @@ import {
   validateCreateTeamData,
 } from '@/src/actions/team';
 import DBConnection from '@/src/db/DBConnection';
-import TeamRepository, { TeamNotFoundError } from '@/src/db/models/team';
-import { UserNotFoundError } from '@/src/db/models/user';
+import UserRepository from '@/src/db/models/user';
 import { CreateTeamData, UpdateTeamData } from '@/src/types/api';
 import { FormActionState } from '@/src/types/form';
 
@@ -80,36 +79,19 @@ export const updateTeam = async (
 
   try {
     await DBConnection.connect();
-    await verifyUserAuth();
+    const { id: userId } = await verifyUserAuth();
 
-    const teamsRepo = new TeamRepository();
+    const userRepo = new UserRepository();
     const { id, ...data } = validatedFields.data;
-    await teamsRepo.updateById(id, data);
+    await userRepo.updateTeam(userId, id, data);
     console.log(`Team ${id} updated succesfully`, data);
   } catch (error) {
-    console.error('Failed to create user', error);
-    if (
-      error instanceof UserNotFoundError ||
-      error instanceof UnauthorizedError
-    ) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'User not found',
-      };
-    }
-    if (error instanceof TeamNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Team not found',
-      };
-    }
-    return {
-      success: false,
-      data: validatedFields.data,
-      error: 'Could not import team. Try again later',
-    };
+    console.error('Failed to update team', error);
+    return baseFormActionErrorHandler(
+      error,
+      validatedFields.data,
+      'Could not update team. Try again later',
+    );
   }
 
   return {

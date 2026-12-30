@@ -32,16 +32,6 @@ jest.mock('../db/models/tournament', () => ({
 jest.mock('../db/tournament-import-lock', () => ({
   acquireTournamentImportLock: jest.fn(),
 }));
-jest.mock('jsdom', () => ({
-  JSDOM: class {
-    window: { document: Document };
-    constructor(html: string) {
-      this.window = {
-        document: new DOMParser().parseFromString(html, 'text/html'),
-      };
-    }
-  },
-}));
 jest.mock('../services/email', () => ({
   __esModule: true,
   default: jest.fn().mockImplementation(() => ({ sendEmail: mockSendEmail })),
@@ -439,6 +429,29 @@ describe('importTournamentData', () => {
       'Missing legacy title for tournament 0000001',
     );
     expect(releaseLock).toHaveBeenCalled();
+  });
+
+  it('names legacy tournaments with the title serialized as the DOM did', async () => {
+    const source =
+      'Pok&eacute;mon &#39;Cup&#39; &amp; <b>Co</b>&nbsp;&lt;VGC&gt;';
+    const heading = "Pokémon 'Cup' &amp; <b>Co</b>&nbsp;&lt;VGC&gt;";
+    const element = document.createElement('h2');
+    element.innerHTML = source;
+    expect(element.innerHTML).toBe(heading);
+    const fetchPage = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url) =>
+      url === `${oldUrl}/0000001` ? `<h2>${source}</h2>` : fetchPage(url),
+    );
+
+    await importTournamentData();
+
+    expect(createMock.mock.calls.map(([data]) => data.name)).toEqual([
+      `${heading} - Masters`,
+      `${heading} - Juniors`,
+      "2027 New VGC 's Standings - December 4-6, 2026 - Masters",
+      "2027 New VGC 's Standings - December 4-6, 2026 - Juniors",
+      `${heading} - Seniors`,
+    ]);
   });
 
   it('backfills a missing legacy division using the original tournament name', async () => {

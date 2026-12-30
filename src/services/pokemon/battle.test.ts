@@ -249,6 +249,20 @@ describe('BattleParser', () => {
       expect(action.targets).toMatchObject(['p1:Muk']);
     });
 
+    it('should log the healed Pokémon when the heal has no source', () => {
+      const lines = defaultLines([
+        '|move|p2a: Amoonguss|Pollen Puff|p2b: Incineroar',
+        '|-heal|p2b: Incineroar|100\/100',
+      ]);
+      const battle = parser.parse(metadata, lines);
+      expect(battle.turns[0].actions[1]).toMatchObject({
+        type: 'effect',
+        name: 'heal',
+        user: '',
+        targets: ['p2:Incineroar'],
+      });
+    });
+
     it('should log teratype', () => {
       const lines = defaultLines(['|-terastallize|p1a: Dragonite|Steel|']);
       const battle = parser.parse(metadata, lines);
@@ -278,6 +292,18 @@ describe('BattleParser', () => {
       expect(switchAction2.name).toEqual('to');
       expect(switchAction2.user).toEqual('ursaluna-bloodmoon');
       expect(switchAction2.targets).toMatchObject(['dragonite']);
+    });
+
+    it('should log side conditions on the inverted side', () => {
+      const lines = defaultLines([
+        '|-sidestart|p2: usernamePlayerB|move: Tailwind',
+        '|-sideend|p1: usernamePlayerA|move: Reflect',
+      ]);
+      const battle = parser.parse({ ...metadata, playerTag: 'p2' }, lines);
+      expect(battle.turns[0].actions).toMatchObject([
+        { name: 'move: Tailwind started for p1: usernamePlayerB' },
+        { name: 'move: Reflect ended for p2: usernamePlayerA' },
+      ]);
     });
 
     it('should normalize gendered species suffix and casing', () => {
@@ -349,6 +375,286 @@ describe('BattleParser', () => {
       expect(megaevolutionAction.name).toEqual('reverted to its primal forme');
       expect(megaevolutionAction.user).toEqual('p1:Groundon');
       expect(megaevolutionAction.targets).toMatchObject([]);
+    });
+
+    it('should split actions by turn', () => {
+      const lines = defaultLines([
+        '|move|p1a: Incineroar|Fake Out|p2a: Amoonguss',
+        '|turn|2',
+        '|move|p2a: Amoonguss|Spore|p1a: Incineroar',
+      ]);
+      const battle = parser.parse(metadata, lines);
+      expect(battle.turns).toMatchObject([
+        { index: 0, actions: [{ name: 'Fake Out', user: 'Incineroar' }] },
+        { index: 1, actions: [{ name: 'Spore', user: 'Amoonguss' }] },
+      ]);
+    });
+
+    it('should accept a raw log string', () => {
+      const log = defaultLines([
+        '|move|p1a: Incineroar|Fake Out|p2a: Amoonguss',
+      ]).join('\r\n');
+      const battle = parser.parse(metadata, log);
+      expect(battle.result).toEqual('win');
+      expect(battle.turns[0].actions[0].name).toEqual('Fake Out');
+    });
+
+    it.each([
+      {
+        command: 'damage from an ability',
+        lines: [
+          '|-damage|p1a: Muk|50/100|[from] ability: Rough Skin|[of] p2a: Garchomp',
+        ],
+        actions: [
+          {
+            type: 'ability',
+            name: 'Rough Skin inflicted damage to',
+            user: 'p2:Garchomp',
+            targets: ['p1:Muk'],
+          },
+        ],
+      },
+      {
+        command: 'drag',
+        lines: [
+          '|switch|p1a: Ursaluna|Ursaluna, L50, M|',
+          '|drag|p1a: Dragonite|Dragonite, L50, M, 100/100|',
+        ],
+        actions: [
+          { type: 'switch', player: 'p1', user: '', targets: ['ursaluna'] },
+          {
+            type: 'switch',
+            player: 'p1',
+            user: 'ursaluna',
+            targets: ['dragonite'],
+          },
+        ],
+      },
+      {
+        command: 'replace',
+        lines: [
+          '|switch|p2a: Zoroark|Incineroar, L50, M|',
+          '|replace|p2a: Zoroark|Zoroark-Hisui, L50, M',
+        ],
+        actions: [
+          { type: 'switch', targets: ['incineroar'] },
+          {
+            type: 'effect',
+            name: 'illusion ended',
+            user: 'p2:incineroar',
+            targets: ['zoroark-hisui'],
+          },
+        ],
+      },
+      {
+        command: 'cant',
+        lines: [
+          '|cant|p1a: Snorlax|slp',
+          '|cant|p2a: Bruxish|ability: Dazzling|Fake Out',
+        ],
+        actions: [
+          {
+            type: 'effect',
+            name: 'cant not perform previous action due to slp',
+            user: 'p1:Snorlax',
+          },
+          {
+            type: 'ability',
+            name: 'cant not Fake Out due to Dazzling',
+            user: 'p2:Bruxish',
+          },
+        ],
+      },
+      {
+        command: 'faint without a previous move',
+        lines: ['|faint|p2a: Pikachu'],
+        actions: [{ name: 'fainted by', user: 'p2:Pikachu', targets: [] }],
+      },
+      {
+        command: '-fail',
+        lines: [
+          '|move|p1a: Incineroar|Fake Out|p2a: Amoonguss',
+          '|-fail|p2a: Amoonguss|Fake Out',
+        ],
+        actions: [
+          { type: 'move' },
+          {
+            type: 'effect',
+            name: 'failed to Fake Out against',
+            user: 'Incineroar',
+            player: 'p1',
+            targets: ['p2:Amoonguss'],
+          },
+        ],
+      },
+      {
+        command: '-block',
+        lines: [
+          '|-block|p2a: Bruxish|ability: Dazzling|Fake Out|p1a: Incineroar',
+        ],
+        actions: [
+          {
+            type: 'ability',
+            name: 'Dazzling blocked Fake Out from',
+            user: 'p2:Bruxish',
+            targets: ['p1:Incineroar'],
+          },
+        ],
+      },
+      {
+        command: '-miss',
+        lines: [
+          '|move|p1a: Garchomp|Rock Slide|p2a: Charizard',
+          '|-miss|p1a: Garchomp|p2a: Charizard',
+        ],
+        actions: [
+          { type: 'move' },
+          {
+            type: 'effect',
+            name: 'missed Rock Slide against',
+            user: 'p1:Garchomp',
+            targets: ['p2:Charizard'],
+          },
+        ],
+      },
+      {
+        command: '-curestatus',
+        lines: [
+          '|-curestatus|p1a: Tauros|psn|[msg]',
+          '|-curestatus|p1a: Tauros|slp|[from] ability: Natural Cure',
+        ],
+        actions: [
+          { type: 'effect', name: 'cured from psn', user: 'p1:Tauros' },
+          {
+            type: 'ability',
+            name: 'Natural Cure cured slp',
+            targets: ['p1:Tauros'],
+          },
+        ],
+      },
+      {
+        command: '-unboost and -setboost',
+        lines: [
+          '|-unboost|p2a: Amoonguss|atk|1|[from] ability: Intimidate|[of] p1a: Incineroar',
+          '|-unboost|p2a: Amoonguss|spe|1',
+          '|-setboost|p1a: Azumarill|atk|6|[from] move: Belly Drum',
+        ],
+        actions: [
+          {
+            type: 'ability',
+            name: 'Intimidate caused atk decreased by 1 to',
+            user: 'p1:Incineroar',
+            targets: ['p2:Amoonguss'],
+          },
+          { name: 'spe decreased by 1', user: 'p2:Amoonguss', targets: [] },
+          {
+            type: 'effect',
+            name: 'move: Belly Drum caused atk changed to 6 to',
+            targets: ['p1:Azumarill'],
+          },
+        ],
+      },
+      {
+        command: 'weather upkeep and end',
+        lines: ['|-weather|RainDance|[upkeep]', '|-weather|none'],
+        actions: [{ type: 'effect', name: 'weather ended' }],
+      },
+      {
+        command: 'side and field conditions',
+        lines: [
+          '|-sidestart|p1: usernamePlayerA|move: Tailwind',
+          '|-sideend|p1: usernamePlayerA|move: Tailwind',
+          '|-fieldend|move: Trick Room',
+        ],
+        actions: [
+          { name: 'move: Tailwind started for p1: usernamePlayerA' },
+          { name: 'move: Tailwind ended for p1: usernamePlayerA' },
+          { name: 'move: Trick Room ended' },
+        ],
+      },
+      {
+        command: 'volatile effects',
+        lines: [
+          '|-start|p1a: Azumarill|Substitute',
+          '|-end|p1a: Azumarill|Substitute',
+          '|-start|p1a: Heatran|ability: Flash Fire',
+        ],
+        actions: [
+          {
+            type: 'effect',
+            name: 'Substitute started on',
+            targets: ['p1:Azumarill'],
+          },
+          { name: 'Substitute ended on', targets: ['p1:Azumarill'] },
+          {
+            type: 'ability',
+            name: 'Flash Fire started on',
+            targets: ['p1:Heatran'],
+          },
+        ],
+      },
+      {
+        command: 'abilities, activations, Z moves and multi-hits',
+        lines: [
+          '|-ability|p2a: Pressure User|Pressure',
+          '|-activate|p1a: Incineroar|move: Protect',
+          '|-activate|p2a: Froslass|ability: Cursed Body',
+          '|-zpower|p1a: Incineroar',
+          '|-hitcount|p1a: Cinccino|5',
+        ],
+        actions: [
+          { type: 'ability', name: 'Pressure', user: 'p2:Pressure User' },
+          { type: 'effect', name: 'activated Protect', user: 'p1:Incineroar' },
+          {
+            type: 'ability',
+            name: 'activated Cursed Body',
+            user: 'p2:Froslass',
+          },
+          { type: 'effect', name: 'used Z move', user: 'p1:Incineroar' },
+          { type: 'effect', name: 'hit 5 times', user: 'p1:Cinccino' },
+        ],
+      },
+    ])('should log $command', ({ lines, actions }) => {
+      const battle = parser.parse(metadata, defaultLines(lines));
+      expect(battle.turns[0].actions).toMatchObject(actions);
+    });
+
+    describe('malformed logs', () => {
+      let warn: jest.SpyInstance;
+      beforeEach(() => {
+        warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      });
+      afterEach(() => warn.mockRestore());
+
+      it('should skip a line it can not parse and keep going', () => {
+        const lines = defaultLines([
+          '|switch|p1a: Incineroar|',
+          '|move|p1a: Incineroar|Fake Out|p2a: Amoonguss',
+        ]);
+        const battle = parser.parse(metadata, lines);
+        expect(battle.turns[0].actions).toMatchObject([{ name: 'Fake Out' }]);
+        expect(warn).toHaveBeenCalledWith(
+          'Failed to parse line',
+          expect.any(Error),
+        );
+      });
+
+      it('should skip sides it can not invert', () => {
+        const lines = defaultLines(['|move|p3a: Incineroar|Fake Out|']);
+        const battle = parser.parse({ ...metadata, playerTag: 'p2' }, lines);
+        expect(battle.turns[0].actions).toEqual([]);
+      });
+
+      it('should warn about actions after the last turn', () => {
+        const battle = parser.parse(metadata, [
+          '|player|p1|usernamePlayerA|169|1051',
+          '|turn|1',
+          '|move|p1a: Incineroar|Fake Out|p2a: Amoonguss',
+        ]);
+        expect(battle.turns).toEqual([]);
+        expect(battle.result).toBeUndefined();
+        expect(warn).toHaveBeenCalledWith('Some actions were not assigned');
+      });
     });
 
     // TODO: Medium priority

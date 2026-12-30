@@ -3,10 +3,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyUserAuth } from '@/src/actions/auth';
 import { baseErrorHandler } from '@/src/actions/error-handlers';
 import DBConnection from '@/src/db/DBConnection';
-import {
-  BattleNotFoundError,
-  TrainingNotFoundError,
-} from '@/src/db/models/training';
 import UserRepository from '@/src/db/models/user';
 import { ErrorResponse } from '@/src/types/api';
 import { DELETE_BATTLE, GET_BATTLE } from '@/src/types/endpoints';
@@ -24,19 +20,7 @@ export const GET = async (
     const battle = await userRepo.getBattleById(userId, trainingId, battleId);
     return NextResponse.json({ battle });
   } catch (error) {
-    console.error('Failed to get training', error);
-    if (error instanceof BattleNotFoundError) {
-      return NextResponse.json(
-        { message: 'Battle not found' },
-        { status: 404 },
-      );
-    }
-    if (error instanceof TrainingNotFoundError) {
-      return NextResponse.json(
-        { message: 'Training not found' },
-        { status: 404 },
-      );
-    }
+    console.error('Failed to get battle', error);
     return baseErrorHandler(error, req);
   }
 };
@@ -54,19 +38,7 @@ export const DELETE = async (
     await userRepo.deleteBattle(userId, trainingId, battleId);
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('Failed to get training', error);
-    if (error instanceof BattleNotFoundError) {
-      return NextResponse.json(
-        { message: 'Battle not found' },
-        { status: 404 },
-      );
-    }
-    if (error instanceof TrainingNotFoundError) {
-      return NextResponse.json(
-        { message: 'Training not found' },
-        { status: 404 },
-      );
-    }
+    console.error('Failed to delete battle', error);
     return baseErrorHandler(error, req);
   }
 };

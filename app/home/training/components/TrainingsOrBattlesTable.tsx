@@ -1,10 +1,11 @@
 import { MoreOutlined } from '@ant-design/icons';
-import { Button, Dropdown, MenuProps, Table, TableProps } from 'antd';
+import { App, Button, Dropdown, MenuProps, Table, TableProps } from 'antd';
 import { Route } from 'next';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Key } from 'react';
 
+import TableEmpty from '@/src/components/TableEmpty';
 import {
   useDeleteBattleMutation,
   useDeleteTrainingMutation,
@@ -50,6 +51,7 @@ const BattleActionsMenu = ({ training, battle }: BattleActionsMenuProps) => {
       <Button
         shape="circle"
         icon={<MoreOutlined />}
+        aria-label={`Actions for ${battle.name}`}
         disabled={isPending || isOptimisticRecord(battle)}
       />
     </Dropdown>
@@ -66,6 +68,16 @@ const TrainingActionsMenu = ({
   onEditTraining,
 }: TrainingActionsMenuProps) => {
   const { mutate, isPending } = useDeleteTrainingMutation(training.id);
+  const { modal } = App.useApp();
+  const confirmDelete = () => {
+    void modal.confirm({
+      title: `Delete ${training.name}?`,
+      content: 'Its battles will be deleted too. This cannot be undone.',
+      okText: 'Delete',
+      okButtonProps: { danger: true },
+      onOk: () => mutate(),
+    });
+  };
   const ITEMS: MenuProps['items'] = [
     {
       label: 'Edit',
@@ -75,7 +87,7 @@ const TrainingActionsMenu = ({
     {
       label: 'Delete',
       key: 'delete',
-      onClick: () => mutate(),
+      onClick: confirmDelete,
     },
   ];
 
@@ -84,6 +96,7 @@ const TrainingActionsMenu = ({
       <Button
         shape="circle"
         icon={<MoreOutlined />}
+        aria-label={`Actions for ${training.name}`}
         disabled={isPending || isOptimisticRecord(training)}
       />
     </Dropdown>
@@ -95,6 +108,7 @@ interface TrainingsOrBattlesTableProps {
   trainingsAndBattles: (Training | Battle)[];
   isLoading?: boolean;
   training: Training;
+  emptyDescription: string;
   enableRowSelection?: boolean;
   selectedRowKeys?: Key[];
   onSelectionChange?: (
@@ -108,6 +122,7 @@ const TrainingsOrBattlesTable = ({
   training,
   trainingsAndBattles,
   isLoading,
+  emptyDescription,
   enableRowSelection = false,
   selectedRowKeys = [],
   onSelectionChange,
@@ -143,11 +158,13 @@ const TrainingsOrBattlesTable = ({
       title: 'Season',
       dataIndex: 'season',
       key: 'season',
+      responsive: ['md'],
     },
     {
       title: 'Format',
       dataIndex: 'format',
       key: 'format',
+      responsive: ['md'],
     },
     {
       title: 'Actions',
@@ -183,6 +200,10 @@ const TrainingsOrBattlesTable = ({
               record.isDefault ||
               isOptimisticRecord(record),
             name: record.name,
+            'aria-label': `Select ${record.name}`,
+          }),
+          getTitleCheckboxProps: () => ({
+            'aria-label': 'Select all trainings',
           }),
         }
       : undefined;
@@ -193,6 +214,7 @@ const TrainingsOrBattlesTable = ({
       columns={COLUMNS}
       dataSource={withKeys(trainingsAndBattles)}
       rowSelection={rowSelection}
+      locale={{ emptyText: <TableEmpty description={emptyDescription} /> }}
     />
   );
 };

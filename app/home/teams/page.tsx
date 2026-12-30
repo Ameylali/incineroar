@@ -1,10 +1,11 @@
 'use client';
 
 import { MoreOutlined } from '@ant-design/icons';
-import { Button, Col, Dropdown, Row, Table, TableProps } from 'antd';
+import { App, Button, Col, Dropdown, Row, Table, TableProps } from 'antd';
 import Link from 'next/link';
 import { useState } from 'react';
 
+import TableEmpty from '@/src/components/TableEmpty';
 import TeamPreview from '@/src/components/TeamPreview';
 import { useDeleteTeamMutation } from '@/src/hooks/team-queries';
 import useUserQuery from '@/src/hooks/useUserQuery';
@@ -23,17 +24,32 @@ interface ActionsMenuProps {
 
 const ActionsMenu = ({ team, onEdit }: ActionsMenuProps) => {
   const { mutate, isPending } = useDeleteTeamMutation(team.id);
+  const { modal } = App.useApp();
   if (isOptimisticRecord(team)) return <span>Saving...</span>;
+  const confirmDelete = () => {
+    void modal.confirm({
+      title: `Delete ${team.name}?`,
+      content: 'This cannot be undone.',
+      okText: 'Delete',
+      okButtonProps: { danger: true },
+      onOk: () => mutate(),
+    });
+  };
   return (
     <Dropdown
       menu={{
         items: [
           { label: 'Edit', key: 'edit', onClick: () => onEdit(team) },
-          { label: 'Delete', key: 'delete', onClick: () => mutate() },
+          { label: 'Delete', key: 'delete', onClick: confirmDelete },
         ],
       }}
     >
-      <Button shape="circle" icon={<MoreOutlined />} disabled={isPending} />
+      <Button
+        shape="circle"
+        icon={<MoreOutlined />}
+        aria-label={`Actions for ${team.name}`}
+        disabled={isPending}
+      />
     </Dropdown>
   );
 };
@@ -68,11 +84,13 @@ const Page = () => {
       title: 'Season',
       dataIndex: 'season',
       key: 'season',
+      responsive: ['md'],
     },
     {
       title: 'Format',
       dataIndex: 'format',
       key: 'format',
+      responsive: ['md'],
     },
     {
       title: 'Preview',
@@ -104,6 +122,11 @@ const Page = () => {
                 b.createdAt.localeCompare(a.createdAt),
               ),
             )}
+            locale={{
+              emptyText: (
+                <TableEmpty description='No teams yet. Use "Import team" to add one.' />
+              ),
+            }}
           />
         </Col>
       </Row>

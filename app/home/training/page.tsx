@@ -84,8 +84,8 @@ const Page = () => {
         </Row>
       )}
       <Row className="mb-3">
-        <Flex gap={3} justify="space-between" align="center">
-          <Flex gap={3}>
+        <Flex gap={3} justify="space-between" align="center" wrap>
+          <Flex gap={3} wrap>
             <AddTraining />
             {defaultTraining && (
               <NewBattle
@@ -113,6 +113,11 @@ const Page = () => {
             trainingsAndBattles={trainingsAndBattles}
             onEditTraining={setSelectedTraining}
             training={defaultTraining ?? fallbackDefaultTraining}
+            emptyDescription={
+              defaultTraining
+                ? 'No trainings or battles yet. Use "Add training" or "New battle" to start.'
+                : 'No trainings yet. Use "Add training" to create one.'
+            }
             enableRowSelection={true}
             selectedRowKeys={selectedRowKeys}
             onSelectionChange={handleSelectionChange}
@@ -120,7 +125,7 @@ const Page = () => {
         </Col>
       </Row>
       <EditTrainingModal
-        isOpen={!!setSelectedTraining}
+        isOpen={!!selectedTraining}
         closeModal={() => setSelectedTraining(null)}
         training={selectedTraining}
       />

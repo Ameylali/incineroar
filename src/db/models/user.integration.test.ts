@@ -1,0 +1,219 @@
+import mongoose from 'mongoose';
+
+import { setupTestDatabase } from '@/src/test-utils/database';
+import { CreateTeamData } from '@/src/types/api';
+
+import { TeamNotFoundError } from './team';
+import { BattleNotFoundError, TrainingNotFoundError } from './training';
+import UserRepository, { UserAlreadyExistsError } from './user';
+
+const password = 'a-test-password';
+
+const team: CreateTeamData = {
+  name: 'Sun',
+  season: 2025,
+  format: 'Regulation I',
+  description: '',
+  tags: [],
+  data: 'Incineroar @ Safety Goggles\nAbility: Intimidate\n- Fake Out',
+};
+
+describe('UserRepository', () => {
+  setupTestDatabase();
+
+  const signUp = (username: string) =>
+    new UserRepository().create({ username, password });
+
+  it('creates an account with a default training that can sign in', async () => {
+    const { id } = await signUp('Ash');
+    const users = new UserRepository();
+
+    expect(await users.exists({ username: 'Ash', password })).toEqual({
+      id,
+      username: 'Ash',
+      role: 'user',
+    });
+    expect(
+      await users.exists({ username: 'Ash', password: 'wrong' }),
+    ).toBeUndefined();
+    expect(await users.getTrainings(id)).toMatchObject([
+      { name: 'Quick battles', isDefault: true },
+    ]);
+  });
+
+  it('rejects a username that is already taken, without keeping the password', async () => {
+    await signUp('Serena');
+
+    const error = await signUp('serena').catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(UserAlreadyExistsError);
+    // errors are logged with all their properties
+    expect(JSON.stringify(error)).not.toContain(password);
+  });
+
+  it('matches usernames exactly, ignoring case', async () => {
+    const { id } = await signUp('Dawnstar');
+    const users = new UserRepository();
+
+    expect(await users.exists({ username: 'Dawn', password })).toBeUndefined();
+    expect(await users.exists({ username: 'dawnstar', password })).toEqual({
+      id,
+      username: 'Dawnstar',
+      role: 'user',
+    });
+    await expect(signUp('Dawn')).resolves.toMatchObject({ username: 'Dawn' });
+  });
+
+  it('deletes everything an account owns along with it', async () => {
+    const users = new UserRepository();
+    const addData = async (username: string) => {
+      const { id } = await signUp(username);
+      const { id: teamId } = await users.addNewTeam(id, team);
+      const trainings = await users.getTrainings(id);
+      const { id: battleId } = await users.addNewBattle(id, trainings[0].id, {
+        name: 'Game 1',
+        notes: '',
+        turns: [],
+      });
+      return {
+        id,
+        documents: {
+          Team: teamId,
+          Training: trainings[0].id,
+          Battle: battleId,
+        },
+      };
+    };
+    const countDocuments = async (documents: Record<string, string>) => {
+      let count = 0;
+      for (const [model, _id] of Object.entries(documents)) {
+        count += await mongoose.models[model].countDocuments({ _id });
+      }
+      return count;
+    };
+    const leaving = await addData('Gary');
+    const staying = await addData('Tracey');
+
+    await users.deleteById(leaving.id);
+
+    expect(await countDocuments(leaving.documents)).toBe(0);
+    expect(await countDocuments(staying.documents)).toBe(3);
+  });
+
+  it('reads one training with its battles and teams, as listing does', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('May');
+    const { id: teamId } = await users.addNewTeam(id, team);
+    const training = await users.addNewTraining(id, {
+      name: 'Ladder',
+      description: '',
+      team: await users.getTeamById(id, teamId),
+    });
+    const battle = await users.addNewBattle(id, training.id, {
+      name: 'Game 1',
+      notes: '',
+      turns: [],
+    });
+
+    const [, listed] = await users.getTrainings(id);
+    expect(listed).toMatchObject({
+      team: { name: 'Sun' },
+      battles: [{ name: 'Game 1', team: { name: 'Sun' } }],
+    });
+    expect(await users.getTrainingById(id, training.id)).toEqual(listed);
+    expect(await users.getBattleById(id, training.id, battle.id)).toEqual(
+      listed.battles[0],
+    );
+    expect(battle).toEqual(listed.battles[0]);
+  });
+
+  it('discards what it created when it cannot be linked to its owner', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('Flint');
+    const [training] = await users.getTrainings(id);
+    const countDocuments = () =>
+      Promise.all(
+        ['Team', 'Training', 'Battle'].map((model) =>
+          mongoose.models[model].countDocuments(),
+        ),
+      );
+    const before = await countDocuments();
+    for (const model of ['User', 'Training']) {
+      jest
+        .spyOn(mongoose.models[model], 'findByIdAndUpdate')
+        .mockRejectedValue(new Error('Connection lost'));
+    }
+
+    await expect(users.addNewTeam(id, team)).rejects.toThrow('Connection lost');
+    await expect(
+      users.addNewTraining(id, { name: 'Prep', description: '' }),
+    ).rejects.toThrow('Connection lost');
+    await expect(
+      users.addNewBattle(id, training.id, {
+        name: 'Game 1',
+        notes: '',
+        turns: [],
+      }),
+    ).rejects.toThrow('Connection lost');
+
+    jest.restoreAllMocks();
+    expect(await countDocuments()).toEqual(before);
+  });
+
+  it('does not keep an account that could not be set up', async () => {
+    const users = new UserRepository();
+    jest
+      .spyOn(mongoose.models.Training, 'create')
+      .mockRejectedValueOnce(new Error('Connection lost'));
+
+    await expect(signUp('Volkner')).rejects.toThrow('Connection lost');
+
+    expect(await users.isUsernameTaken('Volkner')).toBe(false);
+    jest.restoreAllMocks();
+  });
+
+  it("does not read another account's trainings or battles", async () => {
+    const users = new UserRepository();
+    const owner = await signUp('Max');
+    const other = await signUp('Joy');
+    const [training] = await users.getTrainings(owner.id);
+    const battle = await users.addNewBattle(owner.id, training.id, {
+      name: 'Game 1',
+      notes: '',
+      turns: [],
+    });
+    const [otherTraining] = await users.getTrainings(other.id);
+
+    await expect(
+      users.getTrainingById(other.id, training.id),
+    ).rejects.toBeInstanceOf(TrainingNotFoundError);
+    await expect(
+      users.getTrainingById(other.id, 'not-an-id'),
+    ).rejects.toBeInstanceOf(TrainingNotFoundError);
+    await expect(
+      users.getBattleById(other.id, training.id, battle.id),
+    ).rejects.toBeInstanceOf(TrainingNotFoundError);
+    await expect(
+      users.getBattleById(other.id, otherTraining.id, battle.id),
+    ).rejects.toBeInstanceOf(BattleNotFoundError);
+  });
+
+  it('only lets the owner delete a team', async () => {
+    const users = new UserRepository();
+    const owner = await signUp('Misty');
+    const other = await signUp('Brock');
+    const { id: teamId } = await users.addNewTeam(owner.id, team);
+
+    await expect(users.deleteTeam(other.id, teamId)).rejects.toBeInstanceOf(
+      TeamNotFoundError,
+    );
+    expect(await users.getTeamById(owner.id, teamId)).toMatchObject({
+      name: 'Sun',
+    });
+
+    await users.deleteTeam(owner.id, teamId);
+    await expect(users.getTeamById(owner.id, teamId)).rejects.toBeInstanceOf(
+      TeamNotFoundError,
+    );
+  });
+});

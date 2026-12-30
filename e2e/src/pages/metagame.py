@@ -38,3 +38,9 @@ class MetagamePage:
 
     def delete_button(self, name: str):
         return self.page.get_by_role("row", name=name).get_by_role("button")
+
+    def confirm_delete(self):
+        self.page.get_by_role("dialog").get_by_role("button", name="Delete").click()
+
+    def cancel_delete(self):
+        self.page.get_by_role("dialog").get_by_role("button", name="Cancel").click()

@@ -5,32 +5,48 @@ import {
   FileDoneOutlined,
   LinkOutlined,
   LogoutOutlined,
+  MenuOutlined,
   ReconciliationOutlined,
 } from '@ant-design/icons';
 import {
   Breadcrumb,
+  Button,
   Col,
+  Drawer,
   Flex,
   Layout,
   Menu,
   MenuProps,
+  Result,
   Row,
   Skeleton,
 } from 'antd';
-import { Content } from 'antd/es/layout/layout';
+import { Content, Header } from 'antd/es/layout/layout';
 import Sider from 'antd/es/layout/Sider';
 import Title from 'antd/es/typography/Title';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { PropsWithChildren, ReactNode, useState } from 'react';
+import { PropsWithChildren, ReactNode, useEffect, useState } from 'react';
 
 import foLabsLogo from '@/public/fo-labs.svg';
 import pokeballIcon from '@/public/pokeball.svg';
 import useBreadcrumbs from '@/src/hooks/useBreadcrumbs';
-import { useClientUserQuery } from '@/src/hooks/useUserQuery';
+import useIsMobile from '@/src/hooks/useIsMobile';
+import {
+  isSessionRejected,
+  useClientUserQuery,
+} from '@/src/hooks/useUserQuery';
 import { queryClient } from '@/src/utils/query-clients';
 
-import { signOut } from '../../actions';
+import { endRejectedSession, signOut } from '../../actions';
+
+// The body background is light unless the OS prefers dark, so states shown
+// outside the app shell need their own themed background
+const FullPage = ({ children }: PropsWithChildren) => (
+  <Layout className="h-dvh">
+    <Content className="p-3">{children}</Content>
+  </Layout>
+);
 
 const ContentLayout = ({ children }: PropsWithChildren) => {
   const breadcrumbs = useBreadcrumbs();
@@ -46,25 +62,59 @@ const ContentLayout = ({ children }: PropsWithChildren) => {
           </Row>
         </section>
       )}
-      <section className="h-full overflow-y-auto">{children}</section>
+      <section className="h-full overflow-y-auto" tabIndex={0}>
+        {children}
+      </section>
     </Flex>
   );
 };
 
 const AppLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
   const [collapsed, setCollapsed] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const isMobile = useIsMobile();
   const router = useRouter();
-  const { data: user, isLoading, isError } = useClientUserQuery();
+  const { data: user, isLoading, error, refetch } = useClientUserQuery();
+  const sessionRejected = isSessionRejected(error);
 
-  // Handle loading and error states
-  if (isLoading) {
-    return <Skeleton active />;
+  useEffect(() => {
+    if (sessionRejected) {
+      queryClient.clear();
+      void endRejectedSession();
+    }
+  }, [sessionRejected]);
+
+  const handleSignOut = () => {
+    queryClient.clear();
+    void signOut();
+  };
+
+  if (isLoading || sessionRejected) {
+    return (
+      <FullPage>
+        <Skeleton active />
+      </FullPage>
+    );
   }
 
-  if (isError || !user) {
-    // Redirect to auth if user query fails
-    router.push('/auth');
-    return <div>Redirecting...</div>;
+  if (!user) {
+    return (
+      <FullPage>
+        <Result
+          status="error"
+          title="Could not load your account"
+          subTitle="Check your connection and try again."
+          extra={[
+            <Button key="retry" type="primary" onClick={() => void refetch()}>
+              Try again
+            </Button>,
+            <Button key="signout" onClick={handleSignOut}>
+              Sign out
+            </Button>,
+          ]}
+        />
+      </FullPage>
+    );
   }
 
   const UpperMenuItems: MenuProps['items'] = [
@@ -113,45 +163,87 @@ const AppLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
       label: 'Sign out',
       key: 'signout',
       icon: <LogoutOutlined />,
-      onClick: () => {
-        queryClient.clear();
-        void signOut();
-      },
+      onClick: handleSignOut,
     },
   ];
 
+  const closeMenu = () => setIsMenuOpen(false);
+  const upperMenu = (
+    <Menu
+      theme="light"
+      mode="inline"
+      items={UpperMenuItems}
+      onClick={closeMenu}
+    />
+  );
+  const lowerMenu = (
+    <Menu
+      theme="light"
+      mode="inline"
+      items={LowerMenuItems}
+      onClick={closeMenu}
+    />
+  );
+
+  // Only the navigation differs between layouts, so the page is not remounted
+  // (and does not lose unsaved input) when a phone is rotated
   return (
-    <Layout className="flex h-dvh flex-row">
-      <Sider
-        width={180}
-        collapsible
-        collapsed={collapsed}
-        onCollapse={(value) => setCollapsed(value)}
-      >
-        <Flex vertical justify="space-between" className="h-full">
-          <Flex vertical className="pt-2">
-            {collapsed ? (
-              <Image
-                className="self-center"
-                src={foLabsLogo as string}
-                alt="fakeout labs"
-                width={30}
-              />
-            ) : (
-              <Title className="ml-3 text-white">FakeOut Labs</Title>
-            )}
-            <Menu theme="light" mode="inline" items={UpperMenuItems} />
+    <Layout className={`flex h-dvh ${isMobile ? 'flex-col' : 'flex-row'}`}>
+      {isMobile ? (
+        <Header className="flex items-center gap-2">
+          <Button
+            type="text"
+            icon={<MenuOutlined />}
+            aria-label="Open menu"
+            onClick={() => setIsMenuOpen(true)}
+          />
+          <Title className="m-0 text-lg text-white">FakeOut Labs</Title>
+        </Header>
+      ) : (
+        <Sider
+          width={180}
+          collapsible
+          collapsed={collapsed}
+          onCollapse={(value) => setCollapsed(value)}
+        >
+          <Flex vertical justify="space-between" className="h-full">
+            <Flex vertical className="pt-2">
+              {collapsed ? (
+                <Image
+                  className="self-center"
+                  src={foLabsLogo as string}
+                  alt="fakeout labs"
+                  width={30}
+                />
+              ) : (
+                <Title className="ml-3 text-white">FakeOut Labs</Title>
+              )}
+              {upperMenu}
+            </Flex>
+            <Flex vertical>{lowerMenu}</Flex>
           </Flex>
-          <Flex vertical>
-            <Menu theme="light" mode="inline" items={LowerMenuItems} />
-          </Flex>
-        </Flex>
-      </Sider>
+        </Sider>
+      )}
       <Layout>
         <Content className="h-full p-3">
           <ContentLayout>{children}</ContentLayout>
         </Content>
       </Layout>
+      {isMobile && (
+        <Drawer
+          title="FakeOut Labs"
+          placement="left"
+          width={240}
+          open={isMenuOpen}
+          onClose={closeMenu}
+          styles={{ body: { padding: 0 } }}
+        >
+          <Flex vertical justify="space-between" className="h-full">
+            {upperMenu}
+            {lowerMenu}
+          </Flex>
+        </Drawer>
+      )}
     </Layout>
   );
 };

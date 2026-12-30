@@ -1,4 +1,5 @@
 import {
+  queryOptions,
   useMutation,
   useQueryClient,
   useSuspenseQuery,
@@ -14,6 +15,7 @@ import {
   GET_TRAINING_ANALYSIS,
   GET_TRAININGS,
 } from '../types/endpoints';
+import { ignoreNotFound } from '../utils/http-errors';
 import { optimisticBattles, optimisticTraining } from './optimistic-mutations';
 
 const getAllTrainings = async () => {
@@ -22,7 +24,7 @@ const getAllTrainings = async () => {
 };
 
 const deleteTraining = async (id: string) => {
-  return await axios.delete(`/api/user/training/${id}`);
+  await axios.delete(`/api/user/training/${id}`).catch(ignoreNotFound);
 };
 
 const getTraining = async (id: string) => {
@@ -38,9 +40,11 @@ const getBattle = async (trainingId: string, battleId: string) => {
 };
 
 const deleteBattle = async (trainingId: string, battleId: string) => {
-  return await axios.delete<DELETE_BATTLE>(
-    `/api/user/training/${trainingId}/battle/${battleId}`,
-  );
+  await axios
+    .delete<DELETE_BATTLE>(
+      `/api/user/training/${trainingId}/battle/${battleId}`,
+    )
+    .catch(ignoreNotFound);
 };
 
 const getTrainingAnalysis = async (trainingId: string) => {
@@ -108,20 +112,26 @@ export const useDeleteBattleMutation = (
   });
 };
 
-export const useBattleQuery = (trainingId: string, battleId: string) => {
-  return useSuspenseQuery({
+export const battleQueryOptions = (trainingId: string, battleId: string) =>
+  queryOptions({
     queryKey: TrainingKeys.battle(trainingId, battleId),
     queryFn: () => getBattle(trainingId, battleId),
     staleTime: Infinity,
   });
+
+export const useBattleQuery = (trainingId: string, battleId: string) => {
+  return useSuspenseQuery(battleQueryOptions(trainingId, battleId));
 };
 
-export const useTrainingQuery = (id: string) => {
-  return useSuspenseQuery({
+export const trainingQueryOptions = (id: string) =>
+  queryOptions({
     queryKey: TrainingKeys.training(id),
     queryFn: () => getTraining(id),
     staleTime: Infinity,
   });
+
+export const useTrainingQuery = (id: string) => {
+  return useSuspenseQuery(trainingQueryOptions(id));
 };
 
 export const useDeleteTrainingMutation = (id: string) => {

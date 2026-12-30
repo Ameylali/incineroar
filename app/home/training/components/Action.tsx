@@ -36,10 +36,28 @@ const PokemonName = ({ player: playerProp, pokemon }: PokemonNameProps) => {
 };
 
 const KEYWORDS = Object.values(ActionKeyWords);
+// Longest first, so that "ability changed" wins over "changed"
+const KEYWORD_WORDS = KEYWORDS.map((keyword) => keyword.split(' ')).sort(
+  (a, b) => b.length - a.length,
+);
+
+const tokenize = (text: string) => {
+  const words = text.split(' ');
+  const tokens: string[] = [];
+  for (let index = 0; index < words.length; ) {
+    const length =
+      KEYWORD_WORDS.find((keyword) =>
+        keyword.every((word, offset) => words[index + offset] === word),
+      )?.length ?? 1;
+    tokens.push(words.slice(index, index + length).join(' '));
+    index += length;
+  }
+  return tokens;
+};
 
 const formatText = (text: string) => {
   const { token } = theme.useToken();
-  const tokenized = text.split(' ');
+  const tokenized = tokenize(text);
   const formatted: React.ReactNode[] = [];
   let flags: {
     prevTokenWasItem?: boolean;
@@ -91,21 +109,22 @@ interface ActionProps {
 }
 
 const Action = ({ action }: ActionProps) => {
+  // On narrow screens the name and targets move to their own lines
   return (
-    <Row>
-      <Col span={2}>
+    <Row className="mb-2 md:mb-0">
+      <Col xs={2} md={2}>
         <Text>{`${action.index + 1}.`}</Text>
       </Col>
-      <Col span={5}>
+      <Col xs={14} md={5}>
         <PokemonName player={action.player} pokemon={action.user} />
       </Col>
-      <Col span={2}>
+      <Col xs={8} md={2}>
         <Text>{capitalize(action.type)}</Text>
       </Col>
-      <Col span={10}>
+      <Col xs={{ span: 22, offset: 2 }} md={{ span: 10, offset: 0 }}>
         <ActionName name={action.name} />
       </Col>
-      <Col span={5}>
+      <Col xs={{ span: 22, offset: 2 }} md={{ span: 5, offset: 0 }}>
         <ul>
           {action.targets.map((val, index) => (
             <li key={index}>

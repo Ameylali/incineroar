@@ -49,6 +49,7 @@ import { ActionKeyWords } from '@/src/services/pokemon/battle';
 import { Action, Battle, Team, Turn } from '@/src/types/api';
 import { EditBattleFormData } from '@/src/types/form';
 import { toOptions } from '@/src/utils/antd-adapters';
+import { battleResultLabel } from '@/src/utils/battle-result';
 import { isOptimisticRecord } from '@/src/utils/optimistic-update';
 
 import FormatInput from '../../components/FormatInput';
@@ -385,6 +386,47 @@ const playerOptions: SelectProps['options'] = [
   },
 ];
 
+interface ReorderControlsProps {
+  label: string;
+  index: number;
+  remove: () => void;
+  move: (from: number, to: number) => void;
+}
+
+const ReorderControls = ({
+  label,
+  index,
+  remove,
+  move,
+}: ReorderControlsProps) => {
+  const itemName = `${label} ${index + 1}`;
+  return (
+    <Flex gap={2}>
+      <Button
+        type="text"
+        size="small"
+        icon={<ArrowUpOutlined />}
+        aria-label={`Move ${itemName} up`}
+        onClick={() => move(index, index - 1)}
+      />
+      <Button
+        type="text"
+        size="small"
+        icon={<ArrowDownOutlined />}
+        aria-label={`Move ${itemName} down`}
+        onClick={() => move(index, index + 1)}
+      />
+      <Button
+        type="text"
+        size="small"
+        icon={<MinusCircleOutlined />}
+        aria-label={`Remove ${itemName}`}
+        onClick={remove}
+      />
+    </Flex>
+  );
+};
+
 const ActionFormFields = ({
   namePrefix,
   name: baseName,
@@ -427,11 +469,12 @@ const ActionFormFields = ({
         <PokemonMultiSelect aria-label="targets input" />
       </ActionFormItem>
       <FormItem>
-        <Flex gap={2}>
-          <ArrowUpOutlined onClick={() => move(index, index - 1)} />
-          <ArrowDownOutlined onClick={() => move(index, index + 1)} />
-          <MinusCircleOutlined onClick={() => remove()} />
-        </Flex>
+        <ReorderControls
+          label="action"
+          index={index}
+          remove={remove}
+          move={move}
+        />
       </FormItem>
     </Flex>
   );
@@ -496,11 +539,8 @@ const TurnsTabs = ({
     targetKey: React.MouseEvent | React.KeyboardEvent | string,
     action: 'add' | 'remove',
   ) => {
-    if (action === 'add') {
-      handleAddTurn();
-    } else if (action === 'remove' && typeof targetKey === 'string') {
-      const index = parseInt(targetKey);
-      handleRemoveTurn(index);
+    if (action === 'remove' && typeof targetKey === 'string') {
+      handleRemoveTurn(parseInt(targetKey));
     }
   };
 
@@ -518,7 +558,18 @@ const TurnsTabs = ({
       onChange={setActiveTabKey}
       onEdit={onEdit}
       items={tabItems}
-      addIcon={<PlusOutlined />}
+      hideAdd
+      // antd's add button sits inside the tab list, where only tabs belong
+      renderTabBar={(props, DefaultTabBar) => (
+        <div className="mb-4 flex items-center gap-2">
+          <DefaultTabBar {...props} className="mb-0 min-w-0 flex-1" />
+          <Button
+            icon={<PlusOutlined />}
+            aria-label="Add turn"
+            onClick={handleAddTurn}
+          />
+        </div>
+      )}
     />
   );
 };
@@ -545,11 +596,12 @@ const TurnFormFields = ({
       <Flex className="mb-3" justify="space-between">
         <Text>{`Turn ${index + 1}`}</Text>
         {showMoveButtons && (
-          <Flex gap={3}>
-            <ArrowUpOutlined onClick={() => move(index, index - 1)} />
-            <ArrowDownOutlined onClick={() => move(index, index + 1)} />
-            <MinusCircleOutlined onClick={() => remove()} />
-          </Flex>
+          <ReorderControls
+            label="turn"
+            index={index}
+            remove={remove}
+            move={move}
+          />
         )}
       </Flex>
       <FormItem name={[baseName, 'index']} hidden>
@@ -595,6 +647,7 @@ const resultOptions = [
   },
   {
     value: 'loose',
+    label: battleResultLabel('loose'),
   },
   {
     value: 'tie',
@@ -953,7 +1006,7 @@ const EditBattle = ({
             aria-label="result input"
           />
         </BattleFormItem>
-        <Flex justify="space-between">
+        <Flex justify="space-between" wrap gap="small">
           <BattleFormItem
             name="format"
             validateStatus={getValidateStatus(state, 'format', isPending)}

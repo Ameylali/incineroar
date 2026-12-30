@@ -143,6 +143,16 @@ class IncineroarAPI:
         except requests.RequestException as e:
             raise APIError(f"Request failed: {str(e)}")
 
+    def _delete(self, endpoint: str) -> bool:
+        """Delete a resource. Returns False if it was already gone."""
+        try:
+            response = self._make_request("DELETE", endpoint)
+        except APIError as error:
+            if error.status_code == 404:
+                return False
+            raise
+        return response.get("success", False)
+
     # Helper methods for model serialization/deserialization
 
     def _dict_to_team(self, data: Dict[str, Any]) -> Team:
@@ -464,10 +474,9 @@ class IncineroarAPI:
             team_id: Team ID
 
         Returns:
-            True if successful
+            True if successful, False if it was already deleted
         """
-        response = self._make_request("DELETE", f"user/team/{team_id}")
-        return response.get("success", False)
+        return self._delete(f"user/team/{team_id}")
 
     # Training methods
 
@@ -531,10 +540,9 @@ class IncineroarAPI:
             training_id: Training ID
 
         Returns:
-            True if successful
+            True if successful, False if it was already deleted
         """
-        response = self._make_request("DELETE", f"user/training/{training_id}")
-        return response.get("success", False)
+        return self._delete(f"user/training/{training_id}")
 
     def get_training_analysis(self, training_id: str) -> Dict[str, Any]:
         """
@@ -624,12 +632,9 @@ class IncineroarAPI:
             battle_id: Battle ID
 
         Returns:
-            True if successful
+            True if successful, False if it was already deleted
         """
-        response = self._make_request(
-            "DELETE", f"user/training/{training_id}/battle/{battle_id}"
-        )
-        return response.get("success", False)
+        return self._delete(f"user/training/{training_id}/battle/{battle_id}")
 
     # Tournament methods
 
@@ -717,10 +722,9 @@ class IncineroarAPI:
             tournament_id: Tournament ID
 
         Returns:
-            True if successful
+            True if successful, False if it was already deleted
         """
-        response = self._make_request("DELETE", f"tournament/{tournament_id}")
-        return response.get("success", False)
+        return self._delete(f"tournament/{tournament_id}")
 
 
 # Convenience functions for common operations

@@ -17,6 +17,9 @@ class TrainingsPage:
         )
         self.row_action_edit_button = self.page.get_by_role("menuitem", name="Edit")
         self.row_action_delete_button = self.page.get_by_role("menuitem", name="Delete")
+        dialog = self.page.get_by_role("dialog")
+        self.confirm_delete_button = dialog.get_by_role("button", name="Delete")
+        self.cancel_delete_button = dialog.get_by_role("button", name="Cancel")
         self.training_modal = {
             "name": self.page.get_by_role("textbox", name="Name"),
             "format": self.page.get_by_role("textbox", name="Format"),
@@ -168,7 +171,7 @@ class BattlePage:
         }
 
         # Turn and action controls
-        self.add_tab_button = self.page.get_by_role("button", name="Add tab")
+        self.add_tab_button = self.page.get_by_role("button", name="Add turn")
         self.add_action_button = self.page.get_by_role("button", name="plus Add action")
 
     def navigate(self, training_id: str, battle_id: str):

@@ -14,26 +14,13 @@ const StatEvs = ({ value, stat }: { value?: number; stat: string }) => {
     <Item>
       <Flex gap={2} className="w-full">
         <Text className="w-[2rem]">{stat}</Text>
-        <Progress percent={((value ?? 0) / 252) * 100} showInfo={false} />
+        <Progress
+          percent={((value ?? 0) / 252) * 100}
+          showInfo={false}
+          aria-label={`${stat} EVs`}
+        />
         <Text className="w-[2rem] text-right">{value ?? ''}</Text>
       </Flex>
-    </Item>
-  );
-};
-
-const SetPropertyLabel = ({
-  property,
-  value,
-}: {
-  property: string;
-  value?: string;
-}) => {
-  return (
-    <Item>
-      <Text>
-        {`${property}: `}
-        {value ?? ''}
-      </Text>
     </Item>
   );
 };
@@ -43,6 +30,12 @@ interface PokemonSetProps {
 }
 
 const PokemonSet = ({ pokemon }: PokemonSetProps) => {
+  const properties = [
+    { label: 'Ability', value: pokemon.ability },
+    { label: 'Item', value: pokemon.item },
+    { label: 'Nature', value: pokemon.nature },
+    { label: 'Tera type', value: <TypeBadge type={pokemon.teraType} /> },
+  ];
   const evsList = Object.keys(pokemon.evs ?? {}).map((key) => ({
     stat: key,
     value: pokemon.evs?.[key as keyof PokemonSetType['evs']],
@@ -66,26 +59,25 @@ const PokemonSet = ({ pokemon }: PokemonSetProps) => {
         </Col>
         <Col span={18}>
           <Title level={3}>{pokemon.species ?? ''}</Title>
-          <List>
-            <SetPropertyLabel property="Ability" value={pokemon.ability} />
-            <SetPropertyLabel property="Item" value={pokemon.item} />
-            <SetPropertyLabel property="Nature" value={pokemon.nature} />
-            <Item>
-              <Text>
-                {`Tera type: `}
-                <TypeBadge type={pokemon.teraType} />
-              </Text>
-            </Item>
-          </List>
+          <List
+            dataSource={properties}
+            renderItem={({ label, value }) => (
+              <Item>
+                <Text>
+                  {`${label}: `}
+                  {value ?? ''}
+                </Text>
+              </Item>
+            )}
+          />
         </Col>
       </Row>
-      <Row>
-        <Col span={3}>
-          <List>
-            <SetPropertyLabel property="Moves" />
-          </List>
+      <Row wrap={false}>
+        <Col flex="4rem">
+          {/* Same vertical padding as the list items beside it */}
+          <Text className="block py-3">Moves:</Text>
         </Col>
-        <Col span={21}>
+        <Col flex="1">
           <List
             itemLayout="horizontal"
             dataSource={pokemon.moves || []}
@@ -93,13 +85,11 @@ const PokemonSet = ({ pokemon }: PokemonSetProps) => {
           ></List>
         </Col>
       </Row>
-      <Row>
-        <Col span={3}>
-          <List>
-            <SetPropertyLabel property="Evs" />
-          </List>
+      <Row wrap={false}>
+        <Col flex="4rem">
+          <Text className="block py-3">Evs:</Text>
         </Col>
-        <Col span={21}>
+        <Col flex="1">
           <List
             itemLayout="horizontal"
             dataSource={evsList || []}

@@ -44,7 +44,7 @@ const PropertyUsage = ({
     | keyof PokemonSet['evs'];
   usages: Usage<number | string>[];
 }) => {
-  const values = usages
+  const values = [...usages]
     .sort((a, b) => b.percentage - a.percentage)
     .map(({ value, percentage }, index) => {
       return (

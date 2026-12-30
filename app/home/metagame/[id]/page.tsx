@@ -9,6 +9,7 @@ import { use, useState } from 'react';
 import PokemonUsageCard from '@/src/components/PokemonUsageCard';
 import TeamPreview from '@/src/components/TeamPreview';
 import { useTournamentQuery } from '@/src/hooks/tournament-queries';
+import useIsMobile from '@/src/hooks/useIsMobile';
 import {
   AnalyticsResponse,
   type PokemonAnalytics,
@@ -69,10 +70,16 @@ interface PokemonAnalyticsTableActionsProps {
 }
 
 const PokemonAnalyticsTableActions = ({
+  pokemon,
   showModal,
 }: PokemonAnalyticsTableActionsProps) => {
   return (
-    <Button shape="circle" icon={<ExpandAltOutlined />} onClick={showModal} />
+    <Button
+      shape="circle"
+      icon={<ExpandAltOutlined />}
+      aria-label={`Show details for ${pokemon.species}`}
+      onClick={showModal}
+    />
   );
 };
 
@@ -172,6 +179,7 @@ interface AnalyticsTabProps {
 }
 
 const AnalyticsTab = ({ analysis }: AnalyticsTabProps) => {
+  const isMobile = useIsMobile();
   if (!analysis) {
     return <h3>No analysis data</h3>;
   }
@@ -189,7 +197,13 @@ const AnalyticsTab = ({ analysis }: AnalyticsTabProps) => {
     })),
   ];
 
-  return <Tabs tabPosition="left" defaultActiveKey="pokemon" items={items} />;
+  return (
+    <Tabs
+      tabPosition={isMobile ? 'top' : 'left'}
+      defaultActiveKey="pokemon"
+      items={items}
+    />
+  );
 };
 
 const Page = ({ params }: PageProps<'/home/metagame/[id]'>) => {

@@ -5,13 +5,14 @@ import { baseErrorHandler } from '@/src/actions/error-handlers';
 import { createTeamForUser, validateCreateTeamData } from '@/src/actions/team';
 import { ErrorResponse } from '@/src/types/api';
 import { POST_TEAM } from '@/src/types/endpoints';
+import { readJsonBody } from '@/src/utils/request';
 
 export const POST = async (
   req: NextRequest,
 ): Promise<NextResponse<POST_TEAM | ErrorResponse>> => {
   try {
     const { id: userId } = await verifyUserAuth(req);
-    const body: unknown = await req.json();
+    const body = await readJsonBody(req);
     const validatedFields = validateCreateTeamData(body);
 
     if (!validatedFields.success) {

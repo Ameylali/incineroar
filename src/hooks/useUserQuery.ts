@@ -9,9 +9,14 @@ const getUser = async () => {
   return result.data.user;
 };
 
+export const isSessionRejected = (error: unknown) =>
+  axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0);
+
 const queryOptions = {
   queryKey: UserKeys.me(),
   queryFn: getUser,
+  retry: (failureCount: number, error: Error) =>
+    !isSessionRejected(error) && failureCount < 3,
 };
 
 export const useClientUserQuery = () => {

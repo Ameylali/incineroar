@@ -6,7 +6,10 @@ import { Suspense, useMemo } from 'react';
 
 import { useBulkTrainingAnalysisQuery } from '@/src/hooks/training-queries';
 
-import { createAnalyticsTabItems } from '../components/AnalyticsTabs';
+import {
+  createAnalyticsTabItems,
+  NoBattlesAlert,
+} from '../components/AnalyticsTabs';
 
 const { Title, Text } = Typography;
 
@@ -44,6 +47,7 @@ const BulkAnalyticsContent = () => {
           {trainingIds.length !== 1 ? 's' : ''}
         </Text>
       </Card>
+      <NoBattlesAlert analysis={data.analysis} />
       <Tabs items={items} />
     </>
   );

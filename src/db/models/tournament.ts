@@ -1,4 +1,4 @@
-import { Model, models, Schema } from 'mongoose';
+import { isValidObjectId, Model, models, Schema } from 'mongoose';
 
 import TeamService from '@/src/services/pokemon/team';
 import {
@@ -33,7 +33,7 @@ const TournamentTeamSchema = new Schema<TournamentTeam>(
 
 export const TournamentSchema = new Schema<Tournament>(
   {
-    name: { type: String, requried: true },
+    name: { type: String },
     season: { type: Number, required: true },
     format: { type: String, required: true },
     teams: [{ type: TournamentTeamSchema, required: true }],
@@ -61,7 +61,9 @@ export default class TournamentRepository
   }
 
   async getById(id: string): Promise<Tournament> {
-    const tournament = await this.model.findById(id);
+    const tournament = isValidObjectId(id)
+      ? await this.model.findById(id)
+      : null;
     if (!tournament) {
       throw new TournamentNotFoundError(id);
     }
@@ -73,7 +75,12 @@ export default class TournamentRepository
   }
 
   async deleteById(id: string) {
-    await this.model.findByIdAndDelete(id);
+    const deleted = isValidObjectId(id)
+      ? await this.model.findByIdAndDelete(id)
+      : null;
+    if (!deleted) {
+      throw new TournamentNotFoundError(id);
+    }
   }
 
   async updateUnknownFormat(id: string, format: string): Promise<void> {

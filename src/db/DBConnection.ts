@@ -35,7 +35,8 @@ export default class DBConnection {
     ) {
       return DBConnection.connection;
     }
-    DBConnection.connecting ??= connect(uri);
+    // every serverless instance has its own pool, so keep each one small
+    DBConnection.connecting ??= connect(uri, { maxPoolSize: 10 });
     try {
       return (DBConnection.connection = await DBConnection.connecting);
     } finally {
