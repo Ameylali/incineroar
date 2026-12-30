@@ -3,6 +3,7 @@ import { callRoute, createAccount } from '@/src/test-utils/api';
 import { setupJwtKeys } from '@/src/test-utils/auth';
 import { setupTestDatabase } from '@/src/test-utils/database';
 
+import { GET as getMe } from '../route';
 import { PUT } from './route';
 
 // no session cookie, so the route reads the Authorization header
@@ -20,7 +21,7 @@ describe('PUT /api/user/me/password', () => {
   const put = (token: string, body: unknown) =>
     callRoute({ handler: PUT, method: 'PUT', body }, token);
 
-  it('changes the password', async () => {
+  it('changes the password, and only the returned token stays valid', async () => {
     const { id, token } = await createAccount('cheren');
 
     const response = await put(token, {
@@ -28,13 +29,19 @@ describe('PUT /api/user/me/password', () => {
       newPassword: 'a-new-password',
     });
 
-    expect(response.status).toBe(204);
+    expect(response.status).toBe(200);
+    const { jwt } = (await response.json()) as { jwt: string };
     expect(
       await new UserRepository().exists({
         username: 'cheren',
         password: 'a-new-password',
       }),
-    ).toMatchObject({ id });
+    ).toMatchObject({ account: { id } });
+    const me = (bearer: string) => callRoute({ handler: getMe }, bearer);
+    expect((await me(token)).status).toBe(401);
+    expect(await (await me(jwt)).json()).toMatchObject({
+      user: { id, username: 'cheren' },
+    });
   });
 
   it('answers 403 when the current password is wrong', async () => {

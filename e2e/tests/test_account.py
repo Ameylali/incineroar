@@ -1,8 +1,8 @@
 import re
-from typing import Generator
+from typing import Callable, Generator
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import BrowserContext, Page, expect
 
 from src.models.user import User
 from src.pages.account import AccountPage
@@ -33,7 +33,15 @@ class TestAccount:
 
         create_authenticated_api(user.username, user.password).delete_current_user()
 
-    def test_change_password(self, page: Page, new_user: User):
+    def test_change_password(
+        self,
+        page: Page,
+        new_context: Callable[..., BrowserContext],
+        new_user: User,
+    ):
+        other_page = new_context().new_page()
+        LoginPage(other_page).login(new_user)
+        expect(other_page).to_have_url(re.compile("/home"))
         self.login_page.login(new_user)
         expect(page).to_have_url(re.compile("/home"))
         self.account_page.navigate()
@@ -48,3 +56,9 @@ class TestAccount:
         with pytest.raises(APIError):
             IncineroarAPI().authenticate(new_user.username, old_password)
         assert IncineroarAPI().authenticate(new_user.username, new_user.password)
+
+        # this session goes on, while the other one has to sign in again
+        page.reload()
+        expect(self.account_page.signed_in_as(new_user.username)).to_be_visible()
+        other_page.reload()
+        expect(other_page).to_have_url(re.compile("/auth"))

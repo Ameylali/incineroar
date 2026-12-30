@@ -30,4 +30,5 @@ Sessions are JWTs signed by the app. API routes, server actions and the
 
 - Every authenticated request reads the account once.
 - No schema change was needed. A token can't be revoked before it expires, but
-  deleting the account ends its access.
+  deleting the account ends its access, and changing the password ends every
+  session but the current one ([decision 8](0008-password-changes-end-sessions.md)).

@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 
+import { UnauthenticatedError, verifyUserAuth } from '@/src/actions/auth';
 import UserRepository from '@/src/db/models/user';
 import { cookieStoreFor, setupJwtKeys } from '@/src/test-utils/auth';
 import { setupTestDatabase } from '@/src/test-utils/database';
@@ -22,16 +23,26 @@ describe('changePassword', () => {
   setupTestDatabase();
   setupJwtKeys();
 
+  const setCookie = jest.fn<unknown, [string, string, object]>();
+
   const signIn = async (username: string) => {
     const { id } = await new UserRepository().create({ username, password });
-    jest
-      .mocked(cookies)
-      .mockResolvedValue(await cookieStoreFor({ id, username, role: 'user' }));
+    const store = await cookieStoreFor({ id, username, role: 'user' });
+    jest.mocked(cookies).mockResolvedValue({
+      ...store,
+      set: setCookie,
+    } as unknown as typeof store);
     return id;
   };
 
-  it('changes the password of the signed-in user', async () => {
+  const signedInWith = (jwt: string) =>
+    jest.mocked(cookies).mockResolvedValue({
+      get: () => ({ name: 'jwt', value: jwt }),
+    } as unknown as Awaited<ReturnType<typeof cookies>>);
+
+  it('changes the password, ending other sessions but not this one', async () => {
     const id = await signIn('Rosa');
+    const oldJwt = (await cookies()).get('jwt')!.value;
 
     expect(await submit(password, 'a-new-password')).toEqual({
       success: true,
@@ -41,7 +52,18 @@ describe('changePassword', () => {
         username: 'Rosa',
         password: 'a-new-password',
       }),
-    ).toMatchObject({ id });
+    ).toMatchObject({ account: { id } });
+
+    expect(setCookie).toHaveBeenCalledWith(
+      'jwt',
+      expect.any(String),
+      expect.objectContaining({ httpOnly: true, sameSite: 'lax' }),
+    );
+    const [, newJwt] = setCookie.mock.calls[0];
+    signedInWith(oldJwt);
+    await expect(verifyUserAuth()).rejects.toThrow(UnauthenticatedError);
+    signedInWith(newJwt);
+    await expect(verifyUserAuth()).resolves.toMatchObject({ id });
   });
 
   it('keeps the password when the current one is wrong, without echoing it', async () => {

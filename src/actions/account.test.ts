@@ -13,6 +13,13 @@ jest.mock('../db/models/user', () => ({
     changePassword = mockChangePassword;
   },
 }));
+jest.mock('../services/auth', () => ({
+  __esModule: true,
+  default: class {
+    createUserJwt = (user: { id: string }, stamp: string) =>
+      Promise.resolve(`token of ${user.id} with ${stamp}`);
+  },
+}));
 
 const errorsOf = (data: unknown) => {
   const result = changePasswordDataSchema.safeParse(data);
@@ -49,11 +56,16 @@ describe('changePasswordDataSchema', () => {
 });
 
 describe('changePasswordForUser', () => {
-  it('changes the password of that user only', async () => {
+  it('changes the password of that user only, and signs them in again', async () => {
     const data = { currentPassword: 'old-secret', newPassword: 'new-secret' };
+    mockChangePassword.mockResolvedValue('new-stamp');
 
-    await changePasswordForUser('user-1', data);
+    const jwt = await changePasswordForUser(
+      { id: 'user-1', username: 'hilda', role: 'user' },
+      data,
+    );
 
     expect(mockChangePassword).toHaveBeenCalledWith('user-1', data);
+    expect(jwt).toBe('token of user-1 with new-stamp');
   });
 });

@@ -6,7 +6,7 @@ import {
   changePasswordDataSchema,
   changePasswordForUser,
 } from '@/src/actions/account';
-import { verifyUserAuth } from '@/src/actions/auth';
+import { setSessionCookie, verifyUserAuth } from '@/src/actions/auth';
 import { baseFormActionErrorHandler } from '@/src/actions/error-handlers';
 import { IncorrectPasswordError } from '@/src/db/models/user';
 import { ChangePasswordData } from '@/src/types/api';
@@ -35,8 +35,10 @@ export const changePassword = async (
   }
 
   try {
-    const { id } = await verifyUserAuth();
-    await changePasswordForUser(id, validatedFields.data);
+    const user = await verifyUserAuth();
+    await setSessionCookie(
+      await changePasswordForUser(user, validatedFields.data),
+    );
   } catch (error) {
     console.error('Failed to change password', error);
     if (error instanceof IncorrectPasswordError) {

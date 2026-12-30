@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { compare, hash } from 'bcrypt';
 import escapeRegExp from 'lodash.escaperegexp';
 import { Model, models, Schema } from 'mongoose';
@@ -51,6 +53,30 @@ const UserSchema = new Schema<User>(
 UserSchema.path('createdAt').get((val?: Date) => val?.toISOString?.());
 UserSchema.path('updatedAt').get((val?: Date) => val?.toISOString?.());
 
+/**
+ * Tells apart the passwords an account has had, so a token can name the one
+ * it was signed in with. The hash it digests is salted, so the stamp can't be
+ * checked against guessed passwords.
+ */
+const passwordStamp = (passwordHash: string) =>
+  createHash('sha256').update(passwordHash).digest('base64url').slice(0, 16);
+
+/** An account, and the password stamp that its tokens must carry. */
+export interface UserSession {
+  account: UnsensitiveUserData;
+  stamp: string;
+}
+
+const toSession = (user: {
+  id: unknown;
+  username: string;
+  role: User['role'];
+  password: string;
+}): UserSession => ({
+  account: { id: user.id as string, username: user.username, role: user.role },
+  stamp: passwordStamp(user.password),
+});
+
 export default class UserRepository implements BaseRepository<User> {
   static HASH_SALTS = 5;
   static TEAMS_LIMIT = 1000;
@@ -95,10 +121,9 @@ export default class UserRepository implements BaseRepository<User> {
     return !!(await this.model.exists({ username: usernamePattern(username) }));
   }
 
-  async findAccount(id: string): Promise<UnsensitiveUserData | undefined> {
-    const user = await this.model.findById(id).select('username role');
-    if (!user) return undefined;
-    return { id: user.id as string, username: user.username, role: user.role };
+  async findSession(id: string): Promise<UserSession | undefined> {
+    const user = await this.model.findById(id).select('username role password');
+    return user ? toSession(user) : undefined;
   }
 
   async create(user: SignUpData, role?: User['role']) {
@@ -131,7 +156,7 @@ export default class UserRepository implements BaseRepository<User> {
   async exists({
     username,
     password,
-  }: SignInData): Promise<UnsensitiveUserData | undefined> {
+  }: SignInData): Promise<UserSession | undefined> {
     const user = await this.model.findOne({
       username: usernamePattern(username),
     });
@@ -143,7 +168,7 @@ export default class UserRepository implements BaseRepository<User> {
       return undefined;
     }
 
-    return { username: user.username, id: user.id as string, role: user.role };
+    return toSession(user);
   }
 
   async changePassword(
@@ -157,6 +182,7 @@ export default class UserRepository implements BaseRepository<User> {
     }
     const password = await hash(newPassword, UserRepository.HASH_SALTS);
     await this.model.updateOne({ _id: id }, { password });
+    return passwordStamp(password);
   }
 
   async addNewTeam(id: string, team: CreateTeamData): Promise<Team> {

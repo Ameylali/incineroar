@@ -15,6 +15,9 @@ class AccountPage:
             "Current password is incorrect"
         )
 
+    def signed_in_as(self, username: str):
+        return self.page.get_by_text(f"Signed in as {username}")
+
     def navigate(self):
         self.page.goto(f"{NEXT_PUBLIC_APP_URL}/home/account")
 

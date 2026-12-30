@@ -2,7 +2,8 @@ import { z, ZodType } from 'zod';
 
 import DBConnection from '@/src/db/DBConnection';
 import UserRepository from '@/src/db/models/user';
-import { ChangePasswordData } from '@/src/types/api';
+import AuthService from '@/src/services/auth';
+import { ChangePasswordData, UnsensitiveUserData } from '@/src/types/api';
 import { validators } from '@/src/utils/validators';
 
 export const changePasswordDataSchema = z
@@ -21,10 +22,15 @@ export const changePasswordDataSchema = z
     },
   ) satisfies ZodType<ChangePasswordData>;
 
+/**
+ * Changes the password, which ends every session of the account, and returns
+ * a token that keeps the caller signed in.
+ */
 export const changePasswordForUser = async (
-  userId: string,
+  user: UnsensitiveUserData,
   data: ChangePasswordData,
 ) => {
   await DBConnection.connect();
-  await new UserRepository().changePassword(userId, data);
+  const stamp = await new UserRepository().changePassword(user.id, data);
+  return new AuthService().createUserJwt(user, stamp);
 };
