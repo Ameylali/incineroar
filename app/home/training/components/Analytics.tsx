@@ -21,19 +21,22 @@ interface ResultsBarChartProps {
   results: BattleResultAnalytics[];
 }
 
+const resultOrder = { win: 0, tie: 1, loose: 2, unknown: 3 };
+
 const ResultsBarChart = ({ results }: ResultsBarChartProps) => {
   const { token } = theme.useToken();
   const totalCount = results.reduce((sum, result) => sum + result.count, 0);
 
-  const order = { win: 0, tie: 1, loose: 2, unknown: 3 };
-
   // Sort results to ensure consistent ordering (wins first, losses last)
-  const sortedResults = results.sort((a, b) => {
-    return (
-      (order[a.result as keyof typeof order] ?? 4) -
-      (order[b.result as keyof typeof order] ?? 4)
-    );
-  });
+  const sortedResults = useMemo(
+    () =>
+      [...results].sort(
+        (a, b) =>
+          (resultOrder[a.result as keyof typeof resultOrder] ?? 4) -
+          (resultOrder[b.result as keyof typeof resultOrder] ?? 4),
+      ),
+    [results],
+  );
 
   const segments = useMemo(() => {
     return sortedResults.map((result, index) => {
@@ -403,7 +406,7 @@ export const TrainingPokemonKeyActionsTable = ({
       key: 'pokemonUsage',
       render: (pokemonUsage: PokemonKeyActionAnalytics['pokemonUsage']) => (
         <PokemonOrActionUsageList
-          usage={pokemonUsage.sort((a, b) => b.count - a.count)}
+          usage={[...pokemonUsage].sort((a, b) => b.count - a.count)}
           label="Pokemon"
         />
       ),
@@ -414,7 +417,7 @@ export const TrainingPokemonKeyActionsTable = ({
       key: 'actionUsage',
       render: (actionUsage: PokemonKeyActionAnalytics['actionUsage']) => (
         <PokemonOrActionUsageList
-          usage={actionUsage.sort((a, b) => b.count - a.count)}
+          usage={[...actionUsage].sort((a, b) => b.count - a.count)}
           label="Actions"
         />
       ),

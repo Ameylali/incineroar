@@ -42,7 +42,7 @@ interface BattlesTabProps {
 const BattlesTab = ({ training }: BattlesTabProps) => {
   return (
     <TrainingsOrBattlesTable
-      trainingsAndBattles={training.battles.sort((a, b) =>
+      trainingsAndBattles={[...training.battles].sort((a, b) =>
         b.createdAt.localeCompare(a.createdAt),
       )}
       onEditTraining={() => {}}

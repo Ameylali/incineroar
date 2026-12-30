@@ -97,8 +97,9 @@ describe('NoBattlesAlert', () => {
 
 describe('TrainingMatchupAnalyticsTable', () => {
   it('charts results wins first and labels only the wide segments', () => {
+    const { results } = matchup();
     const { container } = render(
-      <TrainingMatchupAnalyticsTable matchups={[matchup()]} />,
+      <TrainingMatchupAnalyticsTable matchups={[matchup({ results })]} />,
     );
 
     expect(screen.getByAltText('incineroar')).toBeInTheDocument();
@@ -107,6 +108,11 @@ describe('TrainingMatchupAnalyticsTable', () => {
       ['win: 6', '75%'],
       ['tie: 1', ''],
       ['loss: 1', ''],
+    ]);
+    expect(results.map(({ result }) => result)).toEqual([
+      'loose',
+      'win',
+      'tie',
     ]);
   });
 
@@ -188,17 +194,14 @@ describe('TrainingPokemonKoOrFaintAnalyticsTable', () => {
 
 describe('TrainingPokemonKeyActionsTable', () => {
   it('lists the Pokémon used for a key action, most used first', async () => {
+    const pokemonUsage = [
+      { pokemon: 'Farigiraf', count: 1 },
+      { pokemon: 'Indeedee', count: 4 },
+    ];
     render(
       <TrainingPokemonKeyActionsTable
         pokemonKeyActions={[
-          {
-            name: 'Trick Room',
-            pokemonUsage: [
-              { pokemon: 'Farigiraf', count: 1 },
-              { pokemon: 'Indeedee', count: 4 },
-            ],
-            actionUsage: [],
-          },
+          { name: 'Trick Room', pokemonUsage, actionUsage: [] },
         ]}
       />,
     );
@@ -209,6 +212,10 @@ describe('TrainingPokemonKeyActionsTable', () => {
     expect(items.map((item) => item.textContent)).toEqual([
       'Indeedee: 4',
       'Farigiraf: 1',
+    ]);
+    expect(pokemonUsage.map(({ pokemon }) => pokemon)).toEqual([
+      'Farigiraf',
+      'Indeedee',
     ]);
   });
 });

@@ -33,6 +33,10 @@ describe('PokemonUsageCard', () => {
     expect(text.indexOf('Intimidate75.00%')).toBeLessThan(
       text.indexOf('Blaze25.00%'),
     );
+    expect(analytics.abilities.map(({ value }) => value)).toEqual([
+      'Blaze',
+      'Intimidate',
+    ]);
     expect(screen.getByText('Sitrus Berry')).toBeInTheDocument();
     expect(screen.getByLabelText('Incineroar')).toBeInTheDocument();
   });
