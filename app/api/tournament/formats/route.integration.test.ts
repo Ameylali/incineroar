@@ -62,16 +62,25 @@ describe('GET /api/tournament/formats', () => {
   });
 
   it('counts a format once, however it was typed, by its most common spelling', async () => {
+    // 'REG M-D' sorts before the most common spelling, and 'reg mc' ties
     await tournamentsIn(
+      ['REG M-D', 2026],
       ['reg md', 2026],
       ['Regulation Set M-D', 2026],
       ['Reg M-D', 2026],
       ['Reg M-D', 2026],
+      ['reg mc', 2026],
+      ['Reg M-C', 2026],
     );
 
     expect(await listFormats()).toEqual({
       status: 200,
-      body: { formats: [{ format: 'Reg M-D', tournaments: 4 }] },
+      body: {
+        formats: [
+          { format: 'Reg M-D', tournaments: 5 },
+          { format: 'Reg M-C', tournaments: 2 },
+        ],
+      },
     });
   });
 
