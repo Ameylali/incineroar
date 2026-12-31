@@ -57,6 +57,6 @@ choice that others need to know about.
 - Coverage floors are in `jest.config.ts` (per layer) and
   `jest.integration.config.ts`. Add tests with new code, raise a floor when
   coverage goes up, and never lower one to make a change pass
-  (`docs/decisions/0006-testing.md`).
+  (`docs/decisions/0006-testing.md`). Measure them without `.env`, as CI runs.
 - Format with `npm run lint:fix`; the Prettier options are in
   `eslint.config.mjs`.

@@ -69,11 +69,13 @@ const config: Config = {
   // An object that configures minimum threshold enforcement for coverage results
   // Floors are the measured coverage rounded down: raise them when coverage
   // goes up, never lower them to make a change pass (docs/decisions/0006).
+  // Measure them without .env, as CI runs: its NEXT_PUBLIC_ values are inlined
+  // and remove branches, so a run with .env can read higher.
   // Files under a listed directory count only towards that directory, so
   // "global" is everything else: pages, API routes and src/db, which the
   // integration suite covers (jest.integration.config.ts).
   coverageThreshold: {
-    global: { statements: 55, branches: 79, functions: 46, lines: 55 },
+    global: { statements: 57, branches: 79, functions: 48, lines: 57 },
     './src/services/': {
       statements: 95,
       branches: 87,
@@ -81,7 +83,7 @@ const config: Config = {
       lines: 95,
     },
     './src/utils/': { statements: 95, branches: 93, functions: 91, lines: 95 },
-    './src/hooks/': { statements: 92, branches: 92, functions: 84, lines: 92 },
+    './src/hooks/': { statements: 92, branches: 93, functions: 85, lines: 92 },
     './src/components/': {
       statements: 95,
       branches: 89,
