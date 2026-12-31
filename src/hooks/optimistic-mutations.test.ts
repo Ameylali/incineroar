@@ -26,6 +26,7 @@ const team = (id: string): Team => ({
   parsedTeam: [],
   statSystem: 'evs',
   createdAt: '',
+  version: 1,
 });
 const battle = (id: string): Battle => ({
   id,

@@ -17,6 +17,7 @@ const team: Team = {
   parsedTeam: [],
   statSystem: 'evs',
   createdAt: '2026-01-01T00:00:00.000Z',
+  version: 1,
 };
 
 let mockTeam = team;

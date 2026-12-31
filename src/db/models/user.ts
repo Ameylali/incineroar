@@ -21,7 +21,11 @@ import {
 
 import DBConnection from '../DBConnection';
 import { BaseRepository, orUndo } from '../repository';
-import TeamRepository, { TeamModelName, TeamNotFoundError } from './team';
+import TeamRepository, {
+  TeamModelName,
+  TeamNotFoundError,
+  UpdateTeamOptions,
+} from './team';
 import TrainingRepository, {
   BattleNotFoundError,
   TrainingModelName,
@@ -228,9 +232,10 @@ export default class UserRepository implements BaseRepository<User> {
     userId: string,
     teamId: string,
     data: Partial<CreateTeamData>,
+    options?: UpdateTeamOptions,
   ): Promise<Team> {
     await this.getTeamById(userId, teamId);
-    return await this.teamRepository.updateById(teamId, data);
+    return await this.teamRepository.updateById(teamId, data, options);
   }
 
   async getTeamById(userId: string, teamId: string): Promise<Team> {

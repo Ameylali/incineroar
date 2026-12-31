@@ -62,4 +62,45 @@ describe('updateTeam', () => {
       name: 'Rain',
     });
   });
+
+  it('saves a changed paste as a new version, unless told not to', async () => {
+    const users = new UserRepository();
+    const owner = await createUser('Erika');
+    const { id: teamId } = await users.addNewTeam(owner.id, team);
+    jest.mocked(cookies).mockResolvedValue(await cookieStoreFor(owner));
+    const savePaste = (data: string, newVersion?: string) => {
+      const form = new FormData();
+      form.set('id', teamId);
+      form.set('name', team.name);
+      form.set('season', String(team.season));
+      form.set('format', team.format);
+      form.set('description', team.description);
+      form.set('data', data);
+      if (newVersion) form.set('newVersion', newVersion);
+      return updateTeam(
+        { success: false, data: { ...team, id: teamId } },
+        form,
+      );
+    };
+    const rain = 'Pelipper @ Damp Rock\nAbility: Drizzle\n- Hurricane';
+    const sand = 'Tyranitar @ Choice Band\nAbility: Sand Stream\n- Rock Slide';
+
+    expect(await savePaste(rain)).toEqual({ success: true });
+    expect(await users.getTeamById(owner.id, teamId)).toMatchObject({
+      version: 2,
+      data: rain,
+    });
+
+    expect(await savePaste(sand, 'false')).toEqual({ success: true });
+    expect(await users.getTeamById(owner.id, teamId)).toMatchObject({
+      version: 2,
+      data: sand,
+    });
+
+    expect(await savePaste(rain, 'true')).toEqual({ success: true });
+    expect(await users.getTeamById(owner.id, teamId)).toMatchObject({
+      version: 3,
+      data: rain,
+    });
+  });
 });

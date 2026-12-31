@@ -53,6 +53,7 @@ const user: ExposedUser = {
       data: '',
       description: '',
       createdAt: '',
+      version: 1,
     },
   ],
 };

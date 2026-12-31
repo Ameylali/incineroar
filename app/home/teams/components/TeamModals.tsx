@@ -152,6 +152,8 @@ const TeamFormModal = <T extends CreateTeamData | UpdateTeamData>(
     (values) => {
       const id = props.team?.id ?? optimisticId();
       const teamService = new TeamService();
+      const newVersion =
+        !!props.team && !teamService.samePaste(values.data, props.team.data);
       return optimisticTeam(queryClient, id, {
         ...values,
         id,
@@ -164,6 +166,10 @@ const TeamFormModal = <T extends CreateTeamData | UpdateTeamData>(
           values.format,
         ),
         createdAt: props.team?.createdAt ?? new Date().toISOString(),
+        version: (props.team?.version ?? 1) + (newVersion ? 1 : 0),
+        versionCreatedAt: newVersion
+          ? new Date().toISOString()
+          : props.team?.versionCreatedAt,
       });
     },
   );

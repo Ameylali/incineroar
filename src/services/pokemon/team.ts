@@ -13,6 +13,15 @@ const CHAMPIONS_FORMAT =
 const EV_FORMAT =
   /\bgen\s*\d|series\s*\d|reg(?:ulation)?(?:\s*set)?[\s-]*[a-l]\b/i;
 
+// A blank line separates sets, so blank lines are collapsed, not dropped
+const normalizePaste = (paste: string) =>
+  paste
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
 export default class TeamService {
   parseTeam(rawTeam: string): Partial<PokemonSet>[] {
     const pokes = rawTeam.split(/\r\n\r\n|\n\n|\r\r/);
@@ -27,6 +36,11 @@ export default class TeamService {
           }
         : set;
     });
+  }
+
+  /** Whether two pastes differ only in spacing or line endings */
+  samePaste(paste: string, otherPaste: string): boolean {
+    return normalizePaste(paste) === normalizePaste(otherPaste);
   }
 
   encodeTeam(team: Partial<PokemonSet>[]): string {

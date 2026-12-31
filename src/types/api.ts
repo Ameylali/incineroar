@@ -14,12 +14,33 @@ export interface Team {
   parsedTeam: Partial<PokemonSet>[];
   statSystem: StatSystem;
   createdAt: string;
+  /** Goes up by one each time a changed paste is saved as a new version */
+  version: number;
+  /** When the current version was saved; unset until the first new version */
+  versionCreatedAt?: string;
 }
 
 type TeamVirtuals = 'parsedTeam' | 'statSystem';
+type TeamVersionFields = 'version' | 'versionCreatedAt';
 
-export type CreateTeamData = Omit<Team, 'id' | TeamVirtuals | 'createdAt'>;
-export type UpdateTeamData = Omit<Team, TeamVirtuals | 'createdAt'>;
+export type CreateTeamData = Omit<
+  Team,
+  'id' | TeamVirtuals | TeamVersionFields | 'createdAt'
+>;
+export type UpdateTeamData = Omit<
+  Team,
+  TeamVirtuals | TeamVersionFields | 'createdAt'
+> & {
+  /** Keep the saved paste as an earlier version, if the paste changed */
+  newVersion?: boolean;
+};
+
+/** A paste the team had, numbered from 1 */
+export interface TeamVersion {
+  version: number;
+  data: string;
+  createdAt: string;
+}
 
 type Role = 'user' | 'admin';
 
