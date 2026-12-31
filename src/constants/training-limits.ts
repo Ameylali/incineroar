@@ -18,3 +18,6 @@ export const MAX_ACTION_TEXT_LENGTH = 200;
 export const MAX_BATTLES_PER_IMPORT = 100;
 export const MAX_BATTLE_NAME_LENGTH = 100;
 export const MAX_BATTLE_NOTES_LENGTH = 5000;
+
+/** VGC battle logs are 5,000 to 9,000 characters with CRLF line endings. */
+export const MAX_BATTLE_LOG_LENGTH = 20000;
