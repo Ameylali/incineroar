@@ -30,6 +30,7 @@ import { tintedStyle } from '@/src/utils/style';
 
 import { restoreTeamVersion } from '../actions';
 import VersionChanges from './VersionChanges';
+import VersionPaste from './VersionPaste';
 import VersionRecord from './VersionRecord';
 import VersionsSummary from './VersionsSummary';
 import VersionTeam from './VersionTeam';
@@ -133,37 +134,37 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
                   This paste is no longer kept, only its record.
                 </Text>
               ) : (
-                <>
-                  <pre className="m-0 max-h-80 overflow-auto text-sm break-words whitespace-pre-wrap">
-                    {summary.data.trim()}
-                  </pre>
-                  <Flex wrap gap="small">
-                    <Button
-                      icon={<CopyOutlined />}
-                      onClick={() =>
-                        void copy(
-                          summary.data?.trim() ?? '',
-                          `v${summary.version} copied as a Showdown paste`,
-                        )
-                      }
-                    >
-                      Copy paste
-                    </Button>
-                    {!summary.isCurrent && (
+                <VersionPaste
+                  paste={summary.data.trim()}
+                  actions={
+                    <>
                       <Button
-                        icon={<HistoryOutlined />}
-                        loading={
-                          restore.isPending &&
-                          restore.variables === summary.version
+                        icon={<CopyOutlined />}
+                        onClick={() =>
+                          void copy(
+                            summary.data?.trim() ?? '',
+                            `v${summary.version} copied as a Showdown paste`,
+                          )
                         }
-                        disabled={restore.isPending}
-                        onClick={() => confirmRestore(summary.version)}
                       >
-                        Restore
+                        Copy paste
                       </Button>
-                    )}
-                  </Flex>
-                </>
+                      {!summary.isCurrent && (
+                        <Button
+                          icon={<HistoryOutlined />}
+                          loading={
+                            restore.isPending &&
+                            restore.variables === summary.version
+                          }
+                          disabled={restore.isPending}
+                          onClick={() => confirmRestore(summary.version)}
+                        >
+                          Restore
+                        </Button>
+                      )}
+                    </>
+                  }
+                />
               )}
             </Flex>
           ),

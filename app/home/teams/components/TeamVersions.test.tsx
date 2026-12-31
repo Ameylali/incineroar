@@ -335,6 +335,29 @@ describe('TeamVersions', () => {
     expect(await screen.findByText('Current')).toBeInTheDocument();
   });
 
+  it('keeps the paste of a version hidden until asked for', async () => {
+    respondWith(versions);
+    const { container } = renderVersions();
+
+    const toggle = (await screen.findByText('Show paste')).closest('button')!;
+    expect(container.querySelector('pre')).toBeNull();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(toggle);
+    expect(container.querySelector('pre')).toHaveTextContent(
+      /^Incineroar @ Sitrus Berry Ability: Intimidate - Fake Out$/,
+    );
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute(
+      'aria-controls',
+      container.querySelector('pre')!.id,
+    );
+
+    fireEvent.click(screen.getByText('Hide paste'));
+    expect(container.querySelector('pre')).toBeNull();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('copies a version as a Showdown paste', async () => {
     const writeText = jest.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {

@@ -263,4 +263,7 @@ class TestTeamVersions:
 
         expect(self.team_page.one_version_hint).to_be_visible()
         expect(self.team_page.version_header(1)).to_contain_text("Current")
-        expect(self.team_page.version(1)).to_contain_text("Safety Goggles")
+        self.team_page.show_paste_button(1).click()
+        expect(self.team_page.version(1).locator("pre")).to_contain_text(
+            "Incineroar @ Safety Goggles"
+        )

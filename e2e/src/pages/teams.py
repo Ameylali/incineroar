@@ -81,3 +81,6 @@ class TeamPage:
         return self.versions_panel.locator(".ant-collapse-item").filter(
             has=self._header(version)
         )
+
+    def show_paste_button(self, version: int):
+        return self.version(version).get_by_role("button", name="Show paste")
