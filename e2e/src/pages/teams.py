@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 
 from playwright.sync_api import Page
@@ -34,6 +35,9 @@ class TeamsPage:
             "submit_button": self.page.get_by_role("button", name="Submit"),
             "save_changes_button": self.page.get_by_role("button", name="Save changes"),
             "cancel_changes_button": self.page.get_by_role("button", name="Cancel"),
+            "new_version": self.page.get_by_role(
+                "checkbox", name=re.compile("Save as a new version")
+            ),
         }
 
     def navigate(self):
@@ -47,3 +51,29 @@ class TeamsPage:
 
     def modal_season_option(self, year: str):
         return self.page.get_by_title(year)
+
+
+class TeamPage:
+    def __init__(self, page: Page):
+        self.page = page
+        self.versions_tab = page.get_by_role("tab", name="Versions")
+        self.versions_panel = page.get_by_role("tabpanel", name="Versions")
+        self.one_version_hint = self.versions_panel.get_by_text(
+            "Changing the paste of this team saves a new version"
+        )
+        self.confirm_restore_button = page.get_by_role("dialog").get_by_role(
+            "button", name="Restore"
+        )
+
+    def navigate(self, team_id: str):
+        self.page.goto(f"{NEXT_PUBLIC_APP_URL}/home/teams/{team_id}")
+
+    def version_header(self, version: int):
+        return self.versions_panel.get_by_role(
+            "button", name=re.compile(rf"\bv{version}\b")
+        )
+
+    def version(self, version: int):
+        return self.versions_panel.locator(".ant-collapse-item").filter(
+            has=self.page.get_by_role("button", name=re.compile(rf"\bv{version}\b"))
+        )

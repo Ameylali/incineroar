@@ -265,6 +265,7 @@ class IncineroarAPI:
         return Battle(
             name=data["name"],
             notes=data["notes"],
+            result=data.get("result"),
             season=data.get("season"),
             format=data.get("format"),
             team=team,
@@ -280,6 +281,8 @@ class IncineroarAPI:
             "notes": battle.notes,
             "turns": [self._turn_to_dict(turn) for turn in battle.turns],
         }
+        if battle.result is not None:
+            result["result"] = battle.result
         if battle.season is not None:
             result["season"] = battle.season
         if battle.format is not None:
@@ -327,7 +330,7 @@ class IncineroarAPI:
         if training.team is not None:
             result["team"] = self._team_to_dict(training.team)
         if training.team_id is not None:
-            result["team_id"] = training.team_id
+            result["teamId"] = training.team_id
         if training.id is not None:
             result["id"] = training.id
         return result
