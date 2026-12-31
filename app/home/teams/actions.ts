@@ -12,11 +12,7 @@ import {
 } from '@/src/actions/team';
 import DBConnection from '@/src/db/DBConnection';
 import UserRepository from '@/src/db/models/user';
-import {
-  CreateTeamData,
-  RestoreTeamVersionData,
-  UpdateTeamData,
-} from '@/src/types/api';
+import { CreateTeamData, UpdateTeamData } from '@/src/types/api';
 import { FormActionState } from '@/src/types/form';
 
 export type CreateTeamActionState = FormActionState<CreateTeamData>;
@@ -98,48 +94,6 @@ export const updateTeam = async (
       error,
       validatedFields.data,
       'Could not update team. Try again later',
-    );
-  }
-
-  return {
-    success: true,
-  };
-};
-
-export type RestoreTeamVersionActionState =
-  FormActionState<RestoreTeamVersionData>;
-
-const restoreTeamVersionSchema = z.object({
-  id: z.string().trim().min(1, 'Invalid team ID').max(50, 'Invalid team ID'),
-  version: z.number().int('Invalid version').min(1, 'Invalid version'),
-}) satisfies ZodType<RestoreTeamVersionData>;
-
-export const restoreTeamVersion = async (
-  data: RestoreTeamVersionData,
-): Promise<RestoreTeamVersionActionState> => {
-  const validatedFields = restoreTeamVersionSchema.safeParse(data);
-
-  if (!validatedFields.success) {
-    return {
-      success: false,
-      data: JSON.parse(JSON.stringify(data ?? {})) as RestoreTeamVersionData,
-      errors: z.treeifyError(validatedFields.error).properties,
-    };
-  }
-
-  try {
-    await DBConnection.connect();
-    const { id: userId } = await verifyUserAuth();
-
-    const { id, version } = validatedFields.data;
-    await new UserRepository().restoreTeamVersion(userId, id, version);
-    console.log(`Team ${id} restored to version ${version}`);
-  } catch (error) {
-    console.error('Failed to restore team version', error);
-    return baseFormActionErrorHandler(
-      error,
-      validatedFields.data,
-      'Could not restore this version. Try again later',
     );
   }
 

@@ -29,7 +29,6 @@ import { TeamVersionService } from '@/src/services/pokemon/team-versions';
 import { StatSystem } from '@/src/types/api';
 import { tintedStyle } from '@/src/utils/style';
 
-import { restoreTeamVersion } from '../actions';
 import VersionChanges from './VersionChanges';
 import VersionPaste from './VersionPaste';
 import VersionRecord from './VersionRecord';
@@ -47,7 +46,7 @@ interface TeamVersionsProps {
 const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
   const { data, isPending, isError, isRefetching, refetch } =
     useTeamVersionsQuery(teamId);
-  const restore = useRestoreTeamVersionMutation(teamId, restoreTeamVersion);
+  const restore = useRestoreTeamVersionMutation(teamId);
   const { modal } = App.useApp();
   const copy = useCopyToClipboard();
   const { token } = theme.useToken();

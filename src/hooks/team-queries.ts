@@ -6,13 +6,17 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query';
 import { App } from 'antd';
-import axios from 'axios';
+import axios, { isAxiosError } from 'axios';
 
 import { UserKeys } from '../constants/query-keys';
-import { RestoreTeamVersionData, Team, TeamVersionSummary } from '../types/api';
-import { GET_TEAM, GET_TEAM_VERSIONS } from '../types/endpoints';
-import { FormActionState } from '../types/form';
-import { ignoreNotFound } from '../utils/http-errors';
+import { ErrorResponse, Team, TeamVersionSummary } from '../types/api';
+import {
+  GET_TEAM,
+  GET_TEAM_VERSIONS,
+  POST_TEAM_RESTORE,
+  REQ_POST_TEAM_RESTORE,
+} from '../types/endpoints';
+import { ignoreNotFound, isNotFoundError } from '../utils/http-errors';
 import { optimisticTeam } from './optimistic-mutations';
 
 const getTeam = async (id: string): Promise<Team> => {
@@ -26,6 +30,22 @@ const getTeamVersions = async (id: string): Promise<TeamVersionSummary[]> => {
   );
   return result.data.versions;
 };
+
+const restoreTeamVersion = async (teamId: string, version: number) => {
+  const body: REQ_POST_TEAM_RESTORE = { version };
+  const result = await axios.post<POST_TEAM_RESTORE>(
+    `/api/user/team/${teamId}/restore`,
+    body,
+  );
+  return result.data.team;
+};
+
+// A 404 says what is missing: the team or the version
+const restoreErrorMessage = (error: unknown) =>
+  (isAxiosError<ErrorResponse>(error) &&
+    isNotFoundError(error) &&
+    error.response?.data.message) ||
+  'Could not restore this version. Try again';
 
 const deleteTeam = async (teamId: string) => {
   await axios.delete(`/api/user/team/${teamId}`).catch(ignoreNotFound);
@@ -62,33 +82,16 @@ export const useTeamVersionsQuery = (id: string) =>
     queryFn: () => getTeamVersions(id),
   });
 
-/**
- * `restore` is the server action. Like `useFormAction`, the hook takes it as a
- * parameter: server actions live in app/, which src/ doesn't import.
- */
-export const useRestoreTeamVersionMutation = (
-  teamId: string,
-  restore: (
-    data: RestoreTeamVersionData,
-  ) => Promise<FormActionState<RestoreTeamVersionData>>,
-) => {
+export const useRestoreTeamVersionMutation = (teamId: string) => {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   return useMutation({
-    mutationFn: async (version: number) => {
-      const result = await restore({ id: teamId, version });
-      if (!result.success) {
-        throw new Error(
-          [result.error].flat().find(Boolean) ??
-            'Could not restore this version. Try again',
-        );
-      }
-    },
+    mutationFn: (version: number) => restoreTeamVersion(teamId, version),
     onSuccess: (_data, version) =>
       void message.success(`v${version} is the current paste again`),
     onError: (error) => {
       console.error('Failed to restore team version', error);
-      void message.error(error.message);
+      void message.error(restoreErrorMessage(error));
     },
     onSettled: () =>
       Promise.all([

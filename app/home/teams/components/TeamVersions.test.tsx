@@ -6,14 +6,16 @@ import { UserKeys } from '@/src/constants/query-keys';
 import { StatSystem, TeamVersionSummary } from '@/src/types/api';
 import { theme } from '@/src/utils/theme';
 
-import { restoreTeamVersion } from '../actions';
 import TeamVersions from './TeamVersions';
 
 const mockGet = jest.fn();
+const mockPost = jest.fn();
 jest.mock('axios', () => ({
   get: (...args: unknown[]) => mockGet(...args) as unknown,
+  post: (...args: unknown[]) => mockPost(...args) as unknown,
+  isAxiosError:
+    jest.requireActual<typeof import('axios')>('axios').isAxiosError,
 }));
-jest.mock('../actions', () => ({ restoreTeamVersion: jest.fn() }));
 jest.mock('../../../../src/hooks/useItemQuery', () => ({
   __esModule: true,
   default: (name?: string) => ({
@@ -473,7 +475,7 @@ describe('TeamVersions', () => {
   });
 
   it('restores an earlier version once confirmed, then refreshes', async () => {
-    jest.mocked(restoreTeamVersion).mockResolvedValue({ success: true });
+    mockPost.mockResolvedValue({ data: { team: {} } });
     respondWith(versions);
     renderVersions();
     await screen.findByText('Current');
@@ -503,8 +505,7 @@ describe('TeamVersions', () => {
     expect(
       await screen.findByText('v2 is the current paste again'),
     ).toBeInTheDocument();
-    expect(restoreTeamVersion).toHaveBeenCalledWith({
-      id: 'team-1',
+    expect(mockPost).toHaveBeenCalledWith('/api/user/team/team-1/restore', {
       version: 2,
     });
     await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
@@ -522,10 +523,9 @@ describe('TeamVersions', () => {
   });
 
   it('says why a version could not be restored', async () => {
-    jest.mocked(restoreTeamVersion).mockResolvedValue({
-      success: false,
-      data: { id: 'team-1', version: 2 },
-      error: 'Team version not found',
+    mockPost.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 404, data: { message: 'Team version not found' } },
     });
     jest.spyOn(console, 'error').mockImplementation(() => {});
     respondWith(versions);
@@ -540,10 +540,10 @@ describe('TeamVersions', () => {
     await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
   });
 
-  it('says a version could not be restored when the server gives no reason', async () => {
-    jest.mocked(restoreTeamVersion).mockResolvedValue({
-      success: false,
-      data: { id: 'team-1', version: 2 },
+  it("says a version could not be restored when the server can't say why", async () => {
+    mockPost.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 500, data: { message: 'Unexpected error' } },
     });
     jest.spyOn(console, 'error').mockImplementation(() => {});
     respondWith(versions);
@@ -557,7 +557,7 @@ describe('TeamVersions', () => {
   });
 
   it('refreshes the team and the user, not other teams, once restored', async () => {
-    jest.mocked(restoreTeamVersion).mockResolvedValue({ success: true });
+    mockPost.mockResolvedValue({ data: { team: {} } });
     respondWith(versions);
     const { client } = renderVersions();
     for (const key of [
@@ -582,7 +582,7 @@ describe('TeamVersions', () => {
   });
 
   it('disables restoring while a version is being restored', async () => {
-    jest.mocked(restoreTeamVersion).mockReturnValue(new Promise(() => {}));
+    mockPost.mockReturnValue(new Promise(() => {}));
     respondWith(versions);
     renderVersions();
 

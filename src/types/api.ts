@@ -35,11 +35,6 @@ export type UpdateTeamData = Omit<
   newVersion?: boolean;
 };
 
-export interface RestoreTeamVersionData {
-  id: string;
-  version: number;
-}
-
 /** A paste the team had, numbered from 1 */
 export interface TeamVersion {
   version: number;
