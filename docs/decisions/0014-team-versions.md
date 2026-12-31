@@ -59,6 +59,29 @@ with the team counted towards one record, whatever paste it was played with.
 
   The battle page shows the version the battle was played with.
 
+### How the Versions tab reads
+
+- A record reads as good from 55% wins, even from 45% and bad below, in the
+  chart colours of the training analytics (green, gold and red), which are
+  also used as text colours: the theme's error colour is below 4.5:1 on the
+  app background. Fewer than 5 battles with a result is a small sample, in
+  grey and marked as such, so one win doesn't read as a good version.
+- Trends and the best version only count versions with enough battles. A
+  trend compares a version with the nearest older one that has them, in the
+  rounded points shown, so the numbers on screen add up.
+- Changes are coloured as taken out (red, struck through) and put in (green),
+  with a word for screen readers wherever only colour tells them apart.
+- Tags drawn by the tab are tinted with a theme colour (`tintedStyle` in
+  `src/utils/style.ts`) rather than antd's preset colours, which are light
+  backgrounds made for antd's light theme.
+- The paste starts hidden behind a "Show paste" button: the sprites in each
+  header already show the team, and the pastes pushed the other versions far
+  down.
+- The win rate chart is HTML and one SVG line, not a chart library: it is a
+  single series of at most 20 points, and its points are buttons that open
+  their version, which a canvas chart wouldn't give for free. It shows once
+  two versions have battles with a result.
+
 ## Consequences
 
 - Existing teams and battles keep working as version 1, with no migration.
