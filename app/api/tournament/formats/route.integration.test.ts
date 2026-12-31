@@ -4,15 +4,21 @@ import TournamentRepository from '@/src/db/models/tournament';
 import { callRoute, createAccount } from '@/src/test-utils/api';
 import { setupJwtKeys } from '@/src/test-utils/auth';
 import { setupTestDatabase } from '@/src/test-utils/database';
+import { clearCache } from '@/src/test-utils/next-cache';
 
+import * as tournamentById from '../[id]/route';
+import * as tournaments from '../route';
 import { GET } from './route';
 
 // no session cookie, so the route reads the Authorization header
 jest.mock('next/headers', () => ({
   cookies: () => Promise.resolve({ get: () => undefined }),
 }));
-// Next's cache only exists in a Next server
-jest.mock('next/cache', () => ({ unstable_cache: <T>(fn: T) => fn }));
+jest.mock('next/cache', () =>
+  jest.requireActual<typeof import('../../../../src/test-utils/next-cache')>(
+    '../../../../src/test-utils/next-cache',
+  ),
+);
 
 describe('GET /api/tournament/formats', () => {
   setupTestDatabase();
@@ -26,6 +32,7 @@ describe('GET /api/tournament/formats', () => {
 
   beforeEach(async () => {
     await mongoose.connection.collection('tournaments').deleteMany({});
+    clearCache();
   });
 
   const tournamentsIn = async (...played: [string, number][]) => {
@@ -88,6 +95,57 @@ describe('GET /api/tournament/formats', () => {
           { format: 'Reg I', tournaments: 3 },
         ],
       },
+    });
+  });
+
+  it('lists a format as soon as a tournament in it is added, until deleted', async () => {
+    const admin = await createAccount('admin', 'admin');
+    await tournamentsIn(['Reg I', 2025]);
+    expect(await listFormats()).toEqual({
+      status: 200,
+      body: { formats: [{ format: 'Reg I', tournaments: 1 }] },
+    });
+
+    const added = await callRoute(
+      {
+        handler: tournaments.POST,
+        method: 'POST',
+        body: {
+          name: 'Regional',
+          season: 2026,
+          format: 'Reg M-D',
+          source: 'pokedata',
+          data: '[]',
+        },
+      },
+      admin.token,
+    );
+    const { tournament } = (await added.json()) as {
+      tournament: { id: string };
+    };
+
+    expect(await listFormats()).toEqual({
+      status: 200,
+      body: {
+        formats: [
+          { format: 'Reg M-D', tournaments: 1 },
+          { format: 'Reg I', tournaments: 1 },
+        ],
+      },
+    });
+
+    await callRoute(
+      {
+        handler: tournamentById.DELETE,
+        method: 'DELETE',
+        params: { id: tournament.id },
+      },
+      admin.token,
+    );
+
+    expect(await listFormats()).toEqual({
+      status: 200,
+      body: { formats: [{ format: 'Reg I', tournaments: 1 }] },
     });
   });
 });

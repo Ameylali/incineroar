@@ -11,12 +11,13 @@ import TeamService from '@/src/services/pokemon/team';
 import { formatKey } from '@/src/services/pokemon/tournament-format';
 import { ErrorResponse } from '@/src/types/api';
 import { GET_FORMAT_USAGE } from '@/src/types/endpoints';
+import { TOURNAMENTS_CACHE_TAG } from '@/src/utils/tournament-cache';
 import { validators } from '@/src/utils/validators';
 
 const usageQuerySchema = z.object({ format: validators.format });
 
 // Ranking a format parses all of its teams, so each ranking is kept for an
-// hour: tournaments imported meanwhile show up within the hour
+// hour, or until tournaments are added or deleted
 const cachedFormatUsage = unstable_cache(
   async (key: string): Promise<GET_FORMAT_USAGE> => {
     const { tournaments, teams } =
@@ -31,7 +32,7 @@ const cachedFormatUsage = unstable_cache(
     };
   },
   ['format-usage'],
-  { revalidate: 60 * 60 },
+  { revalidate: 60 * 60, tags: [TOURNAMENTS_CACHE_TAG] },
 );
 
 export const GET = async (

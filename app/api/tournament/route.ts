@@ -12,6 +12,7 @@ import TournamentRepository from '@/src/db/models/tournament';
 import { ErrorResponse } from '@/src/types/api';
 import { GET_TOURNAMENTS, POST_TOURNAMENT } from '@/src/types/endpoints';
 import { readJsonBody } from '@/src/utils/request';
+import { expireTournamentReads } from '@/src/utils/tournament-cache';
 
 const paginationSchema = z.object({
   limit: z.coerce.number().int().positive().optional(),
@@ -65,6 +66,7 @@ export const POST = async (
     }
 
     const tournament = await createTournamentWithAuth(validatedFields.data);
+    expireTournamentReads();
     console.log('Tournament created successfully', tournament);
 
     return NextResponse.json({ tournament }, { status: 201 });

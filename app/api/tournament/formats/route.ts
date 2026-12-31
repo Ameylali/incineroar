@@ -7,15 +7,16 @@ import DBConnection from '@/src/db/DBConnection';
 import TournamentRepository from '@/src/db/models/tournament';
 import { ErrorResponse } from '@/src/types/api';
 import { GET_TOURNAMENT_FORMATS } from '@/src/types/endpoints';
+import { TOURNAMENTS_CACHE_TAG } from '@/src/utils/tournament-cache';
 
-// Listing the formats reads every tournament, so the list is kept for an hour,
-// like each format's top 50
+// Listing the formats reads every tournament, so the list is kept like each
+// format's top 50
 const cachedFormats = unstable_cache(
   async (): Promise<GET_TOURNAMENT_FORMATS> => ({
     formats: await new TournamentRepository().getFormats(),
   }),
   ['tournament-formats'],
-  { revalidate: 60 * 60 },
+  { revalidate: 60 * 60, tags: [TOURNAMENTS_CACHE_TAG] },
 );
 
 export const GET = async (

@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { NextRequest } from 'next/server';
 
 import { importTournamentData } from '@/src/actions/scrap';
@@ -24,6 +25,7 @@ jest.mock('next/server', () => ({
     }),
   },
 }));
+jest.mock('next/cache', () => ({ revalidateTag: jest.fn() }));
 jest.mock('../../../../src/actions/scrap', () => ({
   importTournamentData: jest.fn(),
 }));
@@ -96,12 +98,14 @@ describe('scheduled tournament import route', () => {
     process.env.CRON_SECRET = 'configured-secret';
     expect((await GET(request)).status).toBe(401);
     expect(importMock).not.toHaveBeenCalled();
+    expect(revalidateTag).not.toHaveBeenCalled();
     expectCleanedUp();
   });
 
   it('returns success, conflict, and failure statuses for authorized requests', async () => {
     importMock.mockResolvedValueOnce([]);
     expect((await GET(authorizedRequest())).status).toBe(200);
+    expect(revalidateTag).toHaveBeenCalledWith('tournaments', { expire: 0 });
     importMock.mockRejectedValueOnce(new TournamentImportInProgressError());
     expect((await GET(authorizedRequest())).status).toBe(409);
     importMock.mockRejectedValueOnce(new Error('failed'));
@@ -125,6 +129,8 @@ describe('scheduled tournament import route', () => {
       message:
         'Tournament import stopped before it finished; run it again to continue',
     });
+    // It may have saved some tournaments before it stopped
+    expect(revalidateTag).toHaveBeenCalledWith('tournaments', { expire: 0 });
     expectCleanedUp();
   });
 

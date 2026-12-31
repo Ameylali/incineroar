@@ -7,6 +7,8 @@ import { fetchRawData } from '@/src/utils/fetch';
 
 import { GET } from './route';
 
+// Next's cache only exists in a Next server
+jest.mock('next/cache', () => ({ revalidateTag: jest.fn() }));
 jest.mock('../../../../src/utils/fetch', () => ({
   fetchRawData: jest.fn(),
 }));

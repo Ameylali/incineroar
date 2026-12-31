@@ -23,6 +23,11 @@ import * as trainings from './user/training/route';
 jest.mock('next/headers', () => ({
   cookies: () => Promise.resolve({ get: () => undefined }),
 }));
+jest.mock('next/cache', () =>
+  jest.requireActual<typeof import('../../src/test-utils/next-cache')>(
+    '../../src/test-utils/next-cache',
+  ),
+);
 
 describe('API authorization', () => {
   setupTestDatabase();

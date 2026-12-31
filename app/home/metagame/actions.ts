@@ -9,6 +9,7 @@ import {
   validateCreateTournamentData,
 } from '@/src/actions/tournament';
 import { AddTournamentFormData, FormActionState } from '@/src/types/form';
+import { expireTournamentReads } from '@/src/utils/tournament-cache';
 
 export type CreateTournamentActionState =
   FormActionState<AddTournamentFormData>;
@@ -43,6 +44,7 @@ export const createTournament = async (
     }
 
     const tournament = await createTournamentWithAuth(validatedFields.data);
+    expireTournamentReads();
     console.log('Tournament successfully created', tournament);
   } catch (error) {
     console.error('Failed to create tournament', error);

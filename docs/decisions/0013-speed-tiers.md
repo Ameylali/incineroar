@@ -61,8 +61,7 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
     other reads, it is an API route, since server actions are kept for forms:
     the route reads the format's teams through `TournamentRepository` and
     ranks them itself. Its answer is cached for an hour per format with
-    `unstable_cache`, so a new tournament can take that long to show. The tab
-    asks for it only when the player does.
+    `unstable_cache`. The tab asks for it only when the player does.
   - The top 50 of another format can be added alongside, to prepare for the
     next regulation or to see how a format's ranking differs from the last.
     Its rows are tagged with the format, and its summary names it. The same
@@ -72,6 +71,16 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
     come from `GET /api/tournament/formats`, the latest season's first, then
     the most played. Listing them reads every tournament, so the list is
     cached for an hour too.
+  - Both caches are tagged `tournaments`. Adding, deleting or importing
+    tournaments calls `expireTournamentReads`
+    (`src/utils/tournament-cache.ts`), so the next read computes them again,
+    and a new tournament or format shows up at once. Without it, Next's data
+    cache, which outlives restarts and deployments, would hide a new format
+    for up to an hour. The import expires them even when it stops early,
+    since it may have saved some tournaments. `revalidateTag` only works
+    within a request, so the routes and the form action call it, not the
+    repository. The local-only `/dev` page doesn't. It uses `{ expire: 0 }` rather than the stale-while-revalidate
+    `'max'` profile, so the first read after a change isn't stale.
 - Once others are listed, the team's rows have a tinted background, a left
   accent, a bold name and a "Your team" tag, so colour isn't the only cue.
 - Forms are the ones the Pokémon battles in:

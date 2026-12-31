@@ -7,6 +7,7 @@ import TournamentRepository from '@/src/db/models/tournament';
 import AnalyticsService from '@/src/services/pokemon/analytics';
 import { ErrorResponse } from '@/src/types/api';
 import { DELETE_TOURNAMENT, GET_TOURNAMENT } from '@/src/types/endpoints';
+import { expireTournamentReads } from '@/src/utils/tournament-cache';
 
 export const GET = async (
   req: NextRequest,
@@ -50,6 +51,7 @@ export const DELETE = async (
 
     const { id } = await ctx.params;
     await tournamentRepo.deleteById(id);
+    expireTournamentReads();
     console.log(`Deleted tournament ${id}`);
 
     return NextResponse.json({ success: true });

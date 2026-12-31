@@ -4,6 +4,8 @@
 import { NextRequest } from 'next/server';
 
 import { UnauthenticatedError, verifyUserAuth } from '@/src/actions/auth';
+import { clearCache } from '@/src/test-utils/next-cache';
+import { expireTournamentReads } from '@/src/utils/tournament-cache';
 
 import { GET } from './route';
 
@@ -25,20 +27,11 @@ jest.mock('../../../../src/db/models/tournament', () => ({
   },
   TournamentNotFoundError: class TournamentNotFoundError extends Error {},
 }));
-// Next's cache keeps a result per arguments; the integration test can only
-// run it as a plain function
-jest.mock('next/cache', () => {
-  const results = new Map<string, unknown>();
-  return {
-    unstable_cache:
-      (fn: (...args: unknown[]) => unknown) =>
-      (...args: unknown[]) => {
-        const key = JSON.stringify(args);
-        if (!results.has(key)) results.set(key, fn(...args));
-        return results.get(key);
-      },
-  };
-});
+jest.mock('next/cache', () =>
+  jest.requireActual<typeof import('../../../../src/test-utils/next-cache')>(
+    '../../../../src/test-utils/next-cache',
+  ),
+);
 
 const listFormats = async () => {
   const response = await GET(
@@ -49,6 +42,8 @@ const listFormats = async () => {
 
 describe('GET /api/tournament/formats', () => {
   const authMock = jest.mocked(verifyUserAuth);
+
+  beforeEach(clearCache);
 
   it('lists nothing for a request without a session', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -69,5 +64,16 @@ describe('GET /api/tournament/formats', () => {
     expect(await listFormats()).toEqual({ status: 200, body: { formats } });
     expect(await listFormats()).toEqual({ status: 200, body: { formats } });
     expect(mockGetFormats).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists the formats again once tournaments change', async () => {
+    authMock.mockResolvedValue({ id: '1', username: 'ash', role: 'user' });
+    mockGetFormats.mockResolvedValue([]);
+    await listFormats();
+
+    expireTournamentReads();
+    await listFormats();
+
+    expect(mockGetFormats).toHaveBeenCalledTimes(2);
   });
 });
