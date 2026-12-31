@@ -229,7 +229,7 @@ class TestTeamVersions:
         expect(self.team_page.version_header(2)).to_contain_text("Current")
         expect(self.team_page.version_header(2)).to_contain_text("No battles")
         expect(self.team_page.version(2)).to_contain_text(
-            "Item: Sitrus Berry → Safety Goggles"
+            "Sitrus Berry → Safety Goggles"
         )
         expect(self.team_page.version_header(1)).to_contain_text("100% wins")
         expect(self.team_page.version_header(1)).to_contain_text("1W 0L · 1 battle")
@@ -255,7 +255,7 @@ class TestTeamVersions:
         expect(page.get_by_text("v1 is the current paste again")).to_be_visible()
         expect(self.team_page.version_header(3)).to_contain_text("Current")
         expect(self.team_page.version(3)).to_contain_text(
-            "Item: Safety Goggles → Sitrus Berry"
+            "Safety Goggles → Sitrus Berry"
         )
 
     def test_change_paste_of_current_version(self):

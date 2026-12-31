@@ -14,6 +14,14 @@ jest.mock('axios', () => ({
   get: (...args: unknown[]) => mockGet(...args) as unknown,
 }));
 jest.mock('../actions', () => ({ restoreTeamVersion: jest.fn() }));
+jest.mock('../../../../src/hooks/useItemQuery', () => ({
+  __esModule: true,
+  default: (name?: string) => ({
+    data: name
+      ? { sprites: { default: `https://items.test/${name}.png` } }
+      : undefined,
+  }),
+}));
 jest.mock('../../../../src/hooks/usePokemonQuery', () => ({
   __esModule: true,
   default: (name?: string) => ({
@@ -38,6 +46,8 @@ const versions: TeamVersionSummary[] = [
         change: 'changed',
         fields: [
           { field: 'item', from: 'Safety Goggles', to: 'Sitrus Berry' },
+          { field: 'teraType', from: 'Grass', to: 'Ghost' },
+          { field: 'moves', from: 'Knock Off', to: 'Will-O-Wisp, Protect' },
           { field: 'evs', from: '32 HP', to: '32 HP / 2 Atk' },
           { field: 'ivs', to: '0 Spe' },
         ],
@@ -81,6 +91,13 @@ const judgedVersions: TeamVersionSummary[] = [
     record: versionRecord,
   }))
   .reverse();
+
+/** Each changed field of the open versions, with what it changed to */
+const fieldChanges = (container: HTMLElement) =>
+  [...container.querySelectorAll('dt')].map((label) => [
+    label.textContent,
+    label.nextElementSibling?.textContent,
+  ]);
 
 const CONFIRM_TITLE = { selector: '.ant-modal-confirm-title' };
 
@@ -126,7 +143,7 @@ describe('TeamVersions', () => {
 
   it('lists each version newest first, with its record and changes', async () => {
     respondWith(versions);
-    renderVersions('sp');
+    const { container } = renderVersions('sp');
 
     expect(await screen.findByText('Current')).toBeInTheDocument();
     expect(mockGet).toHaveBeenCalledWith('/api/user/team/team-1/versions');
@@ -140,12 +157,19 @@ describe('TeamVersions', () => {
     expect(screen.getByText('No battles')).toBeInTheDocument();
     expect(screen.getByText('2 battles, no results yet')).toBeInTheDocument();
     // the newest starts open
+    expect(fieldChanges(container)).toEqual([
+      ['Item', 'Safety Goggles → Sitrus Berry'],
+      ['Tera Type', 'Grass → Ghost'],
+      ['Moves', 'removed Knock Offadded Will-O-Wispadded Protect'],
+      ['SP', '32 HP → 32 HP / 2 Atk'],
+      ['IVs', 'none → 0 Spe'],
+    ]);
     expect(
-      screen.getByText('Item: Safety Goggles → Sitrus Berry'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('SP: 32 HP → 32 HP / 2 Atk')).toBeInTheDocument();
-    expect(screen.getByText('IVs: none → 0 Spe')).toBeInTheDocument();
-    expect(screen.getByText('Amoonguss added')).toBeInTheDocument();
+      [...container.querySelectorAll('.ant-collapse-content li')].map(
+        (change) =>
+          `${change.querySelector('strong')?.textContent} ${change.querySelector('.ant-tag')?.textContent}`,
+      ),
+    ).toEqual(['Incineroar Changed', 'Amoonguss Added']);
 
     fireEvent.click(screen.getByText('v2'));
     expect(await screen.findByText('Same sets as v1')).toBeInTheDocument();
@@ -153,6 +177,30 @@ describe('TeamVersions', () => {
     expect(
       await screen.findByText('This paste is no longer kept, only its record.'),
     ).toBeInTheDocument();
+  });
+
+  it('colors what was taken out red and what was put in green', async () => {
+    respondWith(versions);
+    renderVersions();
+
+    expect(
+      (await screen.findByText('Safety Goggles')).closest('del')?.style.color,
+    ).toBe('rgb(255, 77, 79)');
+    expect(screen.getByText('Sitrus Berry').closest('ins')?.style.color).toBe(
+      'rgb(82, 196, 26)',
+    );
+    expect(screen.getByAltText('Sitrus Berry')).toBeInTheDocument();
+    const moves = [
+      ...screen
+        .getByText('Moves')
+        .closest('dt')!
+        .nextElementSibling!.querySelectorAll('.ant-tag'),
+    ].map((tag) => [tag.textContent, (tag as HTMLElement).style.color]);
+    expect(moves).toEqual([
+      ['removed Knock Off', 'rgb(255, 77, 79)'],
+      ['added Will-O-Wisp', 'rgb(82, 196, 26)'],
+      ['added Protect', 'rgb(82, 196, 26)'],
+    ]);
   });
 
   it('greys out a win rate from fewer than 5 battles with a result', async () => {
@@ -238,7 +286,7 @@ describe('TeamVersions', () => {
     ]);
     const { container } = renderVersions();
 
-    await screen.findByAltText('amoonguss');
+    await screen.findAllByAltText('amoonguss');
     const sprites = [
       ...container.querySelectorAll<HTMLImageElement>(
         '.ant-collapse-header img',
@@ -341,9 +389,11 @@ describe('TeamVersions', () => {
     });
     await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
     // only the new current version is open
-    expect(
-      await screen.findByText('Item: Sitrus Berry → Safety Goggles'),
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(fieldChanges(document.body)).toEqual([
+        ['Item', 'Sitrus Berry → Safety Goggles'],
+      ]),
+    );
     expect(screen.queryByText('Same sets as v1')).toBeNull();
   });
 

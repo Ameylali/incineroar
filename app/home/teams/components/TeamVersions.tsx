@@ -25,87 +25,16 @@ import {
 } from '@/src/hooks/team-queries';
 import useCopyToClipboard from '@/src/hooks/useCopyToClipboard';
 import { TeamVersionService } from '@/src/services/pokemon/team-versions';
-import {
-  PokemonChange,
-  SetChange,
-  StatSystem,
-  TeamVersionSummary,
-} from '@/src/types/api';
+import { StatSystem } from '@/src/types/api';
 import { tintedStyle } from '@/src/utils/style';
 
 import { restoreTeamVersion } from '../actions';
+import VersionChanges from './VersionChanges';
 import VersionRecord from './VersionRecord';
 import VersionsSummary from './VersionsSummary';
 import VersionTeam from './VersionTeam';
 
 const teamVersionService = new TeamVersionService();
-
-const FIELD_LABELS: Record<SetChange['field'], string> = {
-  item: 'Item',
-  ability: 'Ability',
-  nature: 'Nature',
-  teraType: 'Tera Type',
-  moves: 'Moves',
-  evs: 'EVs',
-  ivs: 'IVs',
-};
-
-const fieldLabel = (field: SetChange['field'], statSystem: StatSystem) =>
-  field === 'evs' && statSystem === 'sp' ? 'SP' : FIELD_LABELS[field];
-
-interface ChangesProps {
-  summary: TeamVersionSummary;
-  statSystem: StatSystem;
-}
-
-const Change = ({
-  change,
-  statSystem,
-}: {
-  change: PokemonChange;
-  statSystem: StatSystem;
-}) => {
-  if (change.change !== 'changed') {
-    return <li>{`${change.species} ${change.change}`}</li>;
-  }
-  return (
-    <li>
-      {change.species}
-      <ul className="pl-5">
-        {change.fields.map(({ field, from, to }) => (
-          <li key={field}>
-            {`${fieldLabel(field, statSystem)}: ${from ?? 'none'} → ${to ?? 'none'}`}
-          </li>
-        ))}
-      </ul>
-    </li>
-  );
-};
-
-const Changes = ({ summary, statSystem }: ChangesProps) => {
-  const { version, changes, data } = summary;
-  if (version === 1 && data !== undefined) {
-    return <Text type="secondary">The first version</Text>;
-  }
-  if (!changes) return null;
-  if (!changes.length) {
-    return <Text type="secondary">{`Same sets as v${version - 1}`}</Text>;
-  }
-  return (
-    <div>
-      <Text type="secondary">{`Since v${version - 1}:`}</Text>
-      <ul className="pl-5">
-        {changes.map((change) => (
-          <Change
-            key={`${change.change}-${change.species}`}
-            change={change}
-            statSystem={statSystem}
-          />
-        ))}
-      </ul>
-    </div>
-  );
-};
 
 interface TeamVersionsProps {
   teamId: string;
@@ -198,7 +127,7 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
           ),
           children: (
             <Flex vertical gap="small">
-              <Changes summary={summary} statSystem={statSystem} />
+              <VersionChanges summary={summary} statSystem={statSystem} />
               {summary.data === undefined ? (
                 <Text type="secondary">
                   This paste is no longer kept, only its record.
