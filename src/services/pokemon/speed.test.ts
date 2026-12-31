@@ -1,10 +1,14 @@
 import SpeedService, {
+  differingChanges,
+  NATURE_NAMES,
+  natureEffect,
   SPEED_GROUPS,
   SPEED_MODIFIERS,
   SpeedGroup,
   SpeedModifier,
   SpeedPokemon,
   StatCalculatorFactory,
+  withSpeedChanges,
 } from './speed';
 
 const modifier = (id: string) =>
@@ -329,5 +333,84 @@ describe('SpeedService', () => {
       ]);
       expect(service.ladder([slow, mega, alsoSlow])[1].tie).toBe(true);
     });
+  });
+});
+
+describe('natures', () => {
+  it('names all 25, with the stats each raises and lowers', () => {
+    expect(new Set(NATURE_NAMES).size).toBe(25);
+    expect(NATURE_NAMES).toEqual(expect.arrayContaining(['Timid', 'Quirky']));
+    expect(natureEffect('Timid')).toEqual({ raised: 'spe', lowered: 'atk' });
+    expect(natureEffect('quiet')).toEqual({ raised: 'spa', lowered: 'spe' });
+    expect(natureEffect('Serious')).toBeUndefined();
+    expect(natureEffect(undefined)).toBeUndefined();
+  });
+});
+
+describe('investment limits', () => {
+  it('allows 252 EVs a stat and 510 in all, or 32 and 66 stat points', () => {
+    expect(new SpeedService('evs').limits).toEqual({
+      perStat: 252,
+      total: 510,
+    });
+    expect(new SpeedService('sp').limits).toEqual({ perStat: 32, total: 66 });
+  });
+
+  it('adds up what every stat, HP included, is invested in', () => {
+    const service = new SpeedService('evs');
+    expect(service.invested({ evs: { ...evs(252), hp: 252, atk: 4 } })).toBe(
+      508,
+    );
+    expect(service.invested({})).toBe(0);
+  });
+});
+
+describe('speed changes', () => {
+  const service = new SpeedService('evs');
+  // 135 Speed with no investment
+  const set = {
+    species: 'flutter mane',
+    nature: 'Modest',
+    item: 'Booster Energy',
+    ability: 'Protosynthesis',
+    evs: { ...evs(0), hp: 252, spa: 252 },
+  };
+  const speedWith = (changes: Parameters<typeof withSpeedChanges>[1]) =>
+    service.speed(pokemon('flutter', 115, withSpeedChanges(set, changes)));
+
+  it('changes the Speed investment, keeping the other stats', () => {
+    const changed = withSpeedChanges(set, { investment: 252 });
+
+    expect(changed.evs).toEqual({ ...evs(252), hp: 252, spa: 252 });
+    expect(speedWith({})).toBe(135);
+    expect(speedWith({ investment: 252 })).toBe(167);
+  });
+
+  it('changes the nature, Speed IV and item', () => {
+    expect(speedWith({ nature: 'Timid' })).toBe(148);
+    expect(speedWith({ nature: 'Brave', iv: 0 })).toBe(108);
+    expect(speedWith({ item: 'Choice Scarf' })).toBe(202);
+  });
+
+  it('takes the item away, and changes the ability', () => {
+    const changed = withSpeedChanges(set, { item: '', ability: 'Unburden' });
+
+    expect(changed.item).toBeUndefined();
+    expect(changed.ability).toBe('Unburden');
+  });
+
+  it('keeps only the changes that differ from the set, however spelled', () => {
+    expect(
+      differingChanges(set, {
+        investment: 0,
+        iv: 31,
+        nature: 'modest',
+        item: 'booster-energy',
+        ability: 'Protosynthesis',
+      }),
+    ).toEqual({});
+    expect(
+      differingChanges(set, { investment: 4, nature: 'Timid', item: '' }),
+    ).toEqual({ investment: 4, nature: 'Timid', item: '' });
   });
 });

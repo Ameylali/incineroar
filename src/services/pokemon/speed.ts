@@ -1,6 +1,7 @@
 import { type PokemonSet } from '@pkmn/sets';
 
 import { StatSystem } from '@/src/types/api';
+import { capitalize } from '@/src/utils/string';
 
 import { STAT_POINT_LIMITS } from './team';
 
@@ -36,6 +37,24 @@ const NATURES: Record<string, readonly [StatID, StatID]> = {
   careful: ['spd', 'spa'],
 };
 
+/** Every nature, as Showdown names them: those that change stats, then the neutral ones */
+export const NATURE_NAMES = [
+  ...Object.keys(NATURES),
+  'hardy',
+  'docile',
+  'serious',
+  'bashful',
+  'quirky',
+].map(capitalize);
+
+/** The stats a nature raises and lowers, none for a neutral one */
+export const natureEffect = (
+  nature?: string,
+): { raised: StatID; lowered: StatID } | undefined => {
+  const effect = NATURES[toId(nature)];
+  return effect && { raised: effect[0], lowered: effect[1] };
+};
+
 const PRESET_NATURES: Record<SpreadPreset, string> = {
   fastest: 'Timid',
   max: 'Serious',
@@ -60,12 +79,22 @@ export const toId = (name?: string) =>
 export abstract class StatCalculator {
   /** Most a stat can be invested in */
   abstract readonly maxInvestment: number;
+  /** Most all stats, HP included, can be invested in */
+  abstract readonly maxTotal: number;
 
   protected abstract unnatured(
     base: number,
     stat: StatID,
     set: Partial<PokemonSet>,
   ): number;
+
+  /** What all its stats, HP included, are invested in */
+  invested(set: Partial<PokemonSet>) {
+    return Object.values(set.evs ?? {}).reduce(
+      (total, each) => total + each,
+      0,
+    );
+  }
 
   stat(base: number, stat: StatID, set: Partial<PokemonSet>) {
     const value = this.unnatured(base, stat, set);
@@ -95,6 +124,8 @@ export abstract class StatCalculator {
 /** VGC plays at level 50: higher levels go down to it, lower ones stay */
 class EvStatCalculator extends StatCalculator {
   readonly maxInvestment = 252;
+  // Showdown's validator allows 510, though the last 2 add nothing
+  readonly maxTotal = 510;
 
   protected unnatured(base: number, stat: StatID, set: Partial<PokemonSet>) {
     const level = Math.min(set.level ?? 50, 50);
@@ -110,6 +141,7 @@ class EvStatCalculator extends StatCalculator {
  */
 class StatPointCalculator extends StatCalculator {
   readonly maxInvestment = STAT_POINT_LIMITS.perStat;
+  readonly maxTotal = STAT_POINT_LIMITS.total;
 
   protected unnatured(base: number, stat: StatID, set: Partial<PokemonSet>) {
     return base + (set.evs?.[stat] ?? 0) + 20;
@@ -126,6 +158,53 @@ export class StatCalculatorFactory {
     return StatCalculatorFactory.calculators[statSystem];
   }
 }
+
+/** What a preview changes in a set, to see how its Speed would change */
+export interface SpeedChanges {
+  /** Its EVs, or stat points, in Speed */
+  investment?: number;
+  /** Its Speed IV, with EVs */
+  iv?: number;
+  nature?: string;
+  /** An empty name takes its item away */
+  item?: string;
+  ability?: string;
+}
+
+/** The set as a preview changes it */
+export const withSpeedChanges = (
+  set: Partial<PokemonSet>,
+  { investment, iv, nature, item, ability }: SpeedChanges,
+): Partial<PokemonSet> => ({
+  ...set,
+  ...(nature !== undefined && { nature }),
+  ...(item !== undefined && { item: item || undefined }),
+  ...(ability !== undefined && { ability }),
+  ...(investment !== undefined && {
+    evs: { ...table(0), ...set.evs, spe: investment },
+  }),
+  ...(iv !== undefined && { ivs: { ...table(31), ...set.ivs, spe: iv } }),
+});
+
+/** Only the changes that make the set differ, so undoing one drops it */
+export const differingChanges = (
+  set: Partial<PokemonSet>,
+  changes: SpeedChanges,
+): SpeedChanges => {
+  const unchanged: Record<keyof SpeedChanges, boolean> = {
+    investment: changes.investment === (set.evs?.spe ?? 0),
+    iv: changes.iv === (set.ivs?.spe ?? 31),
+    nature: toId(changes.nature) === toId(set.nature),
+    item: toId(changes.item) === toId(set.item),
+    ability: toId(changes.ability) === toId(set.ability),
+  };
+  return Object.fromEntries(
+    Object.entries(changes).filter(
+      ([key, value]) =>
+        value !== undefined && !unchanged[key as keyof SpeedChanges],
+    ),
+  );
+};
 
 export type ModifierKind = 'field' | 'boost' | 'item' | 'ability' | 'status';
 
@@ -391,6 +470,18 @@ export default class SpeedService {
 
   preset(preset: SpreadPreset) {
     return this.calculator.preset(preset);
+  }
+
+  /** Most a stat, and all of them, can be invested in */
+  get limits() {
+    return {
+      perStat: this.calculator.maxInvestment,
+      total: this.calculator.maxTotal,
+    };
+  }
+
+  invested(set: Partial<PokemonSet>) {
+    return this.calculator.invested(set);
   }
 
   /** In battle, with its held item and, if given, one modifier */
