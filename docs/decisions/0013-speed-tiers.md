@@ -36,10 +36,29 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
     Speed item always applies, except with Unburden.
 - One group's modifier applies at a time, on top of the held item. Boosts stop
   at ±2, the stages doubles players set up or suffer.
+- Each group applies to the team, to the others, or to both, so a player can
+  find when the team outspeeds the others: under its own Tailwind, say, or
+  against their Choice Scarf. Trick Room applies to everyone.
 - Any Pokémon can be compared at a preset spread: Fastest (252 EVs or 32 SP,
   +Spe nature), Max (the same, neutral nature), Neutral (no investment) or
   Slowest (-Spe nature, and 0 IVs with EVs). Comparisons have no item or
   ability.
+- The top 50 of the team's format can be compared at a preset spread too:
+  - `MetagameService` (`src/services/pokemon/metagame.ts`) ranks Pokémon by
+    the share of the format's tournament teams that have them.
+  - Tournament teams list items and abilities but not spreads, so a build is
+    a set's Speed item, Mega Stone or form-changing item, such as Zacian's
+    Rusted Sword, and its Speed ability. A Pokémon shows its builds with at
+    least 25% of its sets, up to 3, and always its most common one. Booster
+    Energy is no build: the ×1.5 group applies Protosynthesis and Quark Drive
+    whatever activates them.
+  - Formats match ignoring case, spaces, punctuation and "regulation (set)",
+    so "Reg M-D" is "Regulation Set M-D". The season doesn't count.
+  - `GET /api/tournament/usage?format=` needs a signed-in user. Its answer is
+    cached for an hour per format with `unstable_cache`, so a new tournament
+    can take that long to show. The tab asks for it only when the player does.
+- Once others are listed, the team's rows have a tinted background, a left
+  accent, a bold name and a "Your team" tag, so colour isn't the only cue.
 - Forms are the ones the Pokémon battles in:
   - A Mega Stone holder gets a Mega row, with the Mega's base stats and
     ability. Its PokéAPI name is the holder's or its species' name plus
@@ -49,7 +68,7 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
     Checked against Showdown's items, the rule finds all 97 Megas on PokéAPI.
   - Since Gen 7 the Mega's Speed counts on the turn it Mega Evolves; Champions
     is assumed to keep that.
-  - A Pokémon and its own Mega never tie.
+  - A Pokémon never ties with its own Mega or its other builds.
   - Terapagos battles in its Terastal Form, and Zacian and Zamazenta holding
     their Rusted item are Crowned. Forms that change mid-battle, such as
     Minior's, keep the form the set names.
@@ -62,7 +81,11 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
 
 ## Consequences
 
-- No schema change: the tiers come from the stored paste.
+- No schema change: the tiers come from the stored paste, and the top 50 from
+  the stored tournaments. Its query reads every team of the format's
+  tournaments; an index on the tournaments' `format` would speed it up, but
+  needs a schema change.
+- The top 50 all get the chosen spread, as tournaments don't publish theirs.
 - Two modifiers at once, such as Tailwind and +1, are not shown.
 - A Pokémon PokéAPI doesn't know, such as a CAP, is listed as failed to load.
 - The end-to-end test reads PokéAPI, like the sprites in the other tests.
