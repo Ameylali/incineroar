@@ -45,6 +45,10 @@ choice that others need to know about.
   Existing user data must keep working.
 - Add tests for current behaviour before refactoring it.
 - Services are classes, built by class-based factories.
+- Components fetch and change data through custom hooks in `src/hooks/`
+  (`useXQuery`, `useXMutation`), not with `useQuery` or `useMutation` inline.
+  Server actions live in `app/`, which `src/` doesn't import, so a hook that
+  calls one takes it as a parameter, as `useFormAction` does.
 - Anything that reads or writes data calls `verifyUserAuth`, and goes through
   `UserRepository` so that ownership is checked.
 - One Zod schema per payload, shared by the server action and the API route.
