@@ -26,6 +26,11 @@ const STAT_LABELS: [keyof StatsTable, string][] = [
 
 const NO_BATTLES: BattleRecord = { battles: 0, wins: 0, losses: 0, ties: 0 };
 
+const GOOD_WIN_RATE = 0.55;
+const EVEN_WIN_RATE = 0.45;
+
+export type RecordTone = 'none' | 'good' | 'even' | 'bad';
+
 /** "252 HP / 4 Atk", leaving out the stats at their default */
 const spread = (stats: StatsTable | undefined, defaultValue: number) =>
   STAT_LABELS.filter(([stat]) => stats && stats[stat] !== defaultValue)
@@ -153,5 +158,13 @@ export class TeamVersionService {
   winRate({ wins, losses, ties }: BattleRecord): number | undefined {
     const decided = wins + losses + ties;
     return decided ? wins / decided : undefined;
+  }
+
+  /** How a record reads: good from 55% wins, even from 45%, bad below */
+  tone(record: BattleRecord): RecordTone {
+    const winRate = this.winRate(record);
+    if (winRate === undefined) return 'none';
+    if (winRate >= GOOD_WIN_RATE) return 'good';
+    return winRate >= EVEN_WIN_RATE ? 'even' : 'bad';
   }
 }

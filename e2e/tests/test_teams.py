@@ -231,9 +231,8 @@ class TestTeamVersions:
         expect(self.team_page.version(2)).to_contain_text(
             "Item: Sitrus Berry → Safety Goggles"
         )
-        expect(self.team_page.version_header(1)).to_contain_text(
-            "1 battle · 100% wins (1W 0L)"
-        )
+        expect(self.team_page.version_header(1)).to_contain_text("100% wins")
+        expect(self.team_page.version_header(1)).to_contain_text("1W 0L · 1 battle")
 
         # The battle keeps the version it was played with
         assert self.training.id is not None and self.battle.id is not None

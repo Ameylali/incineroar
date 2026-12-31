@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { App } from 'antd';
+import { App, ConfigProvider } from 'antd';
 
 import { UserKeys } from '@/src/constants/query-keys';
 import { StatSystem, TeamVersionSummary } from '@/src/types/api';
+import { theme } from '@/src/utils/theme';
 
 import { restoreTeamVersion } from '../actions';
 import TeamVersions from './TeamVersions';
@@ -63,9 +64,11 @@ const renderVersions = (statSystem: StatSystem = 'evs') => {
   });
   const result = render(
     <QueryClientProvider client={client}>
-      <App>
-        <TeamVersions teamId="team-1" statSystem={statSystem} />
-      </App>
+      <ConfigProvider theme={theme}>
+        <App>
+          <TeamVersions teamId="team-1" statSystem={statSystem} />
+        </App>
+      </ConfigProvider>
     </QueryClientProvider>,
   );
   return { ...result, client };
@@ -101,9 +104,9 @@ describe('TeamVersions', () => {
     expect(
       screen.getAllByText(/^v\d$/).map(({ textContent }) => textContent),
     ).toEqual(['v3', 'v2', 'v1']);
-    expect(
-      screen.getByText('5 battles · 50% wins (2W 1L 1T)'),
-    ).toBeInTheDocument();
+    // an even record, in the tie color
+    expect(screen.getByText('50% wins').style.color).toBe('rgb(250, 173, 20)');
+    expect(screen.getByText('2W 1L 1T · 5 battles')).toBeInTheDocument();
     expect(screen.getByText('No battles')).toBeInTheDocument();
     expect(screen.getByText('2 battles, no results yet')).toBeInTheDocument();
     // the newest starts open

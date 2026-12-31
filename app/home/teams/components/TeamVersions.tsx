@@ -9,9 +9,7 @@ import {
   useTeamVersionsQuery,
 } from '@/src/hooks/team-queries';
 import useCopyToClipboard from '@/src/hooks/useCopyToClipboard';
-import { TeamVersionService } from '@/src/services/pokemon/team-versions';
 import {
-  BattleRecord,
   PokemonChange,
   SetChange,
   StatSystem,
@@ -19,8 +17,7 @@ import {
 } from '@/src/types/api';
 
 import { restoreTeamVersion } from '../actions';
-
-const teamVersionService = new TeamVersionService();
+import VersionRecord from './VersionRecord';
 
 const FIELD_LABELS: Record<SetChange['field'], string> = {
   item: 'Item',
@@ -34,15 +31,6 @@ const FIELD_LABELS: Record<SetChange['field'], string> = {
 
 const fieldLabel = (field: SetChange['field'], statSystem: StatSystem) =>
   field === 'evs' && statSystem === 'sp' ? 'SP' : FIELD_LABELS[field];
-
-const recordText = (record: BattleRecord) => {
-  if (!record.battles) return 'No battles';
-  const battles = `${record.battles} ${record.battles === 1 ? 'battle' : 'battles'}`;
-  const winRate = teamVersionService.winRate(record);
-  if (winRate === undefined) return `${battles}, no results yet`;
-  const ties = record.ties ? ` ${record.ties}T` : '';
-  return `${battles} · ${Math.round(winRate * 100)}% wins (${record.wins}W ${record.losses}L${ties})`;
-};
 
 interface ChangesProps {
   summary: TeamVersionSummary;
@@ -164,7 +152,7 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
                   {new Date(summary.createdAt).toLocaleDateString()}
                 </Text>
               )}
-              <Text>{recordText(summary.record)}</Text>
+              <VersionRecord record={summary.record} />
             </Flex>
           ),
           children: (

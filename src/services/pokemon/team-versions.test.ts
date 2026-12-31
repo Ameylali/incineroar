@@ -172,3 +172,25 @@ describe('TeamVersionService.winRate', () => {
     ).toBeUndefined();
   });
 });
+
+describe('TeamVersionService.tone', () => {
+  const record = (wins: number, losses: number, ties = 0) => ({
+    battles: wins + losses + ties,
+    wins,
+    losses,
+    ties,
+  });
+
+  it('reads 55% wins and up as good, 45% as even, and less as bad', () => {
+    expect(service.tone(record(11, 9))).toBe('good');
+    expect(service.tone(record(9, 10, 1))).toBe('even');
+    expect(service.tone(record(10, 10))).toBe('even');
+    expect(service.tone(record(4, 6))).toBe('bad');
+  });
+
+  it('has no tone without results', () => {
+    expect(service.tone({ battles: 2, wins: 0, losses: 0, ties: 0 })).toBe(
+      'none',
+    );
+  });
+});
