@@ -4,11 +4,12 @@ import pytest
 from playwright.sync_api import Page, Request, expect
 
 from src.models.team import Team
+from src.models.tournament import Tournament
 from src.models.user import User
 from src.pages.login import LoginPage
 from src.pages.teams import TeamPage, TeamsPage
 from src.util.names import prefixed_name
-from tests.conftest import MakeTeam
+from tests.conftest import MakeTeam, MakeTournament
 
 
 class TestTeams:
@@ -162,16 +163,73 @@ Jolly Nature
 - Protect"""
 
 
+SPEED_TIERS_TOURNAMENT = """[
+  {
+    "name": "player 1",
+    "decklist": [
+      {
+        "id": "987",
+        "name": "Flutter Mane",
+        "teratype": "Fairy",
+        "ability": "Protosynthesis",
+        "item": "Choice Scarf",
+        "badges": ["Moonblast"]
+      },
+      {
+        "id": "641",
+        "name": "Tornadus",
+        "teratype": "Ghost",
+        "ability": "Prankster",
+        "item": "Covert Cloak",
+        "badges": ["Tailwind"]
+      }
+    ]
+  },
+  {
+    "name": "player 2",
+    "decklist": [
+      {
+        "id": "987",
+        "name": "Flutter Mane",
+        "teratype": "Fairy",
+        "ability": "Protosynthesis",
+        "item": "Booster Energy",
+        "badges": ["Moonblast"]
+      }
+    ]
+  }
+]"""
+
+
 class TestTeamSpeedTiers:
     team: Team
     user: User
+    # Only this run's tournament is in it, so its top 50 is known
+    format: str
 
     @pytest.fixture(autouse=True, scope="class")
-    def setup_data(self, random_user: User, make_team: MakeTeam):
+    def setup_data(
+        self,
+        random_user: User,
+        random_admin: User,
+        make_team: MakeTeam,
+        make_tournament: MakeTournament,
+    ):
         self.__class__.user = random_user
+        self.__class__.format = prefixed_name("speed")
+        make_tournament(
+            random_admin,
+            Tournament(
+                prefixed_name("speed tiers"),
+                2025,
+                self.format,
+                SPEED_TIERS_TOURNAMENT,
+                source="pokedata",
+            ),
+        )
         self.__class__.team = make_team(
             self.user,
-            Team(prefixed_name("speed tiers"), 2025, "reg j", SPEED_TIERS_TEAM),
+            Team(prefixed_name("speed tiers"), 2025, self.format, SPEED_TIERS_TEAM),
         )
 
     @pytest.fixture(autouse=True)
@@ -240,4 +298,33 @@ class TestTeamSpeedTiers:
                 re.compile(r"^178metagrossMega$"),
                 re.compile(r"^253garchompChoice Scarf$"),
             ]
+        )
+
+    def test_outspeed_top_50_under_tailwind(self, page: Page):
+        # Tailwind on the team's side only
+        x2_checkbox = self.team_page.speed_group_checkbox("×2", "others")
+        x2_checkbox.click()
+        expect(x2_checkbox).not_to_be_checked()
+        self.team_page.top_50_button(self.format).click()
+
+        expect(
+            page.get_by_text("The 2 most used Pokémon on 2 teams from 1 tournament")
+        ).to_be_visible()
+        # Booster Energy only activates Protosynthesis, so it's no build.
+        # Tournaments name Pokémon as PokéAPI does
+        expect(self.team_page.speed_tier_rows).to_have_text(
+            [
+                re.compile(r"^507garchompYour teamChoice Scarf×2: Tailwind, \+2$"),
+                re.compile(r"^356metagrossYour teamMega×2: Tailwind, \+2$"),
+                re.compile(
+                    r"^307flutter-maneFastestProtosynthesis50% of teamsChoice Scarf$"
+                ),
+                re.compile(r"^268metagrossYour team×2: Tailwind, \+2$"),
+                re.compile(r"^253garchompYour teamChoice Scarf$"),
+                re.compile(r"^205flutter-maneFastestProtosynthesis50% of teams$"),
+                re.compile(r"^179tornadus-incarnateFastest50% of teams$"),
+                re.compile(r"^178metagrossYour teamMega$"),
+                re.compile(r"^134metagrossYour team$"),
+            ],
+            timeout=15_000,
         )

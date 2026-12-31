@@ -72,6 +72,9 @@ class TeamPage:
             "checkbox", name=f"{label} for {side}", exact=True
         )
 
+    def top_50_button(self, team_format: str):
+        return self.page.get_by_role("button", name=f"plus Top 50 of {team_format}")
+
     def compare_option(self, species: str):
         return self.page.get_by_title(species, exact=True)
 
