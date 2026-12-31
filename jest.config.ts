@@ -82,7 +82,7 @@ const config: Config = {
       functions: 97,
       lines: 96,
     },
-    './src/utils/': { statements: 95, branches: 93, functions: 91, lines: 95 },
+    './src/utils/': { statements: 95, branches: 93, functions: 92, lines: 95 },
     './src/hooks/': { statements: 92, branches: 93, functions: 85, lines: 92 },
     './src/components/': {
       statements: 96,
