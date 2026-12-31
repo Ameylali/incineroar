@@ -1,0 +1,68 @@
+# 13. Speed tiers
+
+## Context
+
+In doubles, who moves first decides most turns, and players plan around
+Tailwind, Trick Room, Choice Scarf, Icy Wind, paralysis and weather abilities.
+The team page only showed the sets, so players worked out their Speeds and
+their opponents' by hand. Pokémon Champions uses stat points instead of EVs
+(decision 10), brings Mega Evolution back and has no Terastallization.
+
+## Decisions
+
+- `SpeedService` (`src/services/pokemon/speed.ts`) works out Speed as
+  Showdown does in battle:
+  - VGC is level 50: higher levels go down to 50, lower ones stay. IVs default
+    to 31. Stat points follow Showdown's Champions mod: `base + SP + 20`, then
+    the nature.
+  - Stat stages apply first, then the other modifiers, chained in 4096ths
+    with Showdown's rounding, and paralysis halves last.
+- Modifiers with the same multiplier are one group, as the player sees them:
+  - ×2: Tailwind, +2, Unburden, Chlorophyll, Swift Swim, Sand Rush, Slush Rush,
+    Surge Surfer.
+  - ×1.5: +1, Choice Scarf, Quick Feet, Protosynthesis, Quark Drive.
+  - ×2/3: -1. ×1/2: -2, paralysis, Iron Ball, Slow Start. ×1/4: Swamp.
+
+  A group adds a row per Pokémon, naming the modifiers that apply to it. When
+  rounding gives its modifiers different Speeds, each Speed gets its own row:
+  with a Choice Scarf, paralysis gives 77 where -2 gives 76.
+
+- A modifier only applies when it can:
+  - An ability needs the set to have it. Protosynthesis and Quark Drive need
+    Speed to be the highest stat, and Unburden needs an item to lose.
+  - Electric types, Limber, Comatose and Purifying Salt can't be paralyzed,
+    and Quick Feet ignores its Speed drop.
+  - Choice Scarf and Iron Ball only apply to sets without a Speed item. A held
+    Speed item always applies, except with Unburden.
+- One group's modifier applies at a time, on top of the held item. Boosts stop
+  at ±2, the stages doubles players set up or suffer.
+- Any Pokémon can be compared at a preset spread: Fastest (252 EVs or 32 SP,
+  +Spe nature), Max (the same, neutral nature), Neutral (no investment) or
+  Slowest (-Spe nature, and 0 IVs with EVs). Comparisons have no item or
+  ability.
+- Forms are the ones the Pokémon battles in:
+  - A Mega Stone holder gets a Mega row, with the Mega's base stats and
+    ability. Its PokéAPI name is the holder's or its species' name plus
+    `-mega`, and `-x`, `-y` or `-z` for stones named with one. Showdown's 93
+    Mega Stones all end in "ite" or, like Charizardite X, "ite" and a letter;
+    the only other items ending in "ite" are Eviolite and Black Augurite.
+    Checked against Showdown's items, the rule finds all 97 Megas on PokéAPI.
+  - Since Gen 7 the Mega's Speed counts on the turn it Mega Evolves; Champions
+    is assumed to keep that.
+  - A Pokémon and its own Mega never tie.
+  - Terapagos battles in its Terastal Form, and Zacian and Zamazenta holding
+    their Rusted item are Crowned. Forms that change mid-battle, such as
+    Minior's, keep the form the set names.
+- Base stats come from PokéAPI through the cached Pokémon queries, with
+  `toPokeApiName` translating Showdown's names. No dependency was added: a
+  damage calculator such as `@smogon/calc` would bring a second Pokédex.
+- The tab lists the fastest first, or the slowest first under Trick Room, tags
+  ties, shows the loaded Pokémon while others load, names the ones that failed
+  with a Retry button, and says when the list is empty.
+
+## Consequences
+
+- No schema change: the tiers come from the stored paste.
+- Two modifiers at once, such as Tailwind and +1, are not shown.
+- A Pokémon PokéAPI doesn't know, such as a CAP, is listed as failed to load.
+- The end-to-end test reads PokéAPI, like the sprites in the other tests.
