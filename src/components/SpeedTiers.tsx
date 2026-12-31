@@ -28,6 +28,11 @@ import SpeedService, {
   Stats,
 } from '../services/pokemon/speed';
 import { StatSystem } from '../types/api';
+import {
+  battleForm,
+  megaFormNames,
+  toPokeApiName,
+} from '../utils/pokeapi-names';
 import PokemonSprite from './PokemonSprite';
 import TableEmpty from './TableEmpty';
 
@@ -47,35 +52,27 @@ const baseStatsOf = ({ stats }: Pokemon) =>
     ]),
   ) as Stats;
 
-const PRESETS: {
-  value: SpreadPreset;
-  label: string;
-  spread: Record<StatSystem, string>;
-}[] = [
-  {
-    value: 'fastest',
+const PRESETS: Record<
+  SpreadPreset,
+  { label: string; spread: Record<StatSystem, string> }
+> = {
+  fastest: {
     label: 'Fastest',
     spread: { evs: '252 EVs, +Spe nature', sp: '32 SP, +Spe nature' },
   },
-  {
-    value: 'max',
+  max: {
     label: 'Max',
     spread: { evs: '252 EVs, neutral nature', sp: '32 SP, neutral nature' },
   },
-  {
-    value: 'neutral',
+  neutral: {
     label: 'Neutral',
     spread: { evs: 'no EVs, neutral nature', sp: 'no SP, neutral nature' },
   },
-  {
-    value: 'slowest',
+  slowest: {
     label: 'Slowest',
     spread: { evs: 'no EVs, 0 IVs, -Spe nature', sp: 'no SP, -Spe nature' },
   },
-];
-
-const presetLabel = (preset: SpreadPreset) =>
-  PRESETS.find(({ value }) => value === preset)?.label;
+};
 
 interface Comparison {
   key: string;
@@ -83,22 +80,45 @@ interface Comparison {
   preset: SpreadPreset;
 }
 
+interface Label {
+  text: string;
+  color?: string;
+}
+
 interface Entry {
   key: string;
-  species: string;
+  /** As the team or the Pokédex names it */
+  name: string;
+  /** The form it battles in, to look up on PokéAPI */
+  form: string;
   set: Partial<PokemonSet>;
+  labels: Label[];
+  /** The key of the entry this is the Mega of */
+  megaOf?: string;
 }
+
+const entryOf = (
+  key: string,
+  name: string,
+  set: Partial<PokemonSet>,
+  labels: Label[] = [],
+): Entry => {
+  const form = battleForm(toPokeApiName(name), set.item);
+  return {
+    key,
+    name,
+    form: form?.name ?? name,
+    set,
+    labels: form ? [...labels, { text: form.label }] : labels,
+  };
+};
+
+type Row = SpeedPokemon & Pick<Entry, 'form' | 'labels'>;
 
 const DEFAULT_GROUPS = ['x2'];
 
-const TierRow = ({
-  tier,
-  preset,
-}: {
-  tier: SpeedTier;
-  preset?: SpreadPreset;
-}) => {
-  const { name, set } = tier.pokemon;
+const TierRow = ({ tier }: { tier: SpeedTier<Row> }) => {
+  const { name, form, set, labels } = tier.pokemon;
   const keepsItem =
     hasSpeedItem(set) && !tier.modifiers.some((each) => each.withoutItem);
   return (
@@ -108,12 +128,16 @@ const TierRow = ({
           {tier.speed}
         </Text>
         <div className="shrink-0">
-          <PokemonSprite pokemon={name} width={40} height={40} />
+          <PokemonSprite pokemon={form} width={40} height={40} />
         </div>
         <Flex vertical className="min-w-0">
           <Flex gap={4} wrap align="center">
             <Text>{name}</Text>
-            {preset && <Tag>{presetLabel(preset)}</Tag>}
+            {labels.map(({ text, color }) => (
+              <Tag key={text} color={color}>
+                {text}
+              </Tag>
+            ))}
             {keepsItem && <Tag>{set.item}</Tag>}
             {tier.tie && <Tag color="gold">Tie</Tag>}
           </Flex>
@@ -140,37 +164,67 @@ const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
   const [comparisons, setComparisons] = useState<Comparison[]>([]);
   const [species, setSpecies] = useState<string>();
   const [preset, setPreset] = useState<SpreadPreset>('fastest');
-  const { data: allPokemon } = useAllPokemonQuery();
+  const { data: allPokemon, isLoading: loadingPokedex } = useAllPokemonQuery();
+  const pokedex = useMemo(() => new Set(allPokemon), [allPokemon]);
   const speciesOptions = useMemo(
     () => allPokemon?.map((name) => ({ value: name, label: name })),
     [allPokemon],
   );
 
-  const entries: Entry[] = [
+  const baseEntries = [
     ...team.flatMap((set, index) =>
-      set.species ? [{ key: `team-${index}`, species: set.species, set }] : [],
+      set.species ? [entryOf(`team-${index}`, set.species, set)] : [],
     ),
-    ...comparisons.map(({ key, species, preset }) => ({
-      key,
-      species,
-      set: service.preset(preset),
-    })),
+    ...comparisons.map(({ key, species, preset }) =>
+      entryOf(key, species, service.preset(preset), [
+        { text: PRESETS[preset].label },
+      ]),
+    ),
   ];
-  const presets = new Map(comparisons.map(({ key, preset }) => [key, preset]));
-  const queries = usePokemonQueries(entries.map((entry) => entry.species));
-  const found = entries.flatMap((entry, index): SpeedPokemon[] => {
-    const { data } = queries[index];
-    return data
+  const baseQueries = usePokemonQueries(baseEntries.map(({ form }) => form));
+  // A Mega Stone holder's Mega is known once its own PokéAPI form is
+  const megaEntries = baseEntries.flatMap((entry, index): Entry[] => {
+    const { data } = baseQueries[index];
+    const mega =
+      data &&
+      megaFormNames(entry.set.item, data.name, data.species.name).find((name) =>
+        pokedex.has(name),
+      );
+    return mega
       ? [
           {
-            key: entry.key,
-            name: entry.species,
-            baseStats: baseStatsOf(data),
-            types: data.types.map(({ type }) => type.name),
-            set: entry.set,
+            ...entry,
+            key: `${entry.key}-mega`,
+            form: mega,
+            labels: [{ text: 'Mega', color: 'purple' }],
+            megaOf: entry.key,
           },
         ]
       : [];
+  });
+  const megaQueries = usePokemonQueries(megaEntries.map(({ form }) => form));
+  const entries = [...baseEntries, ...megaEntries];
+  const queries = [...baseQueries, ...megaQueries];
+
+  const found = entries.flatMap((entry, index): Row[] => {
+    const { data } = queries[index];
+    if (!data) return [];
+    const { key, megaOf, name, form, set, labels } = entry;
+    return [
+      {
+        key,
+        formOf: megaOf,
+        name,
+        form,
+        labels,
+        baseStats: baseStatsOf(data),
+        types: data.types.map(({ type }) => type.name),
+        // A Mega has its own ability
+        set: megaOf
+          ? { ...set, ability: data.abilities[0]?.ability.name }
+          : set,
+      },
+    ];
   });
   const failed = entries.filter((_, index) => queries[index].isError);
   const loading = queries.filter((query) => query.isLoading).length;
@@ -226,7 +280,7 @@ const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
           className="min-w-[12rem] flex-1"
           placeholder="Compare with a Pokémon"
           aria-label="Pokémon to compare with"
-          loading={!allPokemon}
+          loading={loadingPokedex}
           value={species}
           onChange={setSpecies}
           options={speciesOptions}
@@ -236,10 +290,12 @@ const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
           aria-label="Its Speed spread"
           value={preset}
           onChange={setPreset}
-          options={PRESETS.map(({ value, label, spread }) => ({
-            value,
-            label: `${label}: ${spread[statSystem]}`,
-          }))}
+          options={Object.entries(PRESETS).map(
+            ([value, { label, spread }]) => ({
+              value,
+              label: `${label}: ${spread[statSystem]}`,
+            }),
+          )}
         />
         <Button
           icon={<PlusOutlined />}
@@ -257,14 +313,14 @@ const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
               size="small"
               icon={<CloseOutlined />}
               iconPosition="end"
-              aria-label={`Stop comparing with ${comparison.species} (${presetLabel(comparison.preset)})`}
+              aria-label={`Stop comparing with ${comparison.species} (${PRESETS[comparison.preset].label})`}
               onClick={() =>
                 setComparisons(
                   comparisons.filter(({ key }) => key !== comparison.key),
                 )
               }
             >
-              {`${comparison.species} · ${presetLabel(comparison.preset)}`}
+              {`${comparison.species} · ${PRESETS[comparison.preset].label}`}
             </Button>
           ))}
         </Flex>
@@ -273,7 +329,7 @@ const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
         <Alert
           type="warning"
           showIcon
-          message={`Couldn't load the base stats of ${failed.map((entry) => entry.species).join(', ')}`}
+          message={`Couldn't load the base stats of ${failed.map(({ form }) => form).join(', ')}`}
           action={
             <Button
               size="small"
@@ -302,9 +358,7 @@ const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
           locale={{
             emptyText: <TableEmpty description="No Pokémon to compare" />,
           }}
-          renderItem={(tier) => (
-            <TierRow tier={tier} preset={presets.get(tier.pokemon.key)} />
-          )}
+          renderItem={(tier) => <TierRow tier={tier} />}
         />
       )}
     </Flex>

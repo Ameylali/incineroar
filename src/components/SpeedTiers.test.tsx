@@ -4,28 +4,42 @@ import { PokemonSet } from '../services/pokemon';
 import { StatSystem } from '../types/api';
 import SpeedTiers from './SpeedTiers';
 
-const BASE_STATS: Record<string, [number[], string[]]> = {
+interface MockPokemon {
   // atk, def, spa, spd, spe
-  'flutter mane': [
-    [55, 55, 135, 135, 135],
-    ['ghost', 'fairy'],
-  ],
-  incineroar: [
-    [115, 90, 80, 90, 60],
-    ['fire', 'dark'],
-  ],
-  grimmsnarl: [
-    [120, 65, 95, 75, 60],
-    ['dark', 'fairy'],
-  ],
-  venusaur: [
-    [82, 83, 100, 100, 80],
-    ['grass', 'poison'],
-  ],
-  'landorus-therian': [
-    [145, 90, 105, 80, 91],
-    ['ground', 'flying'],
-  ],
+  stats: number[];
+  types: string[];
+  ability?: string;
+  /** The form PokéAPI gives for the species */
+  form?: string;
+}
+
+const POKEDEX: Record<string, MockPokemon> = {
+  'flutter mane': { stats: [55, 55, 135, 135, 135], types: ['ghost', 'fairy'] },
+  incineroar: { stats: [115, 90, 80, 90, 60], types: ['fire', 'dark'] },
+  grimmsnarl: { stats: [120, 65, 95, 75, 60], types: ['dark', 'fairy'] },
+  venusaur: { stats: [82, 83, 100, 100, 80], types: ['grass', 'poison'] },
+  'venusaur-mega': {
+    stats: [100, 123, 122, 120, 80],
+    types: ['grass', 'poison'],
+    ability: 'thick-fat',
+  },
+  swampert: { stats: [110, 90, 85, 90, 60], types: ['water', 'ground'] },
+  'swampert-mega': {
+    stats: [150, 110, 95, 110, 70],
+    types: ['water', 'ground'],
+    ability: 'swift-swim',
+  },
+  meowstic: {
+    stats: [48, 76, 83, 81, 104],
+    types: ['psychic'],
+    form: 'meowstic-male',
+  },
+  'meowstic-male-mega': { stats: [48, 76, 83, 81, 124], types: ['psychic'] },
+  'terapagos-terastal': { stats: [95, 110, 105, 110, 85], types: ['normal'] },
+  'landorus-therian': {
+    stats: [145, 90, 105, 80, 91],
+    types: ['ground', 'flying'],
+  },
 };
 const STAT_NAMES = [
   'attack',
@@ -39,12 +53,15 @@ const mockRefetch = jest.fn();
 let mockPending: string[] = [];
 const mockQuery = (name: string) => {
   if (mockPending.includes(name)) return { isLoading: true, isError: false };
-  const pokemon = BASE_STATS[name];
+  const pokemon = POKEDEX[name];
   if (!pokemon) return { isError: true, refetch: mockRefetch };
-  const [stats, types] = pokemon;
+  const { stats, types, ability, form = name } = pokemon;
   return {
     isError: false,
     data: {
+      name: form,
+      species: { name },
+      abilities: ability ? [{ ability: { name: ability } }] : [],
       stats: stats.map((base_stat, index) => ({
         base_stat,
         stat: { name: STAT_NAMES[index] },
@@ -61,7 +78,13 @@ jest.mock('../hooks/usePokemonQuery', () => ({
 }));
 jest.mock('../hooks/pokemon-queries', () => ({
   useAllPokemonQuery: () => ({
-    data: ['landorus-incarnate', 'landorus-therian', 'pikachu'],
+    data: [
+      'landorus-incarnate',
+      'landorus-therian',
+      'meowstic-male-mega',
+      'swampert-mega',
+      'venusaur-mega',
+    ],
   }),
 }));
 
@@ -132,6 +155,44 @@ describe('SpeedTiers', () => {
       '136flutter mane×2/3: -1',
       '205flutter mane',
     ]);
+  });
+
+  it("adds a Mega Stone holder's Mega, with the Mega's ability", () => {
+    const { container } = renderTiers([
+      { species: 'swampert', item: 'Swampertite', ability: 'Torrent' },
+      { species: 'flutter mane', item: 'Venusaurite' },
+    ]);
+
+    expect(rows(container)).toEqual([
+      '310flutter mane×2: Tailwind, +2',
+      '180swampertMega×2: Tailwind, +2, Swift Swim',
+      '160swampert×2: Tailwind, +2',
+      '155flutter mane',
+      '90swampertMega',
+      '80swampert',
+    ]);
+  });
+
+  it("finds the Mega of the Pokémon's form, and doesn't tie them", () => {
+    const { container } = renderTiers([
+      { species: 'meowstic', item: 'Meowsticite' },
+      { species: 'venusaur', item: 'Venusaurite' },
+    ]);
+    fireEvent.click(screen.getByText('×2'));
+
+    expect(rows(container)).toEqual([
+      '144meowsticMega',
+      '124meowstic',
+      '100venusaur',
+      '100venusaurMega',
+    ]);
+  });
+
+  it('battles Terapagos in its Terastal Form', () => {
+    const { container } = renderTiers([{ species: 'terapagos' }]);
+    fireEvent.click(screen.getByText('×2'));
+
+    expect(rows(container)).toEqual(['105terapagosTerastal']);
   });
 
   it('flags speed ties between Pokémon', () => {

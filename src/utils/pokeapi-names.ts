@@ -47,3 +47,54 @@ export const toPokeApiName = (species: string) => {
   if (form) return form[1] ?? form[2];
   return PIKACHU_CAP.test(name) ? `${name}-cap` : name;
 };
+
+const MEGA_STONE = /ite(?: ([xyz]))?$/i;
+// Held items whose name ends like a Mega Stone's
+const NOT_MEGA_STONES = /^(?:black augurite|eviolite)$/i;
+
+/**
+ * The PokéAPI names of the Mega a Pokémon holding this item could Mega Evolve
+ * into, its form's first: Meowstic (meowstic-male, of species meowstic)
+ * holding Meowsticite is meowstic-male-mega.
+ */
+export const megaFormNames = (
+  item: string | undefined,
+  pokemon: string,
+  species: string,
+) => {
+  const stone = item && !NOT_MEGA_STONES.test(item) && MEGA_STONE.exec(item);
+  if (!stone) return [];
+  const mega = stone[1] ? `mega-${stone[1].toLowerCase()}` : 'mega';
+  return [...new Set([`${pokemon}-${mega}`, `${species}-${mega}`])];
+};
+
+interface BattleForm {
+  /** Its PokéAPI name */
+  name: string;
+  label: string;
+}
+
+const BATTLE_FORMS: Record<string, BattleForm & { item?: string }> = {
+  terapagos: { name: 'terapagos-terastal', label: 'Terastal' },
+  zacian: { name: 'zacian-crowned', label: 'Crowned', item: 'rusted sword' },
+  zamazenta: {
+    name: 'zamazenta-crowned',
+    label: 'Crowned',
+    item: 'rusted shield',
+  },
+};
+
+/**
+ * The form a Pokémon battles in when it isn't the one its set names, by
+ * PokéAPI name: Terapagos takes its Terastal Form as it enters, and Zacian and
+ * Zamazenta holding their Rusted item are Crowned
+ */
+export const battleForm = (
+  pokemon: string,
+  item?: string,
+): BattleForm | undefined => {
+  const form = BATTLE_FORMS[pokemon];
+  return form && (!form.item || form.item === item?.toLowerCase())
+    ? { name: form.name, label: form.label }
+    : undefined;
+};

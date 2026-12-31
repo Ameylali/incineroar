@@ -1,4 +1,4 @@
-import { toPokeApiName } from './pokeapi-names';
+import { battleForm, megaFormNames, toPokeApiName } from './pokeapi-names';
 
 describe('toPokeApiName', () => {
   it.each([
@@ -45,5 +45,46 @@ describe('toPokeApiName', () => {
 
   it('adds the cap to Pikachu in a cap', () => {
     expect(toPokeApiName('Pikachu-World')).toBe('pikachu-world-cap');
+  });
+});
+
+describe('megaFormNames', () => {
+  it.each([
+    ['Venusaurite', 'venusaur', 'venusaur', ['venusaur-mega']],
+    ['Charizardite X', 'charizard', 'charizard', ['charizard-mega-x']],
+    ['absolite z', 'absol', 'absol', ['absol-mega-z']],
+    [
+      'Meowsticite',
+      'meowstic-male',
+      'meowstic',
+      ['meowstic-male-mega', 'meowstic-mega'],
+    ],
+  ])('names the Megas of %s on %s', (item, pokemon, species, names) => {
+    expect(megaFormNames(item, pokemon, species)).toEqual(names);
+  });
+
+  it.each([undefined, 'Leftovers', 'Eviolite', 'Black Augurite'])(
+    "doesn't Mega Evolve with %s",
+    (item) => {
+      expect(megaFormNames(item, 'scyther', 'scyther')).toEqual([]);
+    },
+  );
+});
+
+describe('battleForm', () => {
+  it.each([
+    ['terapagos', undefined, 'terapagos-terastal'],
+    ['zacian', 'Rusted Sword', 'zacian-crowned'],
+    ['zamazenta', 'Rusted Shield', 'zamazenta-crowned'],
+  ])('battles %s with %s as %s', (pokemon, item, name) => {
+    expect(battleForm(pokemon, item)?.name).toBe(name);
+  });
+
+  it.each([
+    ['zacian', 'Life Orb'],
+    ['zamazenta', undefined],
+    ['incineroar', 'Sitrus Berry'],
+  ])('battles %s with %s as itself', (pokemon, item) => {
+    expect(battleForm(pokemon, item)).toBeUndefined();
   });
 });

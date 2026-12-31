@@ -334,6 +334,8 @@ const modify = (value: number, modifier: number) =>
 export interface SpeedPokemon {
   /** Tells the Pokémon apart when one species shows up twice */
   key: string;
+  /** The key of the Pokémon this is another form of, like its Mega */
+  formOf?: string;
   name: string;
   baseStats: Stats;
   /** Lowercase, as PokéAPI names them */
@@ -341,15 +343,15 @@ export interface SpeedPokemon {
   set: Partial<PokemonSet>;
 }
 
-export interface SpeedTier {
+export interface SpeedTier<P extends SpeedPokemon = SpeedPokemon> {
   key: string;
-  pokemon: SpeedPokemon;
+  pokemon: P;
   speed: number;
   /** Missing for the Pokémon's own Speed */
   group?: SpeedGroup;
   /** The group's modifiers that give this Speed */
   modifiers: SpeedModifier[];
-  /** Another Pokémon has the same Speed */
+  /** Another Pokémon, not another form of it, has the same Speed */
   tie: boolean;
 }
 
@@ -400,8 +402,8 @@ export default class SpeedService {
    * The Pokémon's Speed, and the Speeds the groups give it: the group's
    * modifiers that round to a different Speed get their own tier
    */
-  tiers(pokemon: SpeedPokemon, groups: SpeedGroup[] = []) {
-    const own: Omit<SpeedTier, 'tie'> = {
+  tiers<P extends SpeedPokemon>(pokemon: P, groups: SpeedGroup[] = []) {
+    const own: Omit<SpeedTier<P>, 'tie'> = {
       key: pokemon.key,
       pokemon,
       speed: this.speed(pokemon),
@@ -413,7 +415,7 @@ export default class SpeedService {
         (modifier) => this.speed(pokemon, modifier),
       );
       return [...bySpeed].map(
-        ([speed, modifiers]): Omit<SpeedTier, 'tie'> => ({
+        ([speed, modifiers]): Omit<SpeedTier<P>, 'tie'> => ({
           key: `${pokemon.key}:${group.id}:${speed}`,
           pokemon,
           speed,
@@ -426,15 +428,16 @@ export default class SpeedService {
   }
 
   /** Fastest first, or slowest first under Trick Room */
-  ladder(
-    pokemon: SpeedPokemon[],
+  ladder<P extends SpeedPokemon>(
+    pokemon: P[],
     { groups = [], trickRoom = false }: LadderOptions = {},
-  ): SpeedTier[] {
+  ): SpeedTier<P>[] {
     const tiers = pokemon.flatMap((each) => this.tiers(each, groups));
     const pokemonBySpeed = new Map<number, Set<string>>();
     for (const tier of tiers) {
       const keys = pokemonBySpeed.get(tier.speed) ?? new Set();
-      pokemonBySpeed.set(tier.speed, keys.add(tier.pokemon.key));
+      const { key, formOf = key } = tier.pokemon;
+      pokemonBySpeed.set(tier.speed, keys.add(formOf));
     }
     const tied = new Set(
       [...pokemonBySpeed]

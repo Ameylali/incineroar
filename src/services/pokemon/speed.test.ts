@@ -305,5 +305,17 @@ describe('SpeedService', () => {
 
       expect(ladder.map((tier) => tier.speed)).toEqual([120, 205]);
     });
+
+    it("doesn't tie a Pokémon with its other form", () => {
+      const mega = pokemon('slow-mega', 100, {}, { formOf: 'slow' });
+
+      const ladder = service.ladder([slow, mega]);
+
+      expect(ladder.map((tier) => [tier.speed, tier.tie])).toEqual([
+        [120, false],
+        [120, false],
+      ]);
+      expect(service.ladder([slow, mega, alsoSlow])[1].tie).toBe(true);
+    });
   });
 });

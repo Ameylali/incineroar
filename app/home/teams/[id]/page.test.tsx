@@ -43,8 +43,11 @@ jest.mock('../../../../src/hooks/usePokemonQuery', () => ({
   __esModule: true,
   default: () => ({ data: undefined }),
   usePokemonQueries: (names: string[]) =>
-    names.map(() => ({
+    names.map((name) => ({
       data: {
+        name,
+        species: { name },
+        abilities: [],
         stats: [{ base_stat: 60, stat: { name: 'speed' } }],
         types: [{ type: { name: 'fire' } }],
       },
