@@ -53,6 +53,27 @@ const versions: TeamVersionSummary[] = [
   },
 ];
 
+const record = (wins: number, losses: number) => ({
+  battles: wins + losses,
+  wins,
+  losses,
+  ties: 0,
+});
+
+/** Four versions with enough battles to judge: 40%, 67%, 50% and 50% */
+const judgedVersions: TeamVersionSummary[] = [
+  record(2, 3),
+  record(4, 2),
+  record(3, 3),
+  record(3, 3),
+]
+  .map((versionRecord, index) => ({
+    version: index + 1,
+    isCurrent: index === 3,
+    record: versionRecord,
+  }))
+  .reverse();
+
 const CONFIRM_TITLE = { selector: '.ant-modal-confirm-title' };
 
 const respondWith = (summaries: TeamVersionSummary[]) =>
@@ -145,21 +166,7 @@ describe('TeamVersions', () => {
   });
 
   it('shows how the win rate moved from the version before', async () => {
-    const record = (wins: number, losses: number) => ({
-      battles: wins + losses,
-      wins,
-      losses,
-      ties: 0,
-    });
-    respondWith(
-      [record(2, 3), record(4, 2), record(3, 3), record(3, 3)]
-        .map((versionRecord, index) => ({
-          version: index + 1,
-          isCurrent: index === 3,
-          record: versionRecord,
-        }))
-        .reverse(),
-    );
+    respondWith(judgedVersions);
     renderVersions();
 
     expect((await screen.findByText('+27 pts vs v1')).style.color).toBe(
@@ -169,6 +176,17 @@ describe('TeamVersions', () => {
       'rgb(255, 77, 79)',
     );
     expect(screen.getByText('±0 pts vs v3')).toBeInTheDocument();
+  });
+
+  it('marks the version with the best win rate', async () => {
+    respondWith(judgedVersions);
+    const { container } = renderVersions();
+
+    await screen.findByText('Best');
+    const headers = [...container.querySelectorAll('.ant-collapse-header')];
+    expect(
+      headers.map((header) => header.textContent?.includes('Best')),
+    ).toEqual([false, false, true, false]);
   });
 
   it('explains versions while the team has only one', async () => {

@@ -1,7 +1,21 @@
 'use client';
 
-import { CopyOutlined, HistoryOutlined } from '@ant-design/icons';
-import { Alert, App, Button, Collapse, Empty, Flex, Skeleton, Tag } from 'antd';
+import {
+  CopyOutlined,
+  HistoryOutlined,
+  TrophyOutlined,
+} from '@ant-design/icons';
+import {
+  Alert,
+  App,
+  Button,
+  Collapse,
+  Empty,
+  Flex,
+  Skeleton,
+  Tag,
+  theme,
+} from 'antd';
 import Text from 'antd/es/typography/Text';
 
 import {
@@ -16,6 +30,7 @@ import {
   StatSystem,
   TeamVersionSummary,
 } from '@/src/types/api';
+import { tintedStyle } from '@/src/utils/style';
 
 import { restoreTeamVersion } from '../actions';
 import VersionRecord from './VersionRecord';
@@ -100,6 +115,7 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
   const restore = useRestoreTeamVersionMutation(teamId, restoreTeamVersion);
   const { modal } = App.useApp();
   const copy = useCopyToClipboard();
+  const { token } = theme.useToken();
 
   if (isPending) return <Skeleton active />;
   if (isError) {
@@ -123,6 +139,7 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
   if (!data.length) return <Empty description="No versions yet" />;
 
   const trends = teamVersionService.trends(data);
+  const best = teamVersionService.best(data);
 
   const confirmRestore = (version: number) =>
     void modal.confirm({
@@ -152,6 +169,14 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
             <Flex wrap gap="small" align="center">
               <Text strong>{`v${summary.version}`}</Text>
               {summary.isCurrent && <Tag color="green">Current</Tag>}
+              {summary.version === best && (
+                <Tag
+                  icon={<TrophyOutlined aria-hidden />}
+                  style={tintedStyle(token.colorWarning)}
+                >
+                  Best
+                </Tag>
+              )}
               {summary.createdAt && (
                 <Text type="secondary">
                   {new Date(summary.createdAt).toLocaleDateString()}

@@ -229,3 +229,20 @@ describe('TeamVersionService.trends', () => {
     expect(trends.get(2)).toEqual({ versus: 1, points: 16 });
   });
 });
+
+describe('TeamVersionService.best', () => {
+  it('picks the highest win rate of the versions with enough battles', () => {
+    expect(
+      service.best(summaries(record(3, 2), record(4, 0), record(4, 1))),
+    ).toBe(3);
+  });
+
+  it('breaks ties by battles with a result, then by the newest', () => {
+    expect(service.best(summaries(record(9, 3), record(6, 2)))).toBe(1);
+    expect(service.best(summaries(record(3, 2), record(3, 2)))).toBe(2);
+  });
+
+  it('has none until two versions have enough battles', () => {
+    expect(service.best(summaries(record(5, 0), record(1, 0)))).toBeUndefined();
+  });
+});

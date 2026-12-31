@@ -190,9 +190,7 @@ export class TeamVersionService {
   trends(summaries: TeamVersionSummary[]): Map<number, VersionTrend> {
     const trends = new Map<number, VersionTrend>();
     let previous: { version: number; percent: number } | undefined;
-    for (const { version, record } of [...summaries].reverse()) {
-      const winRate = this.winRate(record);
-      if (winRate === undefined || this.tone(record) === 'small') continue;
+    for (const { version, winRate } of this.judged(summaries).reverse()) {
       const percent = Math.round(winRate * 100);
       if (previous) {
         trends.set(version, {
@@ -203,5 +201,29 @@ export class TeamVersionService {
       previous = { version, percent };
     }
     return trends;
+  }
+
+  /**
+   * The version with the highest win rate of those with enough battles to
+   * judge, once two have them. Ties go to the one with more battles with a
+   * result, then to the newest.
+   */
+  best(summaries: TeamVersionSummary[]): number | undefined {
+    const judged = this.judged(summaries);
+    if (judged.length < 2) return undefined;
+    return judged.sort(
+      (a, b) =>
+        b.winRate - a.winRate || b.decided - a.decided || b.version - a.version,
+    )[0].version;
+  }
+
+  /** The versions with enough battles with a result to judge, as given */
+  private judged(summaries: TeamVersionSummary[]) {
+    return summaries.flatMap(({ version, record }) => {
+      const winRate = this.winRate(record);
+      return winRate === undefined || this.tone(record) === 'small'
+        ? []
+        : [{ version, winRate, decided: decidedBattles(record) }];
+    });
   }
 }
