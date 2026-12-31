@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 
 from playwright.sync_api import Page
@@ -47,3 +48,34 @@ class TeamsPage:
 
     def modal_season_option(self, year: str):
         return self.page.get_by_title(year)
+
+
+class TeamPage:
+    def __init__(self, page: Page):
+        self.page = page
+        self.speed_tiers_tab = page.get_by_role("tab", name="Speed tiers")
+        self.speed_tier_rows = page.get_by_role(
+            "tabpanel", name="Speed tiers"
+        ).get_by_role("listitem")
+        self.trick_room_switch = page.get_by_role(
+            "switch", name="Trick Room: slowest first"
+        )
+        self.compare_select = page.get_by_role(
+            "combobox", name="Pokémon to compare with"
+        )
+        self.compare_button = page.get_by_role("button", name="plus Compare")
+
+    def navigate(self, team_id: str):
+        self.page.goto(f"{NEXT_PUBLIC_APP_URL}/home/teams/{team_id}")
+
+    def speed_group_checkbox(self, label: str):
+        # "×2" alone would also match the "×2/3" group
+        return self.page.get_by_role("checkbox", name=re.compile(f"^{label} "))
+
+    def compare_option(self, species: str):
+        return self.page.get_by_title(species, exact=True)
+
+    def stop_comparing_button(self, species: str, preset: str):
+        return self.page.get_by_role(
+            "button", name=f"Stop comparing with {species} ({preset})"
+        )

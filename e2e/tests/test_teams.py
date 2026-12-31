@@ -6,7 +6,7 @@ from playwright.sync_api import Page, Request, expect
 from src.models.team import Team
 from src.models.user import User
 from src.pages.login import LoginPage
-from src.pages.teams import TeamsPage
+from src.pages.teams import TeamPage, TeamsPage
 from src.util.names import prefixed_name
 from tests.conftest import MakeTeam
 
@@ -145,3 +145,98 @@ class TestTeams:
 
         expect(self.teams_page.copied_message).to_be_visible()
         assert page.evaluate("navigator.clipboard.readText()") == copy_team.data
+
+
+SPEED_TIERS_TEAM = """Garchomp @ Choice Scarf
+Ability: Rough Skin
+Level: 50
+EVs: 252 Spe
+Jolly Nature
+- Protect
+
+Metagross @ Metagrossite
+Ability: Clear Body
+Level: 50
+EVs: 252 Spe
+Jolly Nature
+- Protect"""
+
+
+class TestTeamSpeedTiers:
+    team: Team
+    user: User
+
+    @pytest.fixture(autouse=True, scope="class")
+    def setup_data(self, random_user: User, make_team: MakeTeam):
+        self.__class__.user = random_user
+        self.__class__.team = make_team(
+            self.user,
+            Team(prefixed_name("speed tiers"), 2025, "reg j", SPEED_TIERS_TEAM),
+        )
+
+    @pytest.fixture(autouse=True)
+    def setup(self, page: Page):
+        self.team_page = TeamPage(page)
+        login_page = LoginPage(page)
+        login_page.login(self.user)
+
+        expect(page).to_have_url(re.compile("/home"))
+
+        assert self.team.id is not None
+        self.team_page.navigate(self.team.id)
+        self.team_page.speed_tiers_tab.click()
+
+    def test_speed_tiers(self):
+        # The base stats come from PokéAPI, so the first load can be slow
+        expect(self.team_page.speed_tier_rows).to_have_text(
+            [
+                re.compile(r"^507garchompChoice Scarf×2: Tailwind, \+2$"),
+                re.compile(r"^356metagrossMega×2: Tailwind, \+2$"),
+                re.compile(r"^268metagross×2: Tailwind, \+2$"),
+                re.compile(r"^253garchompChoice Scarf$"),
+                re.compile(r"^178metagrossMega$"),
+                re.compile(r"^134metagross$"),
+            ],
+            timeout=15_000,
+        )
+
+    def test_compare_speed_tiers(self):
+        # Checkbox.Group re-renders a controlled value a render late, too late
+        # for uncheck()'s immediate check
+        x2_checkbox = self.team_page.speed_group_checkbox("×2")
+        x2_checkbox.click()
+        expect(x2_checkbox).not_to_be_checked()
+        self.team_page.compare_select.fill("flutter-mane")
+        self.team_page.compare_option("flutter-mane").click()
+        self.team_page.compare_button.click()
+
+        expect(self.team_page.speed_tier_rows).to_have_text(
+            [
+                re.compile(r"^253garchompChoice Scarf$"),
+                re.compile(r"^205flutter-maneFastest$"),
+                re.compile(r"^178metagrossMega$"),
+                re.compile(r"^134metagross$"),
+            ],
+            timeout=15_000,
+        )
+
+        self.team_page.trick_room_switch.click()
+
+        expect(self.team_page.speed_tier_rows).to_have_text(
+            [
+                re.compile(r"^134metagross$"),
+                re.compile(r"^178metagrossMega$"),
+                re.compile(r"^205flutter-maneFastest$"),
+                re.compile(r"^253garchompChoice Scarf$"),
+            ]
+        )
+
+        self.team_page.stop_comparing_button("flutter-mane", "Fastest").click()
+
+        expect(self.team_page.speed_tier_rows).to_have_text(
+            [
+                re.compile(r"^134metagross$"),
+                re.compile(r"^178metagrossMega$"),
+                re.compile(r"^253garchompChoice Scarf$"),
+            ]
+        )
