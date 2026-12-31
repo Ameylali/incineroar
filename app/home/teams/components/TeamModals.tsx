@@ -1,6 +1,15 @@
 import { PlusCircleOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Form, FormInstance, Input, Modal, Select } from 'antd';
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Form,
+  FormInstance,
+  Input,
+  Modal,
+  Select,
+} from 'antd';
 import { useWatch } from 'antd/es/form/Form';
 import FormItem from 'antd/es/form/FormItem';
 import TextArea from 'antd/es/input/TextArea';
@@ -37,13 +46,15 @@ type TeamFormProps<T extends CreateTeamData | UpdateTeamData> = {
   state: FormActionState<T>;
   isPending: boolean;
   isEdit?: boolean;
+  /** The team as saved, when editing */
+  savedTeam?: Pick<Team, 'data' | 'version'>;
 };
 
 export const TeamForm = <T extends CreateTeamData | UpdateTeamData>(
   props: TeamFormProps<T>,
 ) => {
   const CreateOrUpdateForm = Form<T>;
-  const { state, isPending, initialValues, onFinish } = props;
+  const { state, isPending, initialValues, onFinish, savedTeam } = props;
   const data = useWatch((values: T) => values?.data, props.form);
   const format = useWatch((values: T) => values?.format, props.form);
   const readsStatPoints = useMemo(() => {
@@ -51,6 +62,13 @@ export const TeamForm = <T extends CreateTeamData | UpdateTeamData>(
     const teamService = new TeamService();
     return teamService.statSystem(teamService.parseTeam(data), format) === 'sp';
   }, [data, format]);
+  const changesPaste = useMemo(
+    () =>
+      !!savedTeam &&
+      !!data?.trim() &&
+      !new TeamService().samePaste(data, savedTeam.data),
+    [data, savedTeam],
+  );
   const TeamFormContent = useMemo(
     () => (
       <>
@@ -121,6 +139,18 @@ export const TeamForm = <T extends CreateTeamData | UpdateTeamData>(
         </TeamFormItem>
       )}
       {TeamFormContent}
+      {changesPaste && savedTeam && (
+        <TeamFormItem
+          name="newVersion"
+          label="Version"
+          valuePropName="checked"
+          // unset means a new version, as it does for the server action
+          getValueProps={(value) => ({ checked: value !== false })}
+          extra={`Untick to change v${savedTeam.version} instead, for example to fix a typo.`}
+        >
+          <Checkbox>{`Save as a new version, v${savedTeam.version + 1}`}</Checkbox>
+        </TeamFormItem>
+      )}
     </CreateOrUpdateForm>
   );
 };
@@ -153,7 +183,9 @@ const TeamFormModal = <T extends CreateTeamData | UpdateTeamData>(
       const id = props.team?.id ?? optimisticId();
       const teamService = new TeamService();
       const newVersion =
-        !!props.team && !teamService.samePaste(values.data, props.team.data);
+        !!props.team &&
+        !('newVersion' in values && values.newVersion === false) &&
+        !teamService.samePaste(values.data, props.team.data);
       return optimisticTeam(queryClient, id, {
         ...values,
         id,
@@ -209,6 +241,7 @@ const TeamFormModal = <T extends CreateTeamData | UpdateTeamData>(
         state={state}
         isPending={isPending}
         isEdit={!!props.team}
+        savedTeam={props.team}
       />
     </Modal>
   );
