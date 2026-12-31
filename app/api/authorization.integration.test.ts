@@ -8,6 +8,7 @@ import * as tournamentById from './tournament/[id]/route';
 import * as tournaments from './tournament/route';
 import * as password from './user/me/password/route';
 import * as me from './user/me/route';
+import * as teamRestore from './user/team/[id]/restore/route';
 import * as teamById from './user/team/[id]/route';
 import * as teamVersions from './user/team/[id]/versions/route';
 import * as teams from './user/team/route';
@@ -67,6 +68,10 @@ describe('API authorization', () => {
     ['GET /user/team/[id]', { handler: teamById.GET }],
     ['DELETE /user/team/[id]', { handler: teamById.DELETE, method: 'DELETE' }],
     ['GET /user/team/[id]/versions', { handler: teamVersions.GET }],
+    [
+      'POST /user/team/[id]/restore',
+      { handler: teamRestore.POST, method: 'POST' },
+    ],
     ['GET /user/training', { handler: trainings.GET }],
     ['POST /user/training', { handler: trainings.POST, method: 'POST' }],
     ['GET /user/training/[trainingId]', { handler: trainingById.GET }],
@@ -146,6 +151,15 @@ describe('API authorization', () => {
       [
         404,
         { handler: teamById.DELETE, method: 'DELETE', params: { id: teamId } },
+      ],
+      [
+        404,
+        {
+          handler: teamRestore.POST,
+          method: 'POST',
+          params: { id: teamId },
+          body: { version: 1 },
+        },
       ],
       [
         404,
