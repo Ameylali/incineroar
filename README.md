@@ -7,7 +7,8 @@ A Next.js application for Pokémon competitive battle analysis, team building, a
 - **Team Management**: Create and manage Pokémon competitive teams
 - **Battle Analysis**: Analyze Pokémon battles and performance
 - **Tournament Tracking**: Track tournament participation and results
-- **Training Management**: Manage training sessions and progress
+- **Training Management**: Manage training sessions and progress, importing
+  battles from Showdown replay files or links
 
 ## Prerequisites
 
