@@ -28,8 +28,10 @@ const NO_BATTLES: BattleRecord = { battles: 0, wins: 0, losses: 0, ties: 0 };
 
 const GOOD_WIN_RATE = 0.55;
 const EVEN_WIN_RATE = 0.45;
+/** Records with fewer battles with a result are too small to judge */
+export const MIN_DECIDED_BATTLES = 5;
 
-export type RecordTone = 'none' | 'good' | 'even' | 'bad';
+export type RecordTone = 'none' | 'small' | 'good' | 'even' | 'bad';
 
 /** "252 HP / 4 Atk", leaving out the stats at their default */
 const spread = (stats: StatsTable | undefined, defaultValue: number) =>
@@ -82,6 +84,9 @@ const importSets = (paste: string): ImportedSet[] =>
     });
 
 const speciesId = (set: ImportedSet) => toId(normalizeSpeciesName(set.species));
+
+const decidedBattles = ({ wins, losses, ties }: BattleRecord) =>
+  wins + losses + ties;
 
 export class TeamVersionService {
   /**
@@ -155,15 +160,19 @@ export class TeamVersionService {
   }
 
   /** Wins out of the battles with a result, or undefined when there are none */
-  winRate({ wins, losses, ties }: BattleRecord): number | undefined {
-    const decided = wins + losses + ties;
-    return decided ? wins / decided : undefined;
+  winRate(record: BattleRecord): number | undefined {
+    const decided = decidedBattles(record);
+    return decided ? record.wins / decided : undefined;
   }
 
-  /** How a record reads: good from 55% wins, even from 45%, bad below */
+  /**
+   * How a record reads: good from 55% wins, even from 45%, bad below, or
+   * small with too few battles with a result to judge.
+   */
   tone(record: BattleRecord): RecordTone {
     const winRate = this.winRate(record);
     if (winRate === undefined) return 'none';
+    if (decidedBattles(record) < MIN_DECIDED_BATTLES) return 'small';
     if (winRate >= GOOD_WIN_RATE) return 'good';
     return winRate >= EVEN_WIN_RATE ? 'even' : 'bad';
   }

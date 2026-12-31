@@ -188,6 +188,13 @@ describe('TeamVersionService.tone', () => {
     expect(service.tone(record(4, 6))).toBe('bad');
   });
 
+  it('reads fewer than 5 battles with a result as too small to judge', () => {
+    expect(service.tone({ battles: 6, wins: 4, losses: 0, ties: 0 })).toBe(
+      'small',
+    );
+    expect(service.tone(record(4, 0, 1))).toBe('good');
+  });
+
   it('has no tone without results', () => {
     expect(service.tone({ battles: 2, wins: 0, losses: 0, ties: 0 })).toBe(
       'none',

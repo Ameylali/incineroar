@@ -36,7 +36,7 @@ const versions: TeamVersionSummary[] = [
       },
       { species: 'Amoonguss', change: 'added', fields: [] },
     ],
-    record: { battles: 5, wins: 2, losses: 1, ties: 1 },
+    record: { battles: 6, wins: 3, losses: 2, ties: 1 },
   },
   {
     version: 2,
@@ -106,7 +106,8 @@ describe('TeamVersions', () => {
     ).toEqual(['v3', 'v2', 'v1']);
     // an even record, in the tie color
     expect(screen.getByText('50% wins').style.color).toBe('rgb(250, 173, 20)');
-    expect(screen.getByText('2W 1L 1T · 5 battles')).toBeInTheDocument();
+    expect(screen.getByText('3W 2L 1T · 6 battles')).toBeInTheDocument();
+    expect(screen.queryByText('small sample')).not.toBeInTheDocument();
     expect(screen.getByText('No battles')).toBeInTheDocument();
     expect(screen.getByText('2 battles, no results yet')).toBeInTheDocument();
     // the newest starts open
@@ -123,6 +124,24 @@ describe('TeamVersions', () => {
     expect(
       await screen.findByText('This paste is no longer kept, only its record.'),
     ).toBeInTheDocument();
+  });
+
+  it('greys out a win rate from fewer than 5 battles with a result', async () => {
+    respondWith([
+      {
+        version: 1,
+        isCurrent: true,
+        data: SUN,
+        createdAt: '2026-02-01T00:00:00.000Z',
+        record: { battles: 4, wins: 3, losses: 1, ties: 0 },
+      },
+    ]);
+    renderVersions();
+
+    expect((await screen.findByText('75% wins')).style.color).toBe(
+      'rgb(183, 174, 194)',
+    );
+    expect(screen.getByText('small sample')).toBeInTheDocument();
   });
 
   it('explains versions while the team has only one', async () => {

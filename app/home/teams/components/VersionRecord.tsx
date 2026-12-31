@@ -20,6 +20,7 @@ export const useToneColor = () => {
     good: token.colorChartWin,
     even: token.colorChartTie,
     bad: token.colorChartLose,
+    small: token.colorTextSecondary,
     none: token.colorTextSecondary,
   };
   return (tone: RecordTone) => colors[tone];
@@ -61,6 +62,11 @@ const VersionRecord = ({ record }: { record: BattleRecord }) => {
       <Text type="secondary">
         {`${wins}W ${losses}L${ties ? ` ${ties}T` : ''} · ${battlesText(battles)}`}
       </Text>
+      {teamVersionService.tone(record) === 'small' && (
+        <Text type="secondary" italic>
+          small sample
+        </Text>
+      )}
     </Flex>
   );
 };
