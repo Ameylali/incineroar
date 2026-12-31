@@ -63,6 +63,9 @@ class TeamPage:
             "combobox", name="Pokémon to compare with"
         )
         self.compare_button = page.get_by_role("button", name="plus Compare")
+        self.other_format_select = page.get_by_role(
+            "combobox", name="Another format"
+        )
 
     def navigate(self, team_id: str):
         self.page.goto(f"{NEXT_PUBLIC_APP_URL}/home/teams/{team_id}")
@@ -77,6 +80,9 @@ class TeamPage:
 
     def compare_option(self, species: str):
         return self.page.get_by_title(species, exact=True)
+
+    def other_format_option(self, label: str):
+        return self.page.get_by_title(label, exact=True)
 
     def stop_comparing_button(self, species: str, preset: str):
         return self.page.get_by_role(

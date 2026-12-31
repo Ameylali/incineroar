@@ -201,11 +201,29 @@ SPEED_TIERS_TOURNAMENT = """[
 ]"""
 
 
+OTHER_FORMAT_TOURNAMENT = """[
+  {
+    "name": "player 1",
+    "decklist": [
+      {
+        "id": "641",
+        "name": "Tornadus",
+        "teratype": "Ghost",
+        "ability": "Prankster",
+        "item": "Choice Scarf",
+        "badges": ["Tailwind"]
+      }
+    ]
+  }
+]"""
+
+
 class TestTeamSpeedTiers:
     team: Team
     user: User
-    # Only this run's tournament is in it, so its top 50 is known
+    # Only this run's tournaments are in them, so their top 50 is known
     format: str
+    other_format: str
 
     @pytest.fixture(autouse=True, scope="class")
     def setup_data(
@@ -217,6 +235,7 @@ class TestTeamSpeedTiers:
     ):
         self.__class__.user = random_user
         self.__class__.format = prefixed_name("speed")
+        self.__class__.other_format = prefixed_name("other speed")
         make_tournament(
             random_admin,
             Tournament(
@@ -224,6 +243,16 @@ class TestTeamSpeedTiers:
                 2025,
                 self.format,
                 SPEED_TIERS_TOURNAMENT,
+                source="pokedata",
+            ),
+        )
+        make_tournament(
+            random_admin,
+            Tournament(
+                prefixed_name("other speed tiers"),
+                2025,
+                self.other_format,
+                OTHER_FORMAT_TOURNAMENT,
                 source="pokedata",
             ),
         )
@@ -308,7 +337,9 @@ class TestTeamSpeedTiers:
         self.team_page.top_50_button(self.format).click()
 
         expect(
-            page.get_by_text("The 2 most used Pokémon on 2 teams from 1 tournament")
+            page.get_by_text(
+                f"The 2 most used Pokémon in {self.format} on 2 teams from 1 tournament"
+            )
         ).to_be_visible()
         # Booster Energy only activates Protosynthesis, so it's no build.
         # Tournaments name Pokémon as PokéAPI does
@@ -328,3 +359,34 @@ class TestTeamSpeedTiers:
             ],
             timeout=15_000,
         )
+
+    def test_compare_with_top_50_of_another_format(self, page: Page):
+        for side in ("your team", "others"):
+            x2_checkbox = self.team_page.speed_group_checkbox("×2", side)
+            x2_checkbox.click()
+            expect(x2_checkbox).not_to_be_checked()
+        self.team_page.other_format_select.fill(self.other_format)
+        self.team_page.other_format_option(
+            f"{self.other_format} · 1 tournament"
+        ).click()
+        self.team_page.top_50_button(self.other_format).click()
+
+        expect(
+            page.get_by_text(
+                f"The 1 most used Pokémon in {self.other_format} on 1 team from 1 tournament"
+            )
+        ).to_be_visible()
+        # Its rows are tagged with the format
+        other_format = re.escape(self.other_format)
+        expect(self.team_page.speed_tier_rows).to_have_text(
+            [
+                re.compile(
+                    rf"^268tornadus-incarnateFastest{other_format}100% of teamsChoice Scarf$"
+                ),
+                re.compile(r"^253garchompYour teamChoice Scarf$"),
+                re.compile(r"^178metagrossYour teamMega$"),
+                re.compile(r"^134metagrossYour team$"),
+            ],
+            timeout=15_000,
+        )
+        expect(self.team_page.top_50_button(self.other_format)).to_be_disabled()
