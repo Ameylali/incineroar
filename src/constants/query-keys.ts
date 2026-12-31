@@ -19,6 +19,7 @@ export const MetagameKeys = {
     params ? (['tournaments', params] as const) : (['tournaments'] as const),
   tournament: (id: string) => ['tournament', id] as const,
   usage: (format: string) => ['format-usage', format] as const,
+  formats: () => ['tournament-formats'] as const,
 };
 
 export const TrainingKeys = {

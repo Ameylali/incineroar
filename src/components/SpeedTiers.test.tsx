@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import { PokemonSet } from '../services/pokemon';
 import { StatSystem } from '../types/api';
-import { GET_FORMAT_USAGE } from '../types/endpoints';
+import { GET_FORMAT_USAGE, GET_TOURNAMENT_FORMATS } from '../types/endpoints';
 import SpeedTiers from './SpeedTiers';
 
 interface MockPokemon {
@@ -90,19 +90,33 @@ jest.mock('../hooks/pokemon-queries', () => ({
   }),
 }));
 
-const mockUsageRefetch = jest.fn();
-let mockUsage: {
+interface MockUsage {
   data?: GET_FORMAT_USAGE;
   isError?: boolean;
   isFetching?: boolean;
+}
+const mockUsageRefetch = jest.fn();
+// Every format's ranking, unless it has its own
+let mockUsage: MockUsage = {};
+let mockUsageByFormat: Record<string, MockUsage> = {};
+const mockUsageQueries = jest.fn((formats: string[]) =>
+  formats.map((format) => ({
+    refetch: mockUsageRefetch,
+    ...(mockUsageByFormat[format] ?? mockUsage),
+  })),
+);
+const mockFormatsRefetch = jest.fn();
+let mockFormats: {
+  data?: GET_TOURNAMENT_FORMATS;
+  isLoading?: boolean;
+  isError?: boolean;
 } = {};
-const mockUsageQuery = jest.fn((format: string, enabled: boolean) => ({
-  refetch: mockUsageRefetch,
-  ...(enabled ? mockUsage : {}),
-}));
 jest.mock('../hooks/tournament-queries', () => ({
-  useFormatUsageQuery: (format: string, enabled: boolean) =>
-    mockUsageQuery(format, enabled),
+  useFormatUsageQueries: (formats: string[]) => mockUsageQueries(formats),
+  useTournamentFormatsQuery: () => ({
+    refetch: mockFormatsRefetch,
+    ...mockFormats,
+  }),
 }));
 
 const USAGE: GET_FORMAT_USAGE = {
@@ -119,6 +133,14 @@ const USAGE: GET_FORMAT_USAGE = {
       usage: 0.2,
       builds: [{ item: 'Venusaurite', ability: 'Chlorophyll', share: 1 }],
     },
+  ],
+};
+
+const FORMATS: GET_TOURNAMENT_FORMATS = {
+  formats: [
+    { format: 'Regulation Set M-D', tournaments: 3 },
+    { format: 'Reg I', tournaments: 12 },
+    { format: 'Reg H', tournaments: 1 },
   ],
 };
 
@@ -157,6 +179,8 @@ describe('SpeedTiers', () => {
   beforeEach(() => {
     mockPending = [];
     mockUsage = { data: USAGE };
+    mockUsageByFormat = {};
+    mockFormats = { data: FORMATS };
   });
 
   it('lists the team fastest first, under Tailwind too', () => {
@@ -342,13 +366,15 @@ describe('SpeedTiers', () => {
   it('compares with the most used builds of the top 50, until removed', () => {
     const { container } = renderTiers([{ species: 'incineroar' }]);
     withoutModifiers();
-    expect(mockUsageQuery).not.toHaveBeenCalledWith('reg m-d', true);
+    expect(mockUsageQueries).toHaveBeenLastCalledWith([]);
 
     fireEvent.click(screen.getByText('Top 50 of reg m-d'));
 
-    expect(mockUsageQuery).toHaveBeenLastCalledWith('reg m-d', true);
+    expect(mockUsageQueries).toHaveBeenLastCalledWith(['reg m-d']);
     expect(
-      screen.getByText('The 2 most used Pokémon on 10 teams from 1 tournament'),
+      screen.getByText(
+        'The 2 most used Pokémon in reg m-d on 10 teams from 1 tournament',
+      ),
     ).toBeInTheDocument();
     // Its Mega has its own ability, and keeps neither it nor the Mega Stone
     expect(rows(container)).toEqual([
@@ -471,6 +497,109 @@ describe('SpeedTiers', () => {
     expect(screen.getByText('Top 50 of reg m-d').closest('button')).toHaveClass(
       'ant-btn-loading',
     );
+  });
+
+  it("compares with another format's top 50, tagged with it", () => {
+    mockUsageByFormat = {
+      'Reg I': {
+        data: {
+          tournaments: 12,
+          teams: 300,
+          pokemon: [
+            { species: 'flutter mane', usage: 0.4, builds: [{ share: 1 }] },
+            { species: 'hawlucha', usage: 0.1, builds: [] },
+          ],
+        },
+      },
+    };
+    const { container } = renderTiers([{ species: 'grimmsnarl' }]);
+    withoutModifiers();
+    expect(
+      screen.getByText('Top 50 of another format').closest('button'),
+    ).toBeDisabled();
+
+    fireEvent.click(screen.getByText('Top 50 of reg m-d'));
+    choose('Another format', 'Reg I · 12 tournaments');
+    fireEvent.click(screen.getByText('Top 50 of Reg I'));
+
+    expect(mockUsageQueries).toHaveBeenLastCalledWith(['reg m-d', 'Reg I']);
+    expect(
+      screen.getByText('Top 50 of Reg I').closest('button'),
+    ).toBeDisabled();
+    // Each format's summary, then its note
+    expect(
+      [...container.querySelectorAll('.ant-typography-secondary')]
+        .map((text) => text.textContent)
+        .filter((text) => /^(The|Not listed)/.test(text)),
+    ).toEqual([
+      'The 2 most used Pokémon in reg m-d on 10 teams from 1 tournament',
+      'The 2 most used Pokémon in Reg I on 300 teams from 12 tournaments',
+      'Not listed, as no build is on 25% of its sets: hawlucha',
+    ]);
+    // The same Pokémon in two formats doesn't tie with itself
+    expect(rows(container)).toEqual([
+      '307flutter maneFastest20% of teamsChoice Scarf',
+      '205flutter maneFastest30% of teams',
+      '205flutter maneFastestReg I40% of teams',
+      '145venusaurFastestChlorophyllVenusaurite20% of teams',
+      '145venusaurMegaFastest20% of teams',
+      '80grimmsnarlYour team',
+    ]);
+
+    fireEvent.click(
+      screen.getByLabelText(
+        'Stop comparing with the top 50 of Reg I (Fastest)',
+      ),
+    );
+
+    expect(rows(container)).toHaveLength(5);
+    expect(
+      screen.getByText('Top 50 of Reg I').closest('button'),
+    ).not.toBeDisabled();
+  });
+
+  it("offers every other format, but not the team's however it's typed", () => {
+    renderTiers([]);
+
+    fireEvent.mouseDown(
+      screen.getByLabelText('Another format', { selector: 'input' }),
+    );
+
+    expect(
+      [...document.querySelectorAll('.ant-select-item-option-content')].map(
+        (option) => option.textContent,
+      ),
+    ).toEqual(['Reg I · 12 tournaments', 'Reg H · 1 tournament']);
+  });
+
+  it.each([
+    [{ isLoading: true }, 'Loading formats…'],
+    [
+      { data: { formats: FORMATS.formats.slice(0, 1) } },
+      'No other format has tournament teams',
+    ],
+  ])('says when there are no other formats to offer (%p)', (formats, text) => {
+    mockFormats = formats;
+    renderTiers([]);
+
+    fireEvent.mouseDown(
+      screen.getByLabelText('Another format', { selector: 'input' }),
+    );
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it('retries the formats when they fail to load', () => {
+    mockFormats = { isError: true };
+    renderTiers([]);
+
+    fireEvent.mouseDown(
+      screen.getByLabelText('Another format', { selector: 'input' }),
+    );
+    expect(screen.getByText("Couldn't load the formats")).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Retry'));
+
+    expect(mockFormatsRefetch).toHaveBeenCalledTimes(1);
   });
 
   it('lists the Pokémon it found and retries the others', () => {

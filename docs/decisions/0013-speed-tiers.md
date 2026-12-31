@@ -63,6 +63,15 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
     ranks them itself. Its answer is cached for an hour per format with
     `unstable_cache`, so a new tournament can take that long to show. The tab
     asks for it only when the player does.
+  - The top 50 of another format can be added alongside, to prepare for the
+    next regulation or to see how a format's ranking differs from the last.
+    Its rows are tagged with the format, and its summary names it. The same
+    Pokémon in two formats never ties with itself.
+  - The formats offered are those of the stored tournaments, grouped as above
+    and named by their most common spelling, leaving out the team's. They
+    come from `GET /api/tournament/formats`, the latest season's first, then
+    the most played. Listing them reads every tournament, so the list is
+    cached for an hour too.
 - Once others are listed, the team's rows have a tinted background, a left
   accent, a bold name and a "Your team" tag, so colour isn't the only cue.
 - Forms are the ones the Pokémon battles in:

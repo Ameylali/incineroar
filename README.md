@@ -6,7 +6,7 @@ A Next.js application for Pokémon competitive battle analysis, team building, a
 
 - **Team Management**: Create and manage Pokémon competitive teams, and see
   their speed tiers under Tailwind, Trick Room, boosts, items and abilities,
-  against any Pokémon or the most used ones in their format
+  against any Pokémon or the most used ones in their format or another
 - **Battle Analysis**: Analyze Pokémon battles and performance
 - **Tournament Tracking**: Track tournament participation and results
 - **Training Management**: Manage training sessions and progress, importing

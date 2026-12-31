@@ -6,7 +6,8 @@ import { PropsWithChildren, Suspense } from 'react';
 
 import {
   useDeleteTournamentMutation,
-  useFormatUsageQuery,
+  useFormatUsageQueries,
+  useTournamentFormatsQuery,
   useTournamentsQuery,
 } from './tournament-queries';
 import {
@@ -118,22 +119,41 @@ describe('query hooks', () => {
     });
   });
 
-  describe('useFormatUsageQuery', () => {
-    it('asks for the format once enabled', async () => {
+  describe('useFormatUsageQueries', () => {
+    it('asks for the ranking of each format added', async () => {
       const usage = { tournaments: 1, teams: 1, pokemon: [] };
       const get = jest.spyOn(axios, 'get').mockResolvedValue({ data: usage });
       const { result, rerender } = renderHook(
-        ({ enabled }) => useFormatUsageQuery('reg m-d', enabled),
-        { wrapper: Wrapper, initialProps: { enabled: false } },
+        ({ formats }) => useFormatUsageQueries(formats),
+        { wrapper: Wrapper, initialProps: { formats: [] as string[] } },
       );
-      expect(get).not.toHaveBeenCalled();
+      expect(result.current).toEqual([]);
 
-      rerender({ enabled: true });
+      rerender({ formats: ['reg m-d', 'Reg I'] });
 
-      await waitFor(() => expect(result.current.data).toEqual(usage));
+      await waitFor(() =>
+        expect(result.current.map(({ data }) => data)).toEqual([usage, usage]),
+      );
+      expect(get).toHaveBeenCalledTimes(2);
       expect(get).toHaveBeenCalledWith('/api/tournament/usage', {
         params: { format: 'reg m-d' },
       });
+      expect(get).toHaveBeenCalledWith('/api/tournament/usage', {
+        params: { format: 'Reg I' },
+      });
+    });
+  });
+
+  describe('useTournamentFormatsQuery', () => {
+    it('asks for the formats tournaments were played in', async () => {
+      const formats = { formats: [{ format: 'Reg I', tournaments: 2 }] };
+      const get = jest.spyOn(axios, 'get').mockResolvedValue({ data: formats });
+      const { result } = renderHook(() => useTournamentFormatsQuery(), {
+        wrapper: Wrapper,
+      });
+
+      await waitFor(() => expect(result.current.data).toEqual(formats));
+      expect(get).toHaveBeenCalledWith('/api/tournament/formats');
     });
   });
 

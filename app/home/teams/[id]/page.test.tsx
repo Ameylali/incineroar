@@ -57,7 +57,8 @@ jest.mock('../../../../src/hooks/pokemon-queries', () => ({
   useAllPokemonQuery: () => ({ data: [] }),
 }));
 jest.mock('../../../../src/hooks/tournament-queries', () => ({
-  useFormatUsageQuery: () => ({ data: undefined }),
+  useFormatUsageQueries: () => [],
+  useTournamentFormatsQuery: () => ({ data: undefined }),
 }));
 jest.mock('../../../../src/hooks/useItemQuery', () => ({
   __esModule: true,
