@@ -178,6 +178,8 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
         />
       )}
       <Collapse
+        // opens the newest version again once a new one is saved
+        key={data[0].version}
         defaultActiveKey={[String(data[0].version)]}
         items={data.map((summary) => ({
           key: String(summary.version),

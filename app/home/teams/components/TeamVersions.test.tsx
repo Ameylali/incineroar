@@ -174,6 +174,27 @@ describe('TeamVersions', () => {
     jest.mocked(restoreTeamVersion).mockResolvedValue({ success: true });
     respondWith(versions);
     renderVersions();
+    await screen.findByText('Current');
+    respondWith([
+      {
+        version: 4,
+        isCurrent: true,
+        data: versions[1].data,
+        createdAt: '2026-02-04T00:00:00.000Z',
+        changes: [
+          {
+            species: 'Incineroar',
+            change: 'changed',
+            fields: [
+              { field: 'item', from: 'Sitrus Berry', to: 'Safety Goggles' },
+            ],
+          },
+        ],
+        record: NO_BATTLES,
+      },
+      { ...versions[0], isCurrent: false },
+      ...versions.slice(1),
+    ]);
 
     await restore(2);
 
@@ -185,6 +206,11 @@ describe('TeamVersions', () => {
       version: 2,
     });
     await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    // only the new current version is open
+    expect(
+      await screen.findByText('Item: Sitrus Berry → Safety Goggles'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Same sets as v1')).toBeNull();
   });
 
   it('says why a version could not be restored', async () => {
