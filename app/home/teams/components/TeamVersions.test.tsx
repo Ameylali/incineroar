@@ -144,6 +144,33 @@ describe('TeamVersions', () => {
     expect(screen.getByText('small sample')).toBeInTheDocument();
   });
 
+  it('shows how the win rate moved from the version before', async () => {
+    const record = (wins: number, losses: number) => ({
+      battles: wins + losses,
+      wins,
+      losses,
+      ties: 0,
+    });
+    respondWith(
+      [record(2, 3), record(4, 2), record(3, 3), record(3, 3)]
+        .map((versionRecord, index) => ({
+          version: index + 1,
+          isCurrent: index === 3,
+          record: versionRecord,
+        }))
+        .reverse(),
+    );
+    renderVersions();
+
+    expect((await screen.findByText('+27 pts vs v1')).style.color).toBe(
+      'rgb(82, 196, 26)',
+    );
+    expect(screen.getByText('−17 pts vs v2').style.color).toBe(
+      'rgb(255, 77, 79)',
+    );
+    expect(screen.getByText('±0 pts vs v3')).toBeInTheDocument();
+  });
+
   it('explains versions while the team has only one', async () => {
     respondWith([
       {

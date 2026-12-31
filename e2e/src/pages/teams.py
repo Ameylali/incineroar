@@ -68,12 +68,16 @@ class TeamPage:
     def navigate(self, team_id: str):
         self.page.goto(f"{NEXT_PUBLIC_APP_URL}/home/teams/{team_id}")
 
-    def version_header(self, version: int):
-        return self.versions_panel.get_by_role(
-            "button", name=re.compile(rf"\bv{version}\b")
+    def _header(self, version: int):
+        # The exact label, as headers also name other versions ("+5 pts vs v1")
+        return self.page.locator(".ant-collapse-header").filter(
+            has=self.page.get_by_text(f"v{version}", exact=True)
         )
+
+    def version_header(self, version: int):
+        return self.versions_panel.locator(self._header(version))
 
     def version(self, version: int):
         return self.versions_panel.locator(".ant-collapse-item").filter(
-            has=self.page.get_by_role("button", name=re.compile(rf"\bv{version}\b"))
+            has=self._header(version)
         )

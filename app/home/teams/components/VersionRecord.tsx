@@ -1,3 +1,8 @@
+import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  MinusOutlined,
+} from '@ant-design/icons';
 import { Flex, Tag, theme } from 'antd';
 import Text from 'antd/es/typography/Text';
 
@@ -5,6 +10,7 @@ import ResultsBar from '@/src/components/ResultsBar';
 import {
   RecordTone,
   TeamVersionService,
+  VersionTrend,
 } from '@/src/services/pokemon/team-versions';
 import { BattleRecord } from '@/src/types/api';
 import { tintedStyle } from '@/src/utils/style';
@@ -40,8 +46,30 @@ export const WinRateTag = ({ record }: { record: BattleRecord }) => {
   );
 };
 
+/** "+12 pts vs v2", green when the win rate went up and red when down */
+const Trend = ({ trend: { versus, points } }: { trend: VersionTrend }) => {
+  const { token } = theme.useToken();
+  const [Icon, color, sign] =
+    points > 0
+      ? [ArrowUpOutlined, token.colorChartWin, '+']
+      : points < 0
+        ? [ArrowDownOutlined, token.colorChartLose, '−']
+        : [MinusOutlined, token.colorTextSecondary, '±'];
+  return (
+    <Text style={{ color }}>
+      <Icon aria-hidden />
+      {` ${sign}${Math.abs(points)} pts vs v${versus}`}
+    </Text>
+  );
+};
+
+interface VersionRecordProps {
+  record: BattleRecord;
+  trend?: VersionTrend;
+}
+
 /** The record of a version: a results bar, its win rate and the counts */
-const VersionRecord = ({ record }: { record: BattleRecord }) => {
+const VersionRecord = ({ record, trend }: VersionRecordProps) => {
   const { battles, wins, losses, ties } = record;
   if (!battles) return <Text type="secondary">No battles</Text>;
   if (teamVersionService.winRate(record) === undefined) {
@@ -67,6 +95,7 @@ const VersionRecord = ({ record }: { record: BattleRecord }) => {
           small sample
         </Text>
       )}
+      {trend && <Trend trend={trend} />}
     </Flex>
   );
 };

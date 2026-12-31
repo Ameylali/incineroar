@@ -9,6 +9,7 @@ import {
   useTeamVersionsQuery,
 } from '@/src/hooks/team-queries';
 import useCopyToClipboard from '@/src/hooks/useCopyToClipboard';
+import { TeamVersionService } from '@/src/services/pokemon/team-versions';
 import {
   PokemonChange,
   SetChange,
@@ -18,6 +19,8 @@ import {
 
 import { restoreTeamVersion } from '../actions';
 import VersionRecord from './VersionRecord';
+
+const teamVersionService = new TeamVersionService();
 
 const FIELD_LABELS: Record<SetChange['field'], string> = {
   item: 'Item',
@@ -119,6 +122,8 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
   }
   if (!data.length) return <Empty description="No versions yet" />;
 
+  const trends = teamVersionService.trends(data);
+
   const confirmRestore = (version: number) =>
     void modal.confirm({
       title: `Restore v${version}?`,
@@ -152,7 +157,10 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
                   {new Date(summary.createdAt).toLocaleDateString()}
                 </Text>
               )}
-              <VersionRecord record={summary.record} />
+              <VersionRecord
+                record={summary.record}
+                trend={trends.get(summary.version)}
+              />
             </Flex>
           ),
           children: (

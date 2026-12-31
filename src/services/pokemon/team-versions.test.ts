@@ -1,4 +1,4 @@
-import { TeamVersion } from '@/src/types/api';
+import { BattleRecord, TeamVersion, TeamVersionSummary } from '@/src/types/api';
 
 import { TeamVersionService } from './team-versions';
 
@@ -29,6 +29,23 @@ const version = (number: number, data: string): TeamVersion => ({
   data,
   createdAt: `2025-01-0${number}T00:00:00.000Z`,
 });
+
+const record = (wins: number, losses: number, ties = 0): BattleRecord => ({
+  battles: wins + losses + ties,
+  wins,
+  losses,
+  ties,
+});
+
+/** A version's summary, newest first as the service gives them */
+const summaries = (...records: BattleRecord[]): TeamVersionSummary[] =>
+  records
+    .map((versionRecord, index) => ({
+      version: index + 1,
+      isCurrent: index === records.length - 1,
+      record: versionRecord,
+    }))
+    .reverse();
 
 describe('TeamVersionService.changes', () => {
   it('lists what changed in a set kept on the team', () => {
@@ -174,13 +191,6 @@ describe('TeamVersionService.winRate', () => {
 });
 
 describe('TeamVersionService.tone', () => {
-  const record = (wins: number, losses: number, ties = 0) => ({
-    battles: wins + losses + ties,
-    wins,
-    losses,
-    ties,
-  });
-
   it('reads 55% wins and up as good, 45% as even, and less as bad', () => {
     expect(service.tone(record(11, 9))).toBe('good');
     expect(service.tone(record(9, 10, 1))).toBe('even');
@@ -199,5 +209,23 @@ describe('TeamVersionService.tone', () => {
     expect(service.tone({ battles: 2, wins: 0, losses: 0, ties: 0 })).toBe(
       'none',
     );
+  });
+});
+
+describe('TeamVersionService.trends', () => {
+  it('compares each version with the last one before it with enough battles', () => {
+    const trends = service.trends(
+      summaries(record(2, 3), record(3, 0), record(0, 0), record(5, 1)),
+    );
+
+    // v2 and v3 have too few battles: v4 is compared with v1
+    expect([...trends]).toEqual([[4, { versus: 1, points: 43 }]]);
+  });
+
+  it('counts the points between the win rates as shown, rounded', () => {
+    const trends = service.trends(summaries(record(1, 2, 3), record(2, 1, 3)));
+
+    // 17% and 33%, not the 16.7 points between 1/6 and 2/6
+    expect(trends.get(2)).toEqual({ versus: 1, points: 16 });
   });
 });

@@ -33,6 +33,12 @@ export const MIN_DECIDED_BATTLES = 5;
 
 export type RecordTone = 'none' | 'small' | 'good' | 'even' | 'bad';
 
+/** How a version's win rate moved from an earlier one, in points */
+export interface VersionTrend {
+  versus: number;
+  points: number;
+}
+
 /** "252 HP / 4 Atk", leaving out the stats at their default */
 const spread = (stats: StatsTable | undefined, defaultValue: number) =>
   STAT_LABELS.filter(([stat]) => stats && stats[stat] !== defaultValue)
@@ -175,5 +181,27 @@ export class TeamVersionService {
     if (decidedBattles(record) < MIN_DECIDED_BATTLES) return 'small';
     if (winRate >= GOOD_WIN_RATE) return 'good';
     return winRate >= EVEN_WIN_RATE ? 'even' : 'bad';
+  }
+
+  /**
+   * The trend of each version with enough battles to judge, against the
+   * nearest older one that has them too, in the rounded points shown.
+   */
+  trends(summaries: TeamVersionSummary[]): Map<number, VersionTrend> {
+    const trends = new Map<number, VersionTrend>();
+    let previous: { version: number; percent: number } | undefined;
+    for (const { version, record } of [...summaries].reverse()) {
+      const winRate = this.winRate(record);
+      if (winRate === undefined || this.tone(record) === 'small') continue;
+      const percent = Math.round(winRate * 100);
+      if (previous) {
+        trends.set(version, {
+          versus: previous.version,
+          points: percent - previous.percent,
+        });
+      }
+      previous = { version, percent };
+    }
+    return trends;
   }
 }
