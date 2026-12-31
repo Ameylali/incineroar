@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
 
+import { UserKeys } from '@/src/constants/query-keys';
 import { StatSystem, TeamVersionSummary } from '@/src/types/api';
 
 import { restoreTeamVersion } from '../actions';
@@ -60,13 +61,14 @@ const renderVersions = (statSystem: StatSystem = 'evs') => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  const result = render(
     <QueryClientProvider client={client}>
       <App>
         <TeamVersions teamId="team-1" statSystem={statSystem} />
       </App>
     </QueryClientProvider>,
   );
+  return { ...result, client };
 };
 
 const restore = async (version: number) => {
@@ -228,5 +230,63 @@ describe('TeamVersions', () => {
     expect(
       await screen.findByText('Team version not found'),
     ).toBeInTheDocument();
+    // the versions are read again, in case the team changed meanwhile
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+  });
+
+  it('says a version could not be restored when the server gives no reason', async () => {
+    jest.mocked(restoreTeamVersion).mockResolvedValue({
+      success: false,
+      data: { id: 'team-1', version: 2 },
+    });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    respondWith(versions);
+    renderVersions();
+
+    await restore(2);
+
+    expect(
+      await screen.findByText('Could not restore this version. Try again'),
+    ).toBeInTheDocument();
+  });
+
+  it('refreshes the team and the user, not other teams, once restored', async () => {
+    jest.mocked(restoreTeamVersion).mockResolvedValue({ success: true });
+    respondWith(versions);
+    const { client } = renderVersions();
+    for (const key of [
+      UserKeys.team('team-1'),
+      UserKeys.team('team-2'),
+      UserKeys.me(),
+    ]) {
+      client.setQueryData(key, {});
+    }
+
+    await restore(2);
+
+    await waitFor(() =>
+      expect(client.getQueryState(UserKeys.me())?.isInvalidated).toBe(true),
+    );
+    expect(client.getQueryState(UserKeys.team('team-1'))?.isInvalidated).toBe(
+      true,
+    );
+    expect(client.getQueryState(UserKeys.team('team-2'))?.isInvalidated).toBe(
+      false,
+    );
+  });
+
+  it('disables restoring while a version is being restored', async () => {
+    jest.mocked(restoreTeamVersion).mockReturnValue(new Promise(() => {}));
+    respondWith(versions);
+    renderVersions();
+
+    await restore(2);
+
+    await waitFor(() =>
+      expect(screen.getByText('Restore').closest('button')).toBeDisabled(),
+    );
+    expect(screen.getByText('Restore').closest('button')).toHaveClass(
+      'ant-btn-loading',
+    );
   });
 });
