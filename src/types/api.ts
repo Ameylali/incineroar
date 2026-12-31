@@ -42,6 +42,42 @@ export interface TeamVersion {
   createdAt: string;
 }
 
+export interface BattleRecord {
+  battles: number;
+  wins: number;
+  losses: number;
+  ties: number;
+}
+
+export interface TeamVersionResults extends BattleRecord {
+  version: number;
+}
+
+export interface SetChange {
+  field: 'item' | 'ability' | 'nature' | 'teraType' | 'moves' | 'evs' | 'ivs';
+  /** For moves, the moves taken out */
+  from?: string;
+  /** For moves, the moves put in */
+  to?: string;
+}
+
+export interface PokemonChange {
+  species: string;
+  change: 'added' | 'removed' | 'changed';
+  fields: SetChange[];
+}
+
+export interface TeamVersionSummary {
+  version: number;
+  isCurrent: boolean;
+  /** Unset for versions older than the kept ones */
+  data?: string;
+  createdAt?: string;
+  /** What changed from the version before, when both are kept */
+  changes?: PokemonChange[];
+  record: BattleRecord;
+}
+
 type Role = 'user' | 'admin';
 
 export interface User {

@@ -7,6 +7,7 @@ import {
   CreateBattleData,
   CreateTrainingData,
   Team,
+  TeamVersionResults,
   Training,
   Turn,
 } from '@/src/types/api';
@@ -154,6 +155,42 @@ export class BattleRepository implements CRUDRepository<Battle> {
 
   async deleteMany(ids: string[]): Promise<void> {
     await this.model.deleteMany({ _id: { $in: ids } });
+  }
+
+  /**
+   * The record of each version of a team, in the given battles. Battles saved
+   * before team versions count as version 1.
+   */
+  async getResultsByTeamVersion(
+    ids: Types.ObjectId[],
+    teamId: string,
+  ): Promise<TeamVersionResults[]> {
+    const count = (result: Battle['result']) => ({
+      $sum: { $cond: [{ $eq: ['$result', result] }, 1, 0] },
+    });
+    return await this.model.aggregate<TeamVersionResults>([
+      { $match: { _id: { $in: ids }, team: new Types.ObjectId(teamId) } },
+      {
+        $group: {
+          _id: { $ifNull: ['$teamVersion', 1] },
+          battles: { $sum: 1 },
+          wins: count('win'),
+          losses: count('loose'),
+          ties: count('tie'),
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          version: '$_id',
+          battles: 1,
+          wins: 1,
+          losses: 1,
+          ties: 1,
+        },
+      },
+      { $sort: { version: 1 } },
+    ]);
   }
 }
 

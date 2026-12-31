@@ -9,6 +9,7 @@ import * as tournaments from './tournament/route';
 import * as password from './user/me/password/route';
 import * as me from './user/me/route';
 import * as teamById from './user/team/[id]/route';
+import * as teamVersions from './user/team/[id]/versions/route';
 import * as teams from './user/team/route';
 import * as analyze from './user/training/[trainingId]/analyze/route';
 import * as battleById from './user/training/[trainingId]/battle/[battleId]/route';
@@ -65,6 +66,7 @@ describe('API authorization', () => {
     ['POST /user/team', { handler: teams.POST, method: 'POST' }],
     ['GET /user/team/[id]', { handler: teamById.GET }],
     ['DELETE /user/team/[id]', { handler: teamById.DELETE, method: 'DELETE' }],
+    ['GET /user/team/[id]/versions', { handler: teamVersions.GET }],
     ['GET /user/training', { handler: trainings.GET }],
     ['POST /user/training', { handler: trainings.POST, method: 'POST' }],
     ['GET /user/training/[trainingId]', { handler: trainingById.GET }],
@@ -93,10 +95,11 @@ describe('API authorization', () => {
     expect((await callRoute(request)).status).toBe(401);
   });
 
-  it('only shows a team, training, battle and analysis to their owner', async () => {
+  it('only shows a team, its versions, training, battle and analysis to their owner', async () => {
     const statusesFor = async (token: string) => {
       const requests = {
         team: { handler: teamById.GET, params: { id: teamId } },
+        teamVersions: { handler: teamVersions.GET, params: { id: teamId } },
         training: { handler: trainingById.GET, params: { trainingId } },
         battle: { handler: battleById.GET, params: { trainingId, battleId } },
         analysis: { handler: analyze.GET, params: { trainingId } },
@@ -111,6 +114,7 @@ describe('API authorization', () => {
 
     expect(await statusesFor(owner.token)).toEqual({
       team: 200,
+      teamVersions: 200,
       training: 200,
       battle: 200,
       analysis: 200,
@@ -118,6 +122,7 @@ describe('API authorization', () => {
     });
     expect(await statusesFor(intruder.token)).toEqual({
       team: 404,
+      teamVersions: 404,
       training: 404,
       battle: 404,
       analysis: 404,

@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 import { setupTestDatabase } from '@/src/test-utils/database';
-import { CreateTeamData } from '@/src/types/api';
+import { Battle, CreateTeamData } from '@/src/types/api';
 
 import { TeamNotFoundError } from './team';
 import { BattleNotFoundError, TrainingNotFoundError } from './training';
@@ -300,6 +300,72 @@ describe('UserRepository', () => {
       team: { id: teamId },
       teamVersion: 2,
     });
+  });
+
+  it('reports the record of each version of a team in your battles', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('Blaine');
+    const { id: teamId } = await users.addNewTeam(id, team);
+    const { id: otherTeamId } = await users.addNewTeam(id, {
+      ...team,
+      name: 'Rain',
+    });
+    const trainingWith = async (linkedTeamId: string) =>
+      (
+        await users.addNewTraining(id, {
+          name: 'Ladder',
+          description: '',
+          team: await users.getTeamById(id, linkedTeamId),
+        })
+      ).id;
+    const play = (trainingId: string, ...results: Battle['result'][]) =>
+      users.addNewBattles(
+        id,
+        trainingId,
+        results.map((result) => ({
+          name: 'Game',
+          notes: '',
+          turns: [],
+          result,
+        })),
+      );
+    const trainingId = await trainingWith(teamId);
+
+    const [legacy] = await play(trainingId, 'win', 'loose');
+    // as a battle saved before team versions
+    await mongoose.connection
+      .collection('battles')
+      .updateOne(
+        { _id: new mongoose.Types.ObjectId(legacy.id) },
+        { $unset: { teamVersion: '' } },
+      );
+    const rain = 'Pelipper @ Damp Rock\nAbility: Drizzle\n- Hurricane';
+    await users.updateTeam(id, teamId, { data: rain });
+    await play(trainingId, 'win', 'tie', undefined);
+    await play(await trainingWith(teamId), 'loose');
+    await play(await trainingWith(otherTeamId), 'win');
+
+    const { versions, results } = await users.getTeamVersions(id, teamId);
+
+    expect(versions.map(({ version, data }) => ({ version, data }))).toEqual([
+      { version: 1, data: team.data },
+      { version: 2, data: rain },
+    ]);
+    expect(results).toEqual([
+      { version: 1, battles: 2, wins: 1, losses: 1, ties: 0 },
+      { version: 2, battles: 4, wins: 1, losses: 1, ties: 1 },
+    ]);
+  });
+
+  it("doesn't report on another user's team", async () => {
+    const users = new UserRepository();
+    const owner = await signUp('Lance');
+    const other = await signUp('Bruno');
+    const { id: teamId } = await users.addNewTeam(owner.id, team);
+
+    await expect(
+      users.getTeamVersions(other.id, teamId),
+    ).rejects.toBeInstanceOf(TeamNotFoundError);
   });
 
   it('only lets the owner delete a team', async () => {

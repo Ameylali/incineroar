@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { compare, hash } from 'bcrypt';
 import escapeRegExp from 'lodash.escaperegexp';
-import { Model, models, Schema } from 'mongoose';
+import { Model, models, Schema, Types } from 'mongoose';
 
 import { TupleUnion } from '@/src/types';
 import {
@@ -28,6 +28,7 @@ import TeamRepository, {
 } from './team';
 import TrainingRepository, {
   BattleNotFoundError,
+  BattleRepository,
   TrainingModelName,
   TrainingNotFoundError,
   UpdateBattleData,
@@ -94,6 +95,7 @@ export default class UserRepository implements BaseRepository<User> {
   protected model: Model<User>;
   protected teamRepository: TeamRepository;
   protected trainingRepository: TrainingRepository;
+  protected battleRepository: BattleRepository;
 
   constructor() {
     this.model =
@@ -101,6 +103,7 @@ export default class UserRepository implements BaseRepository<User> {
       DBConnection.getConnection().model(UserModelName, UserSchema);
     this.teamRepository = new TeamRepository();
     this.trainingRepository = new TrainingRepository();
+    this.battleRepository = new BattleRepository();
   }
 
   async getById(id: string) {
@@ -237,6 +240,29 @@ export default class UserRepository implements BaseRepository<User> {
   ): Promise<Team> {
     await this.getTeamById(userId, teamId);
     return await this.teamRepository.updateById(teamId, data, options);
+  }
+
+  /** The kept versions of a team, and the record of each in your battles */
+  async getTeamVersions(userId: string, teamId: string) {
+    const user = await this.model.findById(userId);
+    if (!user) throw new UserNotFoundError(userId);
+    // only the ids, to check ownership and find the battles without loading them
+    await user.populate([
+      { path: 'teams', select: '_id' },
+      { path: 'trainings', select: 'battles' },
+    ]);
+    if (!user.teams.some((team) => team.id === teamId)) {
+      throw new TeamNotFoundError(teamId);
+    }
+    // the battles aren't populated, so they are ids
+    const battleIds = user.trainings.flatMap(
+      ({ battles }) => battles as unknown as Types.ObjectId[],
+    );
+    const [versions, results] = await Promise.all([
+      this.teamRepository.getVersions(teamId),
+      this.battleRepository.getResultsByTeamVersion(battleIds, teamId),
+    ]);
+    return { versions, results };
   }
 
   async getTeamById(userId: string, teamId: string): Promise<Team> {

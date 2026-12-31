@@ -14,7 +14,7 @@ const EV_FORMAT =
   /\bgen\s*\d|series\s*\d|reg(?:ulation)?(?:\s*set)?[\s-]*[a-l]\b/i;
 
 // A blank line separates sets, so blank lines are collapsed, not dropped
-const normalizePaste = (paste: string) =>
+export const normalizePaste = (paste: string) =>
   paste
     .split(/\r\n|\r|\n/)
     .map((line) => line.trim())

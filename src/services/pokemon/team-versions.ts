@@ -1,0 +1,157 @@
+import { PokemonSet, Sets } from '@pkmn/sets';
+
+import {
+  BattleRecord,
+  PokemonChange,
+  SetChange,
+  TeamVersion,
+  TeamVersionResults,
+  TeamVersionSummary,
+} from '@/src/types/api';
+import { normalizeSpeciesName, toId } from '@/src/utils/string';
+
+import { normalizePaste } from './team';
+
+type StatsTable = PokemonSet['evs'];
+type ImportedSet = Partial<PokemonSet> & { species: string };
+
+const STAT_LABELS: [keyof StatsTable, string][] = [
+  ['hp', 'HP'],
+  ['atk', 'Atk'],
+  ['def', 'Def'],
+  ['spa', 'SpA'],
+  ['spd', 'SpD'],
+  ['spe', 'Spe'],
+];
+
+const NO_BATTLES: BattleRecord = { battles: 0, wins: 0, losses: 0, ties: 0 };
+
+/** "252 HP / 4 Atk", leaving out the stats at their default */
+const spread = (stats: StatsTable | undefined, defaultValue: number) =>
+  STAT_LABELS.filter(([stat]) => stats && stats[stat] !== defaultValue)
+    .map(([stat, label]) => `${stats?.[stat]} ${label}`)
+    .join(' / ') || undefined;
+
+const change = (
+  field: SetChange['field'],
+  from?: string,
+  to?: string,
+): SetChange[] =>
+  toId(from) === toId(to)
+    ? []
+    : [{ field, from: from || undefined, to: to || undefined }];
+
+/** The moves taken out and put in, in the order of each set */
+const moveChanges = (from: string[], to: string[]): SetChange[] => {
+  const fromIds = new Set(from.map(toId));
+  const toIds = new Set(to.map(toId));
+  const removed = from.filter((move) => !toIds.has(toId(move)));
+  const added = to.filter((move) => !fromIds.has(toId(move)));
+  return removed.length || added.length
+    ? [
+        {
+          field: 'moves',
+          from: removed.join(', ') || undefined,
+          to: added.join(', ') || undefined,
+        },
+      ]
+    : [];
+};
+
+const setChanges = (from: ImportedSet, to: ImportedSet): SetChange[] => [
+  ...change('item', from.item, to.item),
+  ...change('ability', from.ability, to.ability),
+  ...change('nature', from.nature, to.nature),
+  ...change('teraType', from.teraType, to.teraType),
+  ...moveChanges(from.moves ?? [], to.moves ?? []),
+  ...change('evs', spread(from.evs, 0), spread(to.evs, 0)),
+  ...change('ivs', spread(from.ivs, 31), spread(to.ivs, 31)),
+];
+
+const importSets = (paste: string): ImportedSet[] =>
+  normalizePaste(paste)
+    .split('\n\n')
+    .flatMap((text) => {
+      const set = Sets.importSet(text);
+      return set?.species ? [{ ...set, species: set.species }] : [];
+    });
+
+const speciesId = (set: ImportedSet) => toId(normalizeSpeciesName(set.species));
+
+export class TeamVersionService {
+  /**
+   * What changed between two pastes of a team. Sets pair up by species, in
+   * order, so a reordered team has no changes.
+   */
+  changes(previous: string, next: string): PokemonChange[] {
+    const unpaired = importSets(previous);
+    const changes: PokemonChange[] = [];
+    for (const set of importSets(next)) {
+      const index = unpaired.findIndex(
+        (candidate) => speciesId(candidate) === speciesId(set),
+      );
+      if (index === -1) {
+        changes.push({ species: set.species, change: 'added', fields: [] });
+        continue;
+      }
+      const [paired] = unpaired.splice(index, 1);
+      const fields = setChanges(paired, set);
+      if (fields.length) {
+        changes.push({ species: set.species, change: 'changed', fields });
+      }
+    }
+    return [
+      ...changes,
+      ...unpaired.map(
+        (set): PokemonChange => ({
+          species: set.species,
+          change: 'removed',
+          fields: [],
+        }),
+      ),
+    ];
+  }
+
+  /**
+   * Each version with a paste or battles, newest first. Battles count for the
+   * version they were played with, and versions older than the kept ones
+   * have no paste.
+   */
+  summarize(
+    versions: TeamVersion[],
+    results: TeamVersionResults[],
+  ): TeamVersionSummary[] {
+    const current = Math.max(0, ...versions.map(({ version }) => version));
+    const kept = new Map(versions.map((version) => [version.version, version]));
+    const records = new Map(
+      results.map(({ version, battles, wins, losses, ties }) => [
+        version,
+        { battles, wins, losses, ties },
+      ]),
+    );
+    return [...new Set([...kept.keys(), ...records.keys()])]
+      .filter((version) => version >= 1 && version <= current)
+      .sort((a, b) => b - a)
+      .map((version) => {
+        const saved = kept.get(version);
+        const previous = kept.get(version - 1);
+        return {
+          version,
+          isCurrent: version === current,
+          data: saved?.data,
+          createdAt: saved?.createdAt,
+          changes:
+            saved && previous
+              ? this.changes(previous.data, saved.data)
+              : undefined,
+          record: records.get(version) ?? { ...NO_BATTLES },
+        };
+      });
+  }
+
+  /** Wins out of the battles with a result, or undefined when there are none */
+  winRate({ wins, losses, ties }: BattleRecord): number | undefined {
+    const decided = wins + losses + ties;
+    return decided ? wins / decided : undefined;
+  }
+}

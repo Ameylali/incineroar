@@ -3,6 +3,7 @@ import {
   Battle,
   ExposedUser,
   Team,
+  TeamVersionSummary,
   Tournament,
   Training,
   TrainingAnalytics,
@@ -41,6 +42,11 @@ export interface GET_ME {
 
 export interface GET_TEAM {
   team: Team;
+}
+
+export interface GET_TEAM_VERSIONS {
+  /** Newest first */
+  versions: TeamVersionSummary[];
 }
 
 export interface POST_TEAM {
