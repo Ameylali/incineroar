@@ -9,6 +9,8 @@ import { GET } from './route';
 jest.mock('next/headers', () => ({
   cookies: () => Promise.resolve({ get: () => undefined }),
 }));
+// Next's cache only exists in a Next server
+jest.mock('next/cache', () => ({ unstable_cache: <T>(fn: T) => fn }));
 
 const set = (species: string, item: string, ability: string) =>
   `${species} @ ${item}\nAbility: ${ability}\n- Protect`;

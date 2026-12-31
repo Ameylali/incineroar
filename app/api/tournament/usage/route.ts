@@ -3,7 +3,7 @@ import z from 'zod';
 
 import { verifyUserAuth } from '@/src/actions/auth';
 import { baseErrorHandler } from '@/src/actions/error-handlers';
-import { getFormatUsage } from '@/src/actions/tournament';
+import { getCachedFormatUsage } from '@/src/actions/tournament';
 import DBConnection from '@/src/db/DBConnection';
 import { ErrorResponse } from '@/src/types/api';
 import { GET_FORMAT_USAGE } from '@/src/types/endpoints';
@@ -25,7 +25,7 @@ export const GET = async (
       return NextResponse.json({ message: 'Invalid format' }, { status: 400 });
     }
 
-    return NextResponse.json(await getFormatUsage(query.data.format));
+    return NextResponse.json(await getCachedFormatUsage(query.data.format));
   } catch (error) {
     console.error('Failed to get the usage of a format', error);
     return baseErrorHandler(error, req);
