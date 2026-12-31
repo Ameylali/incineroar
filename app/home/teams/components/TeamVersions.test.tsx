@@ -1,0 +1,206 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { App } from 'antd';
+
+import { StatSystem, TeamVersionSummary } from '@/src/types/api';
+
+import { restoreTeamVersion } from '../actions';
+import TeamVersions from './TeamVersions';
+
+const mockGet = jest.fn();
+jest.mock('axios', () => ({
+  get: (...args: unknown[]) => mockGet(...args) as unknown,
+}));
+jest.mock('../actions', () => ({ restoreTeamVersion: jest.fn() }));
+
+const SUN = 'Incineroar @ Sitrus Berry\nAbility: Intimidate\n- Fake Out';
+const NO_BATTLES = { battles: 0, wins: 0, losses: 0, ties: 0 };
+
+const versions: TeamVersionSummary[] = [
+  {
+    version: 3,
+    isCurrent: true,
+    data: `${SUN}\n`,
+    createdAt: '2026-02-03T00:00:00.000Z',
+    changes: [
+      {
+        species: 'Incineroar',
+        change: 'changed',
+        fields: [
+          { field: 'item', from: 'Safety Goggles', to: 'Sitrus Berry' },
+          { field: 'evs', from: '32 HP', to: '32 HP / 2 Atk' },
+          { field: 'ivs', to: '0 Spe' },
+        ],
+      },
+      { species: 'Amoonguss', change: 'added', fields: [] },
+    ],
+    record: { battles: 5, wins: 2, losses: 1, ties: 1 },
+  },
+  {
+    version: 2,
+    isCurrent: false,
+    data: 'Incineroar @ Safety Goggles\n- Fake Out',
+    createdAt: '2026-02-02T00:00:00.000Z',
+    changes: [],
+    record: NO_BATTLES,
+  },
+  {
+    version: 1,
+    isCurrent: false,
+    record: { battles: 2, wins: 0, losses: 0, ties: 0 },
+  },
+];
+
+const CONFIRM_TITLE = { selector: '.ant-modal-confirm-title' };
+
+const respondWith = (summaries: TeamVersionSummary[]) =>
+  mockGet.mockResolvedValue({ data: { versions: summaries } });
+
+const renderVersions = (statSystem: StatSystem = 'evs') => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <App>
+        <TeamVersions teamId="team-1" statSystem={statSystem} />
+      </App>
+    </QueryClientProvider>,
+  );
+};
+
+const restore = async (version: number) => {
+  fireEvent.click(await screen.findByText(`v${version}`));
+  fireEvent.click(await screen.findByText('Restore'));
+  await screen.findByText(`Restore v${version}?`, CONFIRM_TITLE);
+  fireEvent.click(
+    document.querySelector<HTMLButtonElement>(
+      '.ant-modal-confirm-btns .ant-btn-primary',
+    )!,
+  );
+};
+
+describe('TeamVersions', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('shows a skeleton while the versions load', () => {
+    mockGet.mockReturnValue(new Promise(() => {}));
+    const { container } = renderVersions();
+
+    expect(container.querySelector('.ant-skeleton')).toBeInTheDocument();
+  });
+
+  it('lists each version newest first, with its record and changes', async () => {
+    respondWith(versions);
+    renderVersions('sp');
+
+    expect(await screen.findByText('Current')).toBeInTheDocument();
+    expect(mockGet).toHaveBeenCalledWith('/api/user/team/team-1/versions');
+    expect(
+      screen.getAllByText(/^v\d$/).map(({ textContent }) => textContent),
+    ).toEqual(['v3', 'v2', 'v1']);
+    expect(
+      screen.getByText('5 battles · 50% wins (2W 1L 1T)'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('No battles')).toBeInTheDocument();
+    expect(screen.getByText('2 battles, no results yet')).toBeInTheDocument();
+    // the newest starts open
+    expect(
+      screen.getByText('Item: Safety Goggles → Sitrus Berry'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('SP: 32 HP → 32 HP / 2 Atk')).toBeInTheDocument();
+    expect(screen.getByText('IVs: none → 0 Spe')).toBeInTheDocument();
+    expect(screen.getByText('Amoonguss added')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('v2'));
+    expect(await screen.findByText('Same sets as v1')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('v1'));
+    expect(
+      await screen.findByText('This paste is no longer kept, only its record.'),
+    ).toBeInTheDocument();
+  });
+
+  it('explains versions while the team has only one', async () => {
+    respondWith([
+      {
+        version: 1,
+        isCurrent: true,
+        data: SUN,
+        createdAt: '2026-02-01T00:00:00.000Z',
+        record: NO_BATTLES,
+      },
+    ]);
+    renderVersions();
+
+    expect(
+      await screen.findByText(/Changing the paste of this team saves/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('The first version')).toBeInTheDocument();
+    expect(screen.queryByText('Restore')).not.toBeInTheDocument();
+  });
+
+  it('shows an error that can be retried', async () => {
+    mockGet
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockResolvedValueOnce({ data: { versions } });
+    renderVersions();
+
+    expect(
+      await screen.findByText('Could not load the versions of this team'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Retry'));
+
+    expect(await screen.findByText('Current')).toBeInTheDocument();
+  });
+
+  it('copies a version as a Showdown paste', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    respondWith(versions);
+    renderVersions();
+
+    fireEvent.click(await screen.findByText('Copy paste'));
+
+    expect(
+      await screen.findByText('v3 copied as a Showdown paste'),
+    ).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(SUN);
+  });
+
+  it('restores an earlier version once confirmed, then refreshes', async () => {
+    jest.mocked(restoreTeamVersion).mockResolvedValue({ success: true });
+    respondWith(versions);
+    renderVersions();
+
+    await restore(2);
+
+    expect(
+      await screen.findByText('v2 is the current paste again'),
+    ).toBeInTheDocument();
+    expect(restoreTeamVersion).toHaveBeenCalledWith({
+      id: 'team-1',
+      version: 2,
+    });
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+  });
+
+  it('says why a version could not be restored', async () => {
+    jest.mocked(restoreTeamVersion).mockResolvedValue({
+      success: false,
+      data: { id: 'team-1', version: 2 },
+      error: 'Team version not found',
+    });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    respondWith(versions);
+    renderVersions();
+
+    await restore(2);
+
+    expect(
+      await screen.findByText('Team version not found'),
+    ).toBeInTheDocument();
+  });
+});

@@ -32,6 +32,8 @@ export const optimisticTeam = async (
   const update = await beginOptimisticUpdate(client, [
     { queryKey: UserKeys.me() },
     { queryKey: UserKeys.team(id), exact: true },
+    // a new paste adds a version
+    { queryKey: UserKeys.teamVersions(id), exact: true },
   ]);
   update.patch<ExposedUser>({ queryKey: UserKeys.me() }, (user) => ({
     ...user,

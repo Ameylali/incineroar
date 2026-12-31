@@ -54,6 +54,13 @@ jest.mock('../../../../src/components/MarkdownText', () => ({
   default: () => null,
 }));
 
+jest.mock('../components/TeamVersions', () => ({
+  __esModule: true,
+  default: ({ teamId, statSystem }: { teamId: string; statSystem: string }) => (
+    <p>{`Versions of ${teamId} in ${statSystem}`}</p>
+  ),
+}));
+
 describe('Team page', () => {
   it('copies the team as a Showdown paste', async () => {
     const writeText = jest.fn().mockResolvedValue(undefined);
@@ -85,5 +92,16 @@ describe('Team page', () => {
 
     expect(await screen.findByText('SP:')).toBeInTheDocument();
     expect(screen.getByLabelText('hp SP')).toBeInTheDocument();
+  });
+
+  it('shows the versions of the team in their own tab', async () => {
+    mockTeam = { ...team, statSystem: 'sp' };
+    await renderPage();
+
+    fireEvent.click(screen.getByText('Versions'));
+
+    expect(
+      await screen.findByText('Versions of team-1 in sp'),
+    ).toBeInTheDocument();
   });
 });

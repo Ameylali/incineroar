@@ -1,6 +1,7 @@
 import {
   queryOptions,
   useMutation,
+  useQuery,
   useQueryClient,
   useSuspenseQuery,
 } from '@tanstack/react-query';
@@ -8,14 +9,21 @@ import { App } from 'antd';
 import axios from 'axios';
 
 import { UserKeys } from '../constants/query-keys';
-import { Team } from '../types/api';
-import { GET_TEAM } from '../types/endpoints';
+import { Team, TeamVersionSummary } from '../types/api';
+import { GET_TEAM, GET_TEAM_VERSIONS } from '../types/endpoints';
 import { ignoreNotFound } from '../utils/http-errors';
 import { optimisticTeam } from './optimistic-mutations';
 
 const getTeam = async (id: string): Promise<Team> => {
   const result = await axios.get<GET_TEAM>(`/api/user/team/${id}`);
   return result.data.team;
+};
+
+const getTeamVersions = async (id: string): Promise<TeamVersionSummary[]> => {
+  const result = await axios.get<GET_TEAM_VERSIONS>(
+    `/api/user/team/${id}/versions`,
+  );
+  return result.data.versions;
 };
 
 const deleteTeam = async (teamId: string) => {
@@ -46,3 +54,9 @@ export const teamQueryOptions = (id: string) =>
 export const useTeamQuery = (id: string) => {
   return useSuspenseQuery(teamQueryOptions(id));
 };
+
+export const useTeamVersionsQuery = (id: string) =>
+  useQuery({
+    queryKey: UserKeys.teamVersions(id),
+    queryFn: () => getTeamVersions(id),
+  });
