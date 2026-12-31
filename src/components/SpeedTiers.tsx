@@ -16,6 +16,7 @@ import { Pokemon } from 'pokenode-ts';
 import { useMemo, useState } from 'react';
 
 import { useAllPokemonQuery } from '../hooks/pokemon-queries';
+import { useFormatUsageQuery } from '../hooks/tournament-queries';
 import { usePokemonQueries } from '../hooks/usePokemonQuery';
 import { PokemonSet } from '../services/pokemon';
 import SpeedService, {
@@ -27,9 +28,10 @@ import SpeedService, {
   StatID,
   Stats,
 } from '../services/pokemon/speed';
-import { StatSystem } from '../types/api';
+import { SpeedBuild, StatSystem } from '../types/api';
 import {
   battleForm,
+  isMegaStone,
   megaFormNames,
   toPokeApiName,
 } from '../utils/pokeapi-names';
@@ -83,18 +85,22 @@ interface Comparison {
 interface Label {
   text: string;
   color?: string;
+  /** Not true of its Mega, like its ability and Mega Stone */
+  beforeMega?: boolean;
 }
 
 interface Entry {
   key: string;
+  /** Shared by the forms and builds of one Pokémon */
+  formOf?: string;
   /** As the team or the Pokédex names it */
   name: string;
   /** The form it battles in, to look up on PokéAPI */
   form: string;
   set: Partial<PokemonSet>;
   labels: Label[];
-  /** The key of the entry this is the Mega of */
-  megaOf?: string;
+  /** It's the Mega of the Pokémon it's a form of */
+  mega?: boolean;
 }
 
 const entryOf = (
@@ -114,6 +120,18 @@ const entryOf = (
 };
 
 type Row = SpeedPokemon & Pick<Entry, 'form' | 'labels'>;
+
+const percent = (share: number) =>
+  share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`;
+
+const count = (amount: number, noun: string) =>
+  `${amount.toLocaleString('en-US')} ${noun}${amount === 1 ? '' : 's'}`;
+
+// A Speed item shows as held, and a form's item as the form
+const buildLabels = ({ item, ability }: SpeedBuild): Label[] => [
+  ...(ability ? [{ text: ability, beforeMega: true }] : []),
+  ...(item && isMegaStone(item) ? [{ text: item, beforeMega: true }] : []),
+];
 
 const DEFAULT_GROUPS = ['x2'];
 
@@ -155,16 +173,21 @@ const TierRow = ({ tier }: { tier: SpeedTier<Row> }) => {
 interface SpeedTiersProps {
   team: Partial<PokemonSet>[];
   statSystem: StatSystem;
+  /** The team's format, whose tournaments give the top 50 */
+  format: string;
 }
 
-const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
+const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
   const service = useMemo(() => new SpeedService(statSystem), [statSystem]);
   const [groupIds, setGroupIds] = useState(DEFAULT_GROUPS);
   const [trickRoom, setTrickRoom] = useState(false);
   const [comparisons, setComparisons] = useState<Comparison[]>([]);
+  // The spreads to compare the top 50 with
+  const [tops, setTops] = useState<SpreadPreset[]>([]);
   const [species, setSpecies] = useState<string>();
   const [preset, setPreset] = useState<SpreadPreset>('fastest');
   const { data: allPokemon, isLoading: loadingPokedex } = useAllPokemonQuery();
+  const usage = useFormatUsageQuery(format, tops.length > 0);
   const pokedex = useMemo(() => new Set(allPokemon), [allPokemon]);
   const speciesOptions = useMemo(
     () => allPokemon?.map((name) => ({ value: name, label: name })),
@@ -179,6 +202,23 @@ const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
       entryOf(key, species, service.preset(preset), [
         { text: PRESETS[preset].label },
       ]),
+    ),
+    ...tops.flatMap((topPreset) =>
+      (usage.data?.pokemon ?? []).flatMap((pokemon) =>
+        pokemon.builds.map(({ share, ...build }, index) => ({
+          ...entryOf(
+            `top-${topPreset}-${pokemon.species}-${index}`,
+            pokemon.species,
+            { ...service.preset(topPreset), ...build },
+            [
+              { text: PRESETS[topPreset].label },
+              ...buildLabels(build),
+              { text: `${percent(pokemon.usage * share)} of teams` },
+            ],
+          ),
+          formOf: `top-${topPreset}-${pokemon.species}`,
+        })),
+      ),
     ),
   ];
   const baseQueries = usePokemonQueries(baseEntries.map(({ form }) => form));
@@ -195,9 +235,13 @@ const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
           {
             ...entry,
             key: `${entry.key}-mega`,
+            formOf: entry.formOf ?? entry.key,
             form: mega,
-            labels: [{ text: 'Mega', color: 'purple' }],
-            megaOf: entry.key,
+            labels: [
+              { text: 'Mega', color: 'purple' },
+              ...entry.labels.filter((label) => !label.beforeMega),
+            ],
+            mega: true,
           },
         ]
       : [];
@@ -209,20 +253,18 @@ const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
   const found = entries.flatMap((entry, index): Row[] => {
     const { data } = queries[index];
     if (!data) return [];
-    const { key, megaOf, name, form, set, labels } = entry;
+    const { key, formOf, mega, name, form, set, labels } = entry;
     return [
       {
         key,
-        formOf: megaOf,
+        formOf,
         name,
         form,
         labels,
         baseStats: baseStatsOf(data),
         types: data.types.map(({ type }) => type.name),
         // A Mega has its own ability
-        set: megaOf
-          ? { ...set, ability: data.abilities[0]?.ability.name }
-          : set,
+        set: mega ? { ...set, ability: data.abilities[0]?.ability.name } : set,
       },
     ];
   });
@@ -287,7 +329,7 @@ const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
         />
         <Select
           className="min-w-[12rem] flex-1"
-          aria-label="Its Speed spread"
+          aria-label="Their Speed spread"
           value={preset}
           onChange={setPreset}
           options={Object.entries(PRESETS).map(
@@ -304,8 +346,16 @@ const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
         >
           Compare
         </Button>
+        <Button
+          icon={<PlusOutlined />}
+          loading={usage.isFetching}
+          disabled={tops.includes(preset)}
+          onClick={() => setTops([...tops, preset])}
+        >
+          {`Top 50 of ${format}`}
+        </Button>
       </Flex>
-      {comparisons.length > 0 && (
+      {(comparisons.length > 0 || tops.length > 0) && (
         <Flex gap="small" wrap>
           {comparisons.map((comparison) => (
             <Button
@@ -323,8 +373,45 @@ const SpeedTiers = ({ team, statSystem }: SpeedTiersProps) => {
               {`${comparison.species} · ${PRESETS[comparison.preset].label}`}
             </Button>
           ))}
+          {tops.map((topPreset) => (
+            <Button
+              key={topPreset}
+              size="small"
+              icon={<CloseOutlined />}
+              iconPosition="end"
+              aria-label={`Stop comparing with the top 50 of ${format} (${PRESETS[topPreset].label})`}
+              onClick={() => setTops(tops.filter((each) => each !== topPreset))}
+            >
+              {`Top 50 of ${format} · ${PRESETS[topPreset].label}`}
+            </Button>
+          ))}
         </Flex>
       )}
+      {tops.length > 0 && usage.isError && (
+        <Alert
+          type="warning"
+          showIcon
+          message={`Couldn't load the top 50 of ${format}`}
+          action={
+            <Button size="small" onClick={() => void usage.refetch()}>
+              Retry
+            </Button>
+          }
+        />
+      )}
+      {tops.length > 0 &&
+        usage.data &&
+        (usage.data.pokemon.length > 0 ? (
+          <Text type="secondary">
+            {`The ${usage.data.pokemon.length} most used Pokémon on ${count(usage.data.teams, 'team')} from ${count(usage.data.tournaments, 'tournament')}`}
+          </Text>
+        ) : (
+          <Alert
+            type="info"
+            showIcon
+            message={`No tournament teams in ${format} yet`}
+          />
+        ))}
       {failed.length > 0 && (
         <Alert
           type="warning"

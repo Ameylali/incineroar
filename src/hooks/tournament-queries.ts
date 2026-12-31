@@ -10,6 +10,7 @@ import axios from 'axios';
 
 import { MetagameKeys } from '../constants/query-keys';
 import {
+  GET_FORMAT_USAGE,
   GET_TOURNAMENT,
   GET_TOURNAMENTS,
   PaginationParams,
@@ -25,6 +26,13 @@ const getAllTournaments = async (params?: PaginationParams) => {
   const result = await axios.get<GET_TOURNAMENTS>(
     `/api/tournament?${searchParams.toString()}`,
   );
+  return result.data;
+};
+
+const getFormatUsage = async (format: string) => {
+  const result = await axios.get<GET_FORMAT_USAGE>('/api/tournament/usage', {
+    params: { format },
+  });
   return result.data;
 };
 
@@ -68,3 +76,13 @@ export const useTournamentsQuery = (params?: PaginationParams) => {
     queryFn: () => getAllTournaments(params),
   });
 };
+
+/** The Pokémon on the most tournament teams in a format, once enabled */
+export const useFormatUsageQuery = (format: string, enabled: boolean) =>
+  useQuery({
+    queryKey: MetagameKeys.usage(format),
+    queryFn: () => getFormatUsage(format),
+    enabled,
+    // the server keeps a format's ranking for an hour
+    staleTime: 60 * 60 * 1000,
+  });

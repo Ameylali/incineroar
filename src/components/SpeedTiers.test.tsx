@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import { PokemonSet } from '../services/pokemon';
 import { StatSystem } from '../types/api';
+import { GET_FORMAT_USAGE } from '../types/endpoints';
 import SpeedTiers from './SpeedTiers';
 
 interface MockPokemon {
@@ -88,6 +89,38 @@ jest.mock('../hooks/pokemon-queries', () => ({
   }),
 }));
 
+const mockUsageRefetch = jest.fn();
+let mockUsage: {
+  data?: GET_FORMAT_USAGE;
+  isError?: boolean;
+  isFetching?: boolean;
+} = {};
+const mockUsageQuery = jest.fn((format: string, enabled: boolean) => ({
+  refetch: mockUsageRefetch,
+  ...(enabled ? mockUsage : {}),
+}));
+jest.mock('../hooks/tournament-queries', () => ({
+  useFormatUsageQuery: (format: string, enabled: boolean) =>
+    mockUsageQuery(format, enabled),
+}));
+
+const USAGE: GET_FORMAT_USAGE = {
+  tournaments: 1,
+  teams: 10,
+  pokemon: [
+    {
+      species: 'flutter mane',
+      usage: 0.5,
+      builds: [{ share: 0.6 }, { item: 'Choice Scarf', share: 0.4 }],
+    },
+    {
+      species: 'venusaur',
+      usage: 0.2,
+      builds: [{ item: 'Venusaurite', ability: 'Chlorophyll', share: 1 }],
+    },
+  ],
+};
+
 const rows = (container: HTMLElement) =>
   [...container.querySelectorAll('.ant-list-item')].map(
     (row) => row.textContent,
@@ -105,7 +138,8 @@ const choose = (select: string, option: string) => {
 const renderTiers = (
   team: Partial<PokemonSet>[],
   statSystem: StatSystem = 'evs',
-) => render(<SpeedTiers team={team} statSystem={statSystem} />);
+) =>
+  render(<SpeedTiers team={team} statSystem={statSystem} format="reg m-d" />);
 
 const fastest = {
   nature: 'Timid',
@@ -115,6 +149,7 @@ const fastest = {
 describe('SpeedTiers', () => {
   beforeEach(() => {
     mockPending = [];
+    mockUsage = { data: USAGE };
   });
 
   it('lists the team fastest first, under Tailwind too', () => {
@@ -238,12 +273,92 @@ describe('SpeedTiers', () => {
   it('compares with stat point spreads in Champions', () => {
     const { container } = renderTiers([], 'sp');
 
-    choose('Its Speed spread', 'Slowest: no SP, -Spe nature');
+    choose('Their Speed spread', 'Slowest: no SP, -Spe nature');
     choose('Pokémon to compare with', 'landorus-therian');
     fireEvent.click(screen.getByText('Compare'));
 
     // (91 + 20) * 0.9
     expect(rows(container)).toContain('99landorus-therianSlowest');
+  });
+
+  it('compares with the most used builds of the top 50, until removed', () => {
+    const { container } = renderTiers([{ species: 'incineroar' }]);
+    fireEvent.click(screen.getByText('×2'));
+    expect(mockUsageQuery).not.toHaveBeenCalledWith('reg m-d', true);
+
+    fireEvent.click(screen.getByText('Top 50 of reg m-d'));
+
+    expect(mockUsageQuery).toHaveBeenLastCalledWith('reg m-d', true);
+    expect(
+      screen.getByText('The 2 most used Pokémon on 10 teams from 1 tournament'),
+    ).toBeInTheDocument();
+    // Its Mega has its own ability, and keeps neither it nor the Mega Stone
+    expect(rows(container)).toEqual([
+      '307flutter maneFastest20% of teamsChoice Scarf',
+      '205flutter maneFastest30% of teams',
+      '145venusaurFastestChlorophyllVenusaurite20% of teams',
+      '145venusaurMegaFastest20% of teams',
+      '80incineroar',
+    ]);
+
+    fireEvent.click(
+      screen.getByLabelText(
+        'Stop comparing with the top 50 of reg m-d (Fastest)',
+      ),
+    );
+
+    expect(rows(container)).toEqual(['80incineroar']);
+  });
+
+  it('adds the top 50 once per spread', () => {
+    const { container } = renderTiers([]);
+    fireEvent.click(screen.getByText('×2'));
+
+    fireEvent.click(screen.getByText('Top 50 of reg m-d'));
+    expect(
+      screen.getByText('Top 50 of reg m-d').closest('button'),
+    ).toBeDisabled();
+    choose('Their Speed spread', 'Slowest: no EVs, 0 IVs, -Spe nature');
+    fireEvent.click(screen.getByText('Top 50 of reg m-d'));
+
+    expect(rows(container)).toHaveLength(8);
+    // (135 + 5) * 0.9
+    expect(rows(container)).toContain('126flutter maneSlowest30% of teams');
+  });
+
+  it('retries the top 50 when it fails to load', () => {
+    mockUsage = { isError: true };
+    renderTiers([]);
+
+    fireEvent.click(screen.getByText('Top 50 of reg m-d'));
+    expect(
+      screen.getByText("Couldn't load the top 50 of reg m-d"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Retry'));
+
+    expect(mockUsageRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when the format has no tournament teams', () => {
+    mockUsage = { data: { tournaments: 0, teams: 0, pokemon: [] } };
+    renderTiers([]);
+
+    fireEvent.click(screen.getByText('Top 50 of reg m-d'));
+
+    expect(
+      screen.getByText('No tournament teams in reg m-d yet'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the top 50 loading', () => {
+    mockUsage = { isFetching: true };
+    renderTiers([]);
+
+    fireEvent.click(screen.getByText('Top 50 of reg m-d'));
+
+    expect(screen.getByText('Top 50 of reg m-d').closest('button')).toHaveClass(
+      'ant-btn-loading',
+    );
   });
 
   it('lists the Pokémon it found and retries the others', () => {

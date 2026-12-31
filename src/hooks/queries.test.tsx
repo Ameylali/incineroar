@@ -6,6 +6,7 @@ import { PropsWithChildren, Suspense } from 'react';
 
 import {
   useDeleteTournamentMutation,
+  useFormatUsageQuery,
   useTournamentsQuery,
 } from './tournament-queries';
 import {
@@ -114,6 +115,25 @@ describe('query hooks', () => {
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
       expect(get).toHaveBeenCalledWith(url);
+    });
+  });
+
+  describe('useFormatUsageQuery', () => {
+    it('asks for the format once enabled', async () => {
+      const usage = { tournaments: 1, teams: 1, pokemon: [] };
+      const get = jest.spyOn(axios, 'get').mockResolvedValue({ data: usage });
+      const { result, rerender } = renderHook(
+        ({ enabled }) => useFormatUsageQuery('reg m-d', enabled),
+        { wrapper: Wrapper, initialProps: { enabled: false } },
+      );
+      expect(get).not.toHaveBeenCalled();
+
+      rerender({ enabled: true });
+
+      await waitFor(() => expect(result.current.data).toEqual(usage));
+      expect(get).toHaveBeenCalledWith('/api/tournament/usage', {
+        params: { format: 'reg m-d' },
+      });
     });
   });
 

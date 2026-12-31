@@ -18,6 +18,7 @@ export const MetagameKeys = {
   tournaments: (params?: PaginationParams) =>
     params ? (['tournaments', params] as const) : (['tournaments'] as const),
   tournament: (id: string) => ['tournament', id] as const,
+  usage: (format: string) => ['format-usage', format] as const,
 };
 
 export const TrainingKeys = {

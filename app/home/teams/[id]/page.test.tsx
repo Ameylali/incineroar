@@ -56,6 +56,9 @@ jest.mock('../../../../src/hooks/usePokemonQuery', () => ({
 jest.mock('../../../../src/hooks/pokemon-queries', () => ({
   useAllPokemonQuery: () => ({ data: [] }),
 }));
+jest.mock('../../../../src/hooks/tournament-queries', () => ({
+  useFormatUsageQuery: () => ({ data: undefined }),
+}));
 jest.mock('../../../../src/hooks/useItemQuery', () => ({
   __esModule: true,
   default: () => ({ data: undefined }),
@@ -112,5 +115,6 @@ describe('Team page', () => {
 
     // 60 base + 32 SP + 20
     expect(await screen.findByText('112')).toBeInTheDocument();
+    expect(screen.getByText('Top 50 of reg m-b')).toBeInTheDocument();
   });
 });
