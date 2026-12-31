@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 
 import { PokemonKeys } from '../constants/query-keys';
+import { toPokeApiName } from '../utils/pokeapi-names';
 import { pokemonClient } from '../utils/query-clients';
 
 const tryGetPokemonSpeciesByName = async (name: string) => {
@@ -30,7 +31,7 @@ const getPokemon = async (rawName?: string) => {
   if (!rawName) {
     throw new Error('Can not fetch pokemon. Missing pokemon name');
   }
-  const name = rawName?.toLowerCase().replaceAll(' ', '-');
+  const name = toPokeApiName(rawName);
   const species = await tryGetPokemonSpeciesByName(name);
   if (species) {
     return await pokemonClient.getPokemonById(species.id);

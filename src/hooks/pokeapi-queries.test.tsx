@@ -64,6 +64,19 @@ describe('PokeAPI queries', () => {
       expect(mockPokemonByName).toHaveBeenCalledWith('urshifu-rapid-strike');
     });
 
+    it('uses the PokéAPI name of a Showdown form', async () => {
+      mockSpeciesByName.mockRejectedValue(notFound());
+      mockPokemonByName.mockResolvedValue({ id: 10274 });
+      mockPokemonById.mockResolvedValue({ id: 10274 });
+      const { result } = renderHook(
+        () => usePokemonQuery('ogerpon-wellspring'),
+        { wrapper: Wrapper },
+      );
+
+      await waitFor(() => expect(result.current.data).toEqual({ id: 10274 }));
+      expect(mockPokemonByName).toHaveBeenCalledWith('ogerpon-wellspring-mask');
+    });
+
     it('fails for an unknown pokemon', async () => {
       mockSpeciesByName.mockRejectedValue(notFound());
       mockPokemonByName.mockRejectedValue(notFound());
