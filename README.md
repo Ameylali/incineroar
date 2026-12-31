@@ -4,7 +4,8 @@ A Next.js application for Pokémon competitive battle analysis, team building, a
 
 ## Features
 
-- **Team Management**: Create and manage Pokémon competitive teams
+- **Team Management**: Create and manage Pokémon competitive teams, and keep
+  each version of a team with its own win rate
 - **Battle Analysis**: Analyze Pokémon battles and performance
 - **Tournament Tracking**: Track tournament participation and results
 - **Training Management**: Manage training sessions and progress, importing
