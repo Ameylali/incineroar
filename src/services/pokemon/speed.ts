@@ -342,7 +342,10 @@ const modify = (value: number, modifier: number) =>
 export interface SpeedPokemon {
   /** Tells the Pokémon apart when one species shows up twice */
   key: string;
-  /** The key of the Pokémon this is another form of, like its Mega */
+  /**
+   * Shared by the forms and builds of one Pokémon, like its Mega, which
+   * don't tie with each other
+   */
   formOf?: string;
   name: string;
   baseStats: Stats;
@@ -363,8 +366,9 @@ export interface SpeedTier<P extends SpeedPokemon = SpeedPokemon> {
   tie: boolean;
 }
 
-export interface LadderOptions {
-  groups?: SpeedGroup[];
+export interface LadderOptions<P extends SpeedPokemon = SpeedPokemon> {
+  /** The groups for every Pokémon, or for each one */
+  groups?: SpeedGroup[] | ((pokemon: P) => SpeedGroup[]);
   trickRoom?: boolean;
 }
 
@@ -438,9 +442,10 @@ export default class SpeedService {
   /** Fastest first, or slowest first under Trick Room */
   ladder<P extends SpeedPokemon>(
     pokemon: P[],
-    { groups = [], trickRoom = false }: LadderOptions = {},
+    { groups = [], trickRoom = false }: LadderOptions<P> = {},
   ): SpeedTier<P>[] {
-    const tiers = pokemon.flatMap((each) => this.tiers(each, groups));
+    const groupsOf = typeof groups === 'function' ? groups : () => groups;
+    const tiers = pokemon.flatMap((each) => this.tiers(each, groupsOf(each)));
     const pokemonBySpeed = new Map<number, Set<string>>();
     for (const tier of tiers) {
       const keys = pokemonBySpeed.get(tier.speed) ?? new Set();

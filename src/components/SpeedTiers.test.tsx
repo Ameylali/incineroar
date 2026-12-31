@@ -135,6 +135,12 @@ const choose = (select: string, option: string) => {
   fireEvent.click(item!);
 };
 
+// Leaves each Pokémon's own Speed only
+const withoutModifiers = () => {
+  fireEvent.click(screen.getByLabelText('×2 for your team'));
+  fireEvent.click(screen.getByLabelText('×2 for others'));
+};
+
 const renderTiers = (
   team: Partial<PokemonSet>[],
   statSystem: StatSystem = 'evs',
@@ -180,8 +186,8 @@ describe('SpeedTiers', () => {
       { species: 'incineroar' },
     ]);
 
-    fireEvent.click(screen.getByText('×2'));
-    fireEvent.click(screen.getByText('×2/3'));
+    fireEvent.click(screen.getByLabelText('×2 for your team'));
+    fireEvent.click(screen.getByLabelText('×2/3 for your team'));
     fireEvent.click(screen.getByText('Trick Room: slowest first'));
 
     expect(rows(container)).toEqual([
@@ -213,7 +219,7 @@ describe('SpeedTiers', () => {
       { species: 'meowstic', item: 'Meowsticite' },
       { species: 'venusaur', item: 'Venusaurite' },
     ]);
-    fireEvent.click(screen.getByText('×2'));
+    withoutModifiers();
 
     expect(rows(container)).toEqual([
       '144meowsticMega',
@@ -225,7 +231,7 @@ describe('SpeedTiers', () => {
 
   it('battles Terapagos in its Terastal Form', () => {
     const { container } = renderTiers([{ species: 'terapagos' }]);
-    fireEvent.click(screen.getByText('×2'));
+    withoutModifiers();
 
     expect(rows(container)).toEqual(['105terapagosTerastal']);
   });
@@ -238,7 +244,7 @@ describe('SpeedTiers', () => {
 
   it('compares with a spread of another Pokémon, until removed', () => {
     const { container } = renderTiers([{ species: 'incineroar' }]);
-    fireEvent.click(screen.getByText('×2'));
+    withoutModifiers();
 
     choose('Pokémon to compare with', 'landorus-therian');
     fireEvent.click(screen.getByText('Compare'));
@@ -260,13 +266,17 @@ describe('SpeedTiers', () => {
       { species: 'incineroar' },
       { species: 'grimmsnarl' },
     ]);
-    fireEvent.click(screen.getByText('×2'));
-    expect(screen.queryByText('Your team')).toBeNull();
+    withoutModifiers();
+    const teamTags = () =>
+      [...container.querySelectorAll('.ant-list-item .ant-tag')].filter(
+        (tag) => tag.textContent === 'Your team',
+      );
+    expect(teamTags()).toHaveLength(0);
 
     choose('Pokémon to compare with', 'landorus-therian');
     fireEvent.click(screen.getByText('Compare'));
 
-    expect(screen.getAllByText('Your team')).toHaveLength(2);
+    expect(teamTags()).toHaveLength(2);
     const items = [...container.querySelectorAll('.ant-list-item')];
     // Its Speed is in bold, and only the team's names
     expect(
@@ -276,6 +286,30 @@ describe('SpeedTiers', () => {
     ).toEqual([['157'], ['80', 'incineroar'], ['80', 'grimmsnarl']]);
     expect((items[1] as HTMLElement).style.boxShadow).toContain('inset 3px');
     expect((items[0] as HTMLElement).style.boxShadow).toBe('');
+  });
+
+  it('applies each modifier group to the team or to the others', () => {
+    const { container } = renderTiers([{ species: 'incineroar' }]);
+    choose('Pokémon to compare with', 'landorus-therian');
+    fireEvent.click(screen.getByText('Compare'));
+
+    fireEvent.click(screen.getByLabelText('×2 for others'));
+
+    expect(screen.getByLabelText('×2 for others')).not.toBeChecked();
+    expect(rows(container)).toEqual([
+      '160incineroarYour team×2: Tailwind, +2',
+      '157landorus-therianFastest',
+      '80incineroarYour team',
+    ]);
+
+    fireEvent.click(screen.getByLabelText('×2 for your team'));
+    fireEvent.click(screen.getByLabelText('×2 for others'));
+
+    expect(rows(container)).toEqual([
+      '314landorus-therianFastest×2: Tailwind, +2',
+      '157landorus-therianFastest',
+      '80incineroarYour team',
+    ]);
   });
 
   it('compares with each spread once', () => {
@@ -306,7 +340,7 @@ describe('SpeedTiers', () => {
 
   it('compares with the most used builds of the top 50, until removed', () => {
     const { container } = renderTiers([{ species: 'incineroar' }]);
-    fireEvent.click(screen.getByText('×2'));
+    withoutModifiers();
     expect(mockUsageQuery).not.toHaveBeenCalledWith('reg m-d', true);
 
     fireEvent.click(screen.getByText('Top 50 of reg m-d'));
@@ -335,7 +369,7 @@ describe('SpeedTiers', () => {
 
   it('adds the top 50 once per spread', () => {
     const { container } = renderTiers([]);
-    fireEvent.click(screen.getByText('×2'));
+    withoutModifiers();
 
     fireEvent.click(screen.getByText('Top 50 of reg m-d'));
     expect(
@@ -389,7 +423,7 @@ describe('SpeedTiers', () => {
       { species: 'missingno' },
       { species: 'incineroar' },
     ]);
-    fireEvent.click(screen.getByText('×2'));
+    withoutModifiers();
 
     expect(
       screen.getByText("Couldn't load the base stats of missingno"),
@@ -414,7 +448,7 @@ describe('SpeedTiers', () => {
       { species: 'incineroar' },
       { species: 'grimmsnarl' },
     ]);
-    fireEvent.click(screen.getByText('×2'));
+    withoutModifiers();
 
     expect(rows(container)).toEqual(['80incineroar']);
     expect(screen.getByText('Loading 1 more Pokémon…')).toBeInTheDocument();

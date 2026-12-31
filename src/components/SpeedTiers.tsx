@@ -92,6 +92,11 @@ interface Label {
 
 type Side = 'team' | 'others';
 
+const SIDES: { side: Side; label: string }[] = [
+  { side: 'team', label: 'Your team' },
+  { side: 'others', label: 'Others' },
+];
+
 interface Entry {
   key: string;
   side: Side;
@@ -139,7 +144,10 @@ const buildLabels = ({ item, ability }: SpeedBuild): Label[] => [
   ...(item && isMegaStone(item) ? [{ text: item, beforeMega: true }] : []),
 ];
 
-const DEFAULT_GROUPS = ['x2'];
+const DEFAULT_GROUPS: Record<Side, string[]> = {
+  team: ['x2'],
+  others: ['x2'],
+};
 
 interface TierRowProps {
   tier: SpeedTier<Row>;
@@ -202,6 +210,7 @@ interface SpeedTiersProps {
 
 const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
   const service = useMemo(() => new SpeedService(statSystem), [statSystem]);
+  // The groups that apply to the team, and to the others
   const [groupIds, setGroupIds] = useState(DEFAULT_GROUPS);
   const [trickRoom, setTrickRoom] = useState(false);
   const [comparisons, setComparisons] = useState<Comparison[]>([]);
@@ -296,10 +305,21 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
   const highlight = found.some(({ side }) => side === 'others');
   const failed = entries.filter((_, index) => queries[index].isError);
   const loading = queries.filter((query) => query.isLoading).length;
+  const groupsOf = (side: Side) =>
+    SPEED_GROUPS.filter(({ id }) => groupIds[side].includes(id));
+  const groups = { team: groupsOf('team'), others: groupsOf('others') };
   const ladder = service.ladder(found, {
-    groups: SPEED_GROUPS.filter(({ id }) => groupIds.includes(id)),
+    groups: ({ side }) => groups[side],
     trickRoom,
   });
+
+  const toggleGroup = (side: Side, id: string, checked: boolean) =>
+    setGroupIds({
+      ...groupIds,
+      [side]: checked
+        ? [...groupIds[side], id]
+        : groupIds[side].filter((each) => each !== id),
+    });
 
   const compare = (name: string) => {
     const key = `compare-${name}-${preset}`;
@@ -311,27 +331,48 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
 
   return (
     <Flex vertical gap="middle">
-      <Checkbox.Group
-        value={groupIds}
-        onChange={setGroupIds}
-        aria-label="Speed modifiers"
-      >
-        <Flex vertical gap="small">
+      <table className="w-full border-collapse md:w-auto md:self-start">
+        <thead>
+          <tr>
+            <th scope="col" className="pb-1 text-left">
+              <Text strong>Speed modifiers</Text>
+            </th>
+            {SIDES.map(({ side, label }) => (
+              <th key={side} scope="col" className="w-[5rem] pb-1">
+                <Text strong>{label}</Text>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
           {SPEED_GROUPS.map((group) => (
-            <Checkbox key={group.id} value={group.id}>
-              <Text strong>{group.label}</Text>{' '}
-              <Text type="secondary">
-                {group.modifiers.map((each, index) => (
-                  <span key={each.id} title={each.detail}>
-                    {index ? ', ' : ''}
-                    {each.name}
-                  </span>
-                ))}
-              </Text>
-            </Checkbox>
+            <tr key={group.id}>
+              <th scope="row" className="py-1 pr-2 text-left font-normal">
+                <Text strong>{group.label}</Text>{' '}
+                <Text type="secondary">
+                  {group.modifiers.map((each, index) => (
+                    <span key={each.id} title={each.detail}>
+                      {index ? ', ' : ''}
+                      {each.name}
+                    </span>
+                  ))}
+                </Text>
+              </th>
+              {SIDES.map(({ side, label }) => (
+                <td key={side} className="py-1 text-center">
+                  <Checkbox
+                    aria-label={`${group.label} for ${label.toLowerCase()}`}
+                    checked={groupIds[side].includes(group.id)}
+                    onChange={({ target }) =>
+                      toggleGroup(side, group.id, target.checked)
+                    }
+                  />
+                </td>
+              ))}
+            </tr>
           ))}
-        </Flex>
-      </Checkbox.Group>
+        </tbody>
+      </table>
       <Flex gap="small" align="center">
         <Switch
           id="trick-room"

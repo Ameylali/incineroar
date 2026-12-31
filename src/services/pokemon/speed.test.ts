@@ -300,6 +300,18 @@ describe('SpeedService', () => {
       expect(ladder[3].group).toBeUndefined();
     });
 
+    it('gives each Pokémon its own groups', () => {
+      const ladder = service.ladder([slow, fast], {
+        groups: ({ key }) => (key === 'slow' ? [group('×2')] : []),
+      });
+
+      expect(ladder.map((tier) => [tier.pokemon.key, tier.speed])).toEqual([
+        ['slow', 240],
+        ['fast', 205],
+        ['slow', 120],
+      ]);
+    });
+
     it('sorts slowest first under Trick Room', () => {
       const ladder = service.ladder([fast, slow], { trickRoom: true });
 

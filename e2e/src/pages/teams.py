@@ -1,4 +1,3 @@
-import re
 from datetime import datetime
 
 from playwright.sync_api import Page
@@ -68,9 +67,10 @@ class TeamPage:
     def navigate(self, team_id: str):
         self.page.goto(f"{NEXT_PUBLIC_APP_URL}/home/teams/{team_id}")
 
-    def speed_group_checkbox(self, label: str):
-        # "×2" alone would also match the "×2/3" group
-        return self.page.get_by_role("checkbox", name=re.compile(f"^{label} "))
+    def speed_group_checkbox(self, label: str, side: str = "your team"):
+        return self.page.get_by_role(
+            "checkbox", name=f"{label} for {side}", exact=True
+        )
 
     def compare_option(self, species: str):
         return self.page.get_by_title(species, exact=True)

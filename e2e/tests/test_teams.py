@@ -201,11 +201,11 @@ class TestTeamSpeedTiers:
         )
 
     def test_compare_speed_tiers(self):
-        # Checkbox.Group re-renders a controlled value a render late, too late
-        # for uncheck()'s immediate check
-        x2_checkbox = self.team_page.speed_group_checkbox("×2")
-        x2_checkbox.click()
-        expect(x2_checkbox).not_to_be_checked()
+        # The checkboxes are controlled, so wait for each to re-render
+        for side in ("your team", "others"):
+            x2_checkbox = self.team_page.speed_group_checkbox("×2", side)
+            x2_checkbox.click()
+            expect(x2_checkbox).not_to_be_checked()
         self.team_page.compare_select.fill("flutter-mane")
         self.team_page.compare_option("flutter-mane").click()
         self.team_page.compare_button.click()
