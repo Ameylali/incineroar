@@ -14,6 +14,14 @@ jest.mock('axios', () => ({
   get: (...args: unknown[]) => mockGet(...args) as unknown,
 }));
 jest.mock('../actions', () => ({ restoreTeamVersion: jest.fn() }));
+jest.mock('../../../../src/hooks/usePokemonQuery', () => ({
+  __esModule: true,
+  default: (name?: string) => ({
+    data: name
+      ? { sprites: { front_default: `https://sprites.test/${name}.png` } }
+      : undefined,
+  }),
+}));
 
 const SUN = 'Incineroar @ Sitrus Berry\nAbility: Intimidate\n- Fake Out';
 const NO_BATTLES = { battles: 0, wins: 0, losses: 0, ties: 0 };
@@ -219,6 +227,31 @@ describe('TeamVersions', () => {
         ({ textContent }) => textContent,
       ),
     ).toEqual(['Versions3', 'Battles0', 'Win rate–', 'Best version–']);
+  });
+
+  it('shows the team of each version, ringing what changed in it', async () => {
+    respondWith([
+      {
+        ...versions[0],
+        data: `${SUN}\n\nAmoonguss @ Rocky Helmet\n- Spore\n\nRillaboom\n- Fake Out`,
+      },
+    ]);
+    const { container } = renderVersions();
+
+    await screen.findByAltText('amoonguss');
+    const sprites = [
+      ...container.querySelectorAll<HTMLImageElement>(
+        '.ant-collapse-header img',
+      ),
+    ].map((sprite) => {
+      const slot = sprite.parentElement!.parentElement!;
+      return [sprite.alt, slot.textContent, slot.style.boxShadow];
+    });
+    expect(sprites).toEqual([
+      ['incineroar', 'changed', 'inset 0 0 0 2px #5b8fe0'],
+      ['amoonguss', 'added', 'inset 0 0 0 2px #52c41a'],
+      ['rillaboom', '', ''],
+    ]);
   });
 
   it('explains versions while the team has only one', async () => {

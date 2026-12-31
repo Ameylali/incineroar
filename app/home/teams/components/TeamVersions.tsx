@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  CalendarOutlined,
   CopyOutlined,
   HistoryOutlined,
   TrophyOutlined,
@@ -35,6 +36,7 @@ import { tintedStyle } from '@/src/utils/style';
 import { restoreTeamVersion } from '../actions';
 import VersionRecord from './VersionRecord';
 import VersionsSummary from './VersionsSummary';
+import VersionTeam from './VersionTeam';
 
 const teamVersionService = new TeamVersionService();
 
@@ -168,22 +170,26 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
         items={data.map((summary) => ({
           key: String(summary.version),
           label: (
-            <Flex wrap gap="small" align="center">
-              <Text strong>{`v${summary.version}`}</Text>
-              {summary.isCurrent && <Tag color="green">Current</Tag>}
-              {summary.version === best && (
-                <Tag
-                  icon={<TrophyOutlined aria-hidden />}
-                  style={tintedStyle(token.colorWarning)}
-                >
-                  Best
-                </Tag>
-              )}
-              {summary.createdAt && (
-                <Text type="secondary">
-                  {new Date(summary.createdAt).toLocaleDateString()}
-                </Text>
-              )}
+            <Flex wrap gap="small" align="center" justify="space-between">
+              <Flex wrap gap="small" align="center">
+                <Text strong>{`v${summary.version}`}</Text>
+                {summary.isCurrent && <Tag color="green">Current</Tag>}
+                {summary.version === best && (
+                  <Tag
+                    icon={<TrophyOutlined aria-hidden />}
+                    style={tintedStyle(token.colorWarning)}
+                  >
+                    Best
+                  </Tag>
+                )}
+                {summary.createdAt && (
+                  <Text type="secondary">
+                    <CalendarOutlined aria-hidden />{' '}
+                    {new Date(summary.createdAt).toLocaleDateString()}
+                  </Text>
+                )}
+                <VersionTeam data={summary.data} changes={summary.changes} />
+              </Flex>
               <VersionRecord
                 record={summary.record}
                 trend={trends.get(summary.version)}
