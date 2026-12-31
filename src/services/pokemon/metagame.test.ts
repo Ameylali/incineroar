@@ -87,7 +87,7 @@ describe('MetagameService', () => {
       ]);
     });
 
-    it('drops builds under a quarter of its sets, except the most common', () => {
+    it('drops builds under a quarter of its sets', () => {
       const tornadus = (item: string) => [set('tornadus', item)];
       const teams = [
         ...['Choice Scarf', 'Choice Scarf', 'Focus Sash'].map(tornadus),
@@ -99,9 +99,20 @@ describe('MetagameService', () => {
         { item: 'Choice Scarf', share: 0.25 },
         { share: 0.25 },
       ]);
-      expect(
-        new MetagameService({ minShare: 0.3 }).topPokemon(teams)[0].builds,
-      ).toEqual([{ item: 'Choice Scarf', share: 0.25 }]);
+    });
+
+    it('lists no build when even its most common is under a quarter', () => {
+      const teams = [
+        'Choice Scarf',
+        'Iron Ball',
+        'Power Anklet',
+        'Macho Brace',
+        'Focus Sash',
+      ].map((item) => [set('tornadus', item)]);
+
+      expect(new MetagameService().topPokemon(teams)).toEqual([
+        { species: 'tornadus', usage: 1, builds: [] },
+      ]);
     });
 
     it('ranks nothing without teams', () => {

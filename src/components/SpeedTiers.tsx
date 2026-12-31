@@ -20,6 +20,7 @@ import { useAllPokemonQuery } from '../hooks/pokemon-queries';
 import { useFormatUsageQuery } from '../hooks/tournament-queries';
 import { usePokemonQueries } from '../hooks/usePokemonQuery';
 import { PokemonSet } from '../services/pokemon';
+import { MIN_BUILD_SHARE } from '../services/pokemon/metagame';
 import SpeedService, {
   hasSpeedItem,
   SPEED_GROUPS,
@@ -304,6 +305,10 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
   });
   const highlight = found.some(({ side }) => side === 'others');
   const failed = entries.filter((_, index) => queries[index].isError);
+  // The top 50 whose builds are all too rare to list
+  const unlisted = (usage.data?.pokemon ?? [])
+    .filter(({ builds }) => builds.length === 0)
+    .map(({ species }) => species);
   const loading = queries.filter((query) => query.isLoading).length;
   const groupsOf = (side: Side) =>
     SPEED_GROUPS.filter(({ id }) => groupIds[side].includes(id));
@@ -479,6 +484,11 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
             message={`No tournament teams in ${format} yet`}
           />
         ))}
+      {tops.length > 0 && unlisted.length > 0 && (
+        <Text type="secondary">
+          {`Not listed, as no build is on ${percent(MIN_BUILD_SHARE)} of ${unlisted.length === 1 ? 'its' : 'their'} sets: ${unlisted.join(', ')}`}
+        </Text>
+      )}
       {failed.length > 0 && (
         <Alert
           type="warning"

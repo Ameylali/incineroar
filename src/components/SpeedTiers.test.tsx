@@ -383,6 +383,30 @@ describe('SpeedTiers', () => {
     expect(rows(container)).toContain('126flutter maneSlowest30% of teams');
   });
 
+  it.each([
+    [['grimmsnarl'], 'its sets: grimmsnarl'],
+    [['grimmsnarl', 'swampert'], 'their sets: grimmsnarl, swampert'],
+  ])('names the top 50 %p without a listed build', (names, note) => {
+    mockUsage = {
+      data: {
+        ...USAGE,
+        pokemon: [
+          ...USAGE.pokemon,
+          ...names.map((species) => ({ species, usage: 0.1, builds: [] })),
+        ],
+      },
+    };
+    const { container } = renderTiers([]);
+    withoutModifiers();
+
+    fireEvent.click(screen.getByText('Top 50 of reg m-d'));
+
+    expect(
+      screen.getByText(`Not listed, as no build is on 25% of ${note}`),
+    ).toBeInTheDocument();
+    expect(rows(container)).toHaveLength(4);
+  });
+
   it('retries the top 50 when it fails to load', () => {
     mockUsage = { isError: true };
     renderTiers([]);

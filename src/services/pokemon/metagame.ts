@@ -9,12 +9,15 @@ import {
 
 import { hasSpeedAbility, hasSpeedItem, toId } from './speed';
 
+/** The share of a Pokémon's sets that a build needs to be listed */
+export const MIN_BUILD_SHARE = 0.25;
+
 export interface MetagameOptions {
   /** How many Pokémon to rank */
   top?: number;
   /** The most builds to keep per Pokémon */
   builds?: number;
-  /** The share of its sets a build needs, except its most common build */
+  /** The share of its sets a build needs */
   minShare?: number;
 }
 
@@ -46,7 +49,11 @@ export default class MetagameService {
   private readonly builds: number;
   private readonly minShare: number;
 
-  constructor({ top = 50, builds = 3, minShare = 0.25 }: MetagameOptions = {}) {
+  constructor({
+    top = 50,
+    builds = 3,
+    minShare = MIN_BUILD_SHARE,
+  }: MetagameOptions = {}) {
     this.top = top;
     this.builds = builds;
     this.minShare = minShare;
@@ -87,7 +94,7 @@ export default class MetagameService {
     return [...builds.values()]
       .sort((a, b) => b.sets - a.sets)
       .map(({ sets, ...build }) => ({ ...build, share: sets / teams }))
-      .filter(({ share }, index) => index === 0 || share >= this.minShare)
+      .filter(({ share }) => share >= this.minShare)
       .slice(0, this.builds);
   }
 }

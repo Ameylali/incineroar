@@ -117,7 +117,10 @@ export interface PokemonUsage {
   species: string;
   /** The share of the teams with it */
   usage: number;
-  /** Its most common Speed builds, with their share of its sets */
+  /**
+   * Its most common Speed builds, with their share of its sets. Builds on a
+   * smaller share than `MIN_BUILD_SHARE` are left out, so it can have none
+   */
   builds: (SpeedBuild & { share: number })[];
 }
 
