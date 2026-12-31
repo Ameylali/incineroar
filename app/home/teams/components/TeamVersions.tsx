@@ -1,12 +1,13 @@
 'use client';
 
 import { CopyOutlined, HistoryOutlined } from '@ant-design/icons';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Collapse, Empty, Flex, Skeleton, Tag } from 'antd';
 import Text from 'antd/es/typography/Text';
 
-import { UserKeys } from '@/src/constants/query-keys';
-import { useTeamVersionsQuery } from '@/src/hooks/team-queries';
+import {
+  useRestoreTeamVersionMutation,
+  useTeamVersionsQuery,
+} from '@/src/hooks/team-queries';
 import useCopyToClipboard from '@/src/hooks/useCopyToClipboard';
 import { TeamVersionService } from '@/src/services/pokemon/team-versions';
 import {
@@ -105,38 +106,9 @@ interface TeamVersionsProps {
 const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
   const { data, isPending, isError, isRefetching, refetch } =
     useTeamVersionsQuery(teamId);
-  const queryClient = useQueryClient();
-  const { message, modal } = App.useApp();
+  const restore = useRestoreTeamVersionMutation(teamId, restoreTeamVersion);
+  const { modal } = App.useApp();
   const copy = useCopyToClipboard();
-  const restore = useMutation({
-    mutationFn: async (version: number) => {
-      const result = await restoreTeamVersion({ id: teamId, version });
-      if (!result.success) {
-        throw new Error(
-          [result.error].flat().find(Boolean) ??
-            'Could not restore this version. Try again',
-        );
-      }
-    },
-    onSuccess: (_data, version) =>
-      void message.success(`v${version} is the current paste again`),
-    onError: (error) => {
-      console.error('Failed to restore team version', error);
-      void message.error(error.message);
-    },
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: UserKeys.team(teamId),
-          exact: true,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: UserKeys.teamVersions(teamId),
-          exact: true,
-        }),
-        queryClient.invalidateQueries({ queryKey: UserKeys.me() }),
-      ]),
-  });
 
   if (isPending) return <Skeleton active />;
   if (isError) {

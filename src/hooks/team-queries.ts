@@ -9,8 +9,9 @@ import { App } from 'antd';
 import axios from 'axios';
 
 import { UserKeys } from '../constants/query-keys';
-import { Team, TeamVersionSummary } from '../types/api';
+import { RestoreTeamVersionData, Team, TeamVersionSummary } from '../types/api';
 import { GET_TEAM, GET_TEAM_VERSIONS } from '../types/endpoints';
+import { FormActionState } from '../types/form';
 import { ignoreNotFound } from '../utils/http-errors';
 import { optimisticTeam } from './optimistic-mutations';
 
@@ -60,3 +61,46 @@ export const useTeamVersionsQuery = (id: string) =>
     queryKey: UserKeys.teamVersions(id),
     queryFn: () => getTeamVersions(id),
   });
+
+/**
+ * `restore` is the server action. Like `useFormAction`, the hook takes it as a
+ * parameter: server actions live in app/, which src/ doesn't import.
+ */
+export const useRestoreTeamVersionMutation = (
+  teamId: string,
+  restore: (
+    data: RestoreTeamVersionData,
+  ) => Promise<FormActionState<RestoreTeamVersionData>>,
+) => {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
+  return useMutation({
+    mutationFn: async (version: number) => {
+      const result = await restore({ id: teamId, version });
+      if (!result.success) {
+        throw new Error(
+          [result.error].flat().find(Boolean) ??
+            'Could not restore this version. Try again',
+        );
+      }
+    },
+    onSuccess: (_data, version) =>
+      void message.success(`v${version} is the current paste again`),
+    onError: (error) => {
+      console.error('Failed to restore team version', error);
+      void message.error(error.message);
+    },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: UserKeys.team(teamId),
+          exact: true,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: UserKeys.teamVersions(teamId),
+          exact: true,
+        }),
+        queryClient.invalidateQueries({ queryKey: UserKeys.me() }),
+      ]),
+  });
+};
