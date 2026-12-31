@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import { cookies } from 'next/headers';
 
 import {
+  MAX_BATTLE_LOG_LENGTH,
+  MAX_BATTLE_NOTES_LENGTH,
   MAX_BATTLES_PER_IMPORT,
   MAX_TURNS_PER_BATTLE,
 } from '@/src/constants/training-limits';
@@ -70,6 +72,37 @@ describe('battle form size limits', () => {
       errors: { battles: { errors: [expect.any(String)] } },
     });
   });
+
+  it.each([
+    ['data', { data: 'x'.repeat(MAX_BATTLE_LOG_LENGTH + 1) }],
+    [
+      'notes',
+      { data: '|turn|1', notes: 'x'.repeat(MAX_BATTLE_NOTES_LENGTH + 1) },
+    ],
+  ])(
+    'rejects an imported battle whose %s is too long',
+    async (property, battle) => {
+      const result = await importBattles(
+        initialState,
+        encode({
+          trainingId: 'training',
+          source: 'showdown-sim-protocol',
+          battles: [{ name: 'Battle', ...battle }],
+        }),
+      );
+
+      expect(result).toMatchObject({
+        success: false,
+        errors: {
+          battles: {
+            items: [
+              { properties: { [property]: { errors: [expect.any(String)] } } },
+            ],
+          },
+        },
+      });
+    },
+  );
 });
 
 describe('editing your own battle', () => {
@@ -168,6 +201,33 @@ describe('importing battles', () => {
       success: true,
     });
     expect(await savedBattles()).toEqual(['Replay 0', 'Replay 1']);
+  });
+
+  it('keeps the notes sent with a battle', async () => {
+    const notes =
+      '[Showdown replay](https://replay.pokemonshowdown.com/gen9vgc2025regi-1)';
+
+    const result = await importBattles(
+      initialState,
+      encode({
+        trainingId,
+        source: 'showdown-sim-protocol',
+        battles: [
+          { name: 'Linked', data: '|turn|1', notes },
+          { name: 'Uploaded', data: '|turn|1' },
+        ],
+      }),
+    );
+
+    expect(result).toMatchObject({ success: true });
+    const { battles } = await new UserRepository().getTrainingById(
+      userId,
+      trainingId,
+    );
+    expect(battles.map(({ name, notes }) => ({ name, notes }))).toEqual([
+      { name: 'Linked', notes },
+      { name: 'Uploaded', notes: '' },
+    ]);
   });
 
   it('saves none of them when one is invalid', async () => {

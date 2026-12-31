@@ -12,7 +12,9 @@ import {
   validateCreateTrainingData,
 } from '@/src/actions/training';
 import {
+  MAX_BATTLE_LOG_LENGTH,
   MAX_BATTLE_NAME_LENGTH,
+  MAX_BATTLE_NOTES_LENGTH,
   MAX_BATTLES_PER_IMPORT,
 } from '@/src/constants/training-limits';
 import DBConnection from '@/src/db/DBConnection';
@@ -264,8 +266,18 @@ const importBattlesFormDataSchema = z.object({
         data: z
           .string()
           .min(1, 'At leat 1 character')
-          .max(20000, 'At most 20000 characters'),
+          .max(
+            MAX_BATTLE_LOG_LENGTH,
+            `At most ${MAX_BATTLE_LOG_LENGTH} characters`,
+          ),
         playerTag: z.union(playerOptions.map((p) => z.literal(p))).optional(),
+        notes: z
+          .string()
+          .max(
+            MAX_BATTLE_NOTES_LENGTH,
+            `At most ${MAX_BATTLE_NOTES_LENGTH} characters`,
+          )
+          .optional(),
       }),
     )
     .max(
@@ -300,7 +312,7 @@ export const importBattles = async (
       console.log('battle playerTag', battle.playerTag);
       const battleMetadata: BattleMetadata = {
         name: battle.name,
-        notes: '',
+        notes: battle.notes ?? '',
         playerTag: battle.playerTag ?? 'p1',
       };
       return parser.parse(battleMetadata, battle.data);

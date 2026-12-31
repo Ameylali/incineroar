@@ -1,5 +1,5 @@
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 
 import pytest
 from playwright.sync_api import Page, expect
@@ -365,6 +365,55 @@ class TestDetailedTraining(TestBaseTraining):
         expect(
             self.detailed_training_page.battle_link("test_battle_file")
         ).not_to_be_visible()
+
+    def test_import_battle_from_link(self, page: Page):
+        """
+        1. answer Showdown's replay API with the battle of data/test_battle_file.html
+        2. click on "import battle"
+        3. fill the username value with "danimontes" and paste the replay link
+        4. click on import
+        5. verify that the battle is in the table, named like a downloaded replay
+        6. delete the created battle
+        """
+        replay_id = "gen9randombattle-2481632"
+        with open("data/test_battle_file.html", encoding="utf-8") as file:
+            log = re.search(
+                r'class="battle-log-data">(.*?)</script>', file.read(), re.S
+            )
+        assert log
+        # the browser asks Showdown, so the test must not depend on it
+        page.route(
+            f"https://replay.pokemonshowdown.com/{replay_id}.json",
+            lambda route: route.fulfill(
+                json={
+                    "id": replay_id,
+                    "format": "[Gen 9] Random Battle",
+                    "players": ["danimontes", "rival"],
+                    "log": log.group(1),
+                    # noon UTC is the same day in the browser's time zone
+                    "uploadtime": int(
+                        datetime(2025, 12, 13, 12, tzinfo=timezone.utc).timestamp()
+                    ),
+                },
+                headers={"Access-Control-Allow-Origin": "*"},
+            ),
+        )
+        battle_name = "Gen9RandomBattle-2025-12-13-danimontes-rival"
+
+        self.detailed_training_page.import_battle_button.click()
+        self.detailed_training_page.import_modal["username"].fill("danimontes")
+        self.detailed_training_page.import_modal["links"].fill(
+            f"https://replay.pokemonshowdown.com/{replay_id}"
+        )
+        self.detailed_training_page.import_modal["import"].click()
+
+        expect(self.detailed_training_page.battle_link(battle_name)).to_be_visible()
+
+        # Clean up - delete the created battle
+        self.detailed_training_page.row_actions_button(battle_name).click()
+        self.detailed_training_page.delete_action_button.click()
+
+        expect(self.detailed_training_page.battle_link(battle_name)).not_to_be_visible()
 
     def test_add_battle(self, page: Page):
         """

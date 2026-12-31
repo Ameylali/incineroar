@@ -43,5 +43,6 @@ export type ImportBattlesFormData = {
     name: string;
     data: string;
     playerTag?: Action['player'];
+    notes?: string;
   }[];
 };
