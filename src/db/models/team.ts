@@ -166,6 +166,17 @@ export default class TeamRepository implements CRUDRepository<Team> {
     ];
   }
 
+  /** Makes an earlier paste the current one again, as a new version */
+  async restoreVersion(id: string, version: number): Promise<Team> {
+    const restored = (await this.getVersions(id)).find(
+      (saved) => saved.version === version,
+    );
+    if (!restored) {
+      throw new TeamVersionNotFoundError(id, version);
+    }
+    return await this.updateById(id, { data: restored.data });
+  }
+
   async deleteById(id: string) {
     await this.model.findByIdAndDelete(id);
   }

@@ -242,6 +242,15 @@ export default class UserRepository implements BaseRepository<User> {
     return await this.teamRepository.updateById(teamId, data, options);
   }
 
+  async restoreTeamVersion(
+    userId: string,
+    teamId: string,
+    version: number,
+  ): Promise<Team> {
+    await this.getTeamById(userId, teamId);
+    return await this.teamRepository.restoreVersion(teamId, version);
+  }
+
   /** The kept versions of a team, and the record of each in your battles */
   async getTeamVersions(userId: string, teamId: string) {
     const user = await this.model.findById(userId);
