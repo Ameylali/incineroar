@@ -3,6 +3,16 @@ const linearize = (channel: number) => {
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 };
 
+/**
+ * Text in `hexcolor` on a translucent fill of it, as antd's dark tags are.
+ * The theme uses the light algorithm, whose preset tags are light.
+ */
+export const tintedStyle = (hexcolor: string) => ({
+  color: hexcolor,
+  background: `${hexcolor}1f`,
+  borderColor: `${hexcolor}59`,
+});
+
 /** Black or white, whichever has the higher WCAG contrast on `hexcolor`. */
 export const getReadableTextColor = (
   hexcolor: `#${string}`,

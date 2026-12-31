@@ -67,3 +67,18 @@ describe('TeamService.statSystem', () => {
     expect(service.statSystemOfSets([undefined, ...champions])).toBe('sp');
   });
 });
+
+describe('TeamService.samePaste', () => {
+  it('ignores spacing, line endings and extra blank lines', () => {
+    const respaced = `\r\n  ${EV_PASTE.replaceAll('\n\n', '\r\n \r\n\r\n').replaceAll('\n', '  \n')}\n\n`;
+
+    expect(service.samePaste(EV_PASTE, respaced)).toBe(true);
+  });
+
+  it('tells apart pastes with different sets or set breaks', () => {
+    expect(service.samePaste(EV_PASTE, CHAMPIONS_PASTE)).toBe(false);
+    expect(service.samePaste(EV_PASTE, EV_PASTE.replace('\n\n', '\n'))).toBe(
+      false,
+    );
+  });
+});

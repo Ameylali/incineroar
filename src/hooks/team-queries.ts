@@ -1,22 +1,51 @@
 import {
   queryOptions,
   useMutation,
+  useQuery,
   useQueryClient,
   useSuspenseQuery,
 } from '@tanstack/react-query';
 import { App } from 'antd';
-import axios from 'axios';
+import axios, { isAxiosError } from 'axios';
 
 import { UserKeys } from '../constants/query-keys';
-import { Team } from '../types/api';
-import { GET_TEAM } from '../types/endpoints';
-import { ignoreNotFound } from '../utils/http-errors';
+import { ErrorResponse, Team, TeamVersionSummary } from '../types/api';
+import {
+  GET_TEAM,
+  GET_TEAM_VERSIONS,
+  POST_TEAM_RESTORE,
+  REQ_POST_TEAM_RESTORE,
+} from '../types/endpoints';
+import { ignoreNotFound, isNotFoundError } from '../utils/http-errors';
 import { optimisticTeam } from './optimistic-mutations';
 
 const getTeam = async (id: string): Promise<Team> => {
   const result = await axios.get<GET_TEAM>(`/api/user/team/${id}`);
   return result.data.team;
 };
+
+const getTeamVersions = async (id: string): Promise<TeamVersionSummary[]> => {
+  const result = await axios.get<GET_TEAM_VERSIONS>(
+    `/api/user/team/${id}/versions`,
+  );
+  return result.data.versions;
+};
+
+const restoreTeamVersion = async (teamId: string, version: number) => {
+  const body: REQ_POST_TEAM_RESTORE = { version };
+  const result = await axios.post<POST_TEAM_RESTORE>(
+    `/api/user/team/${teamId}/restore`,
+    body,
+  );
+  return result.data.team;
+};
+
+// A 404 says what is missing: the team or the version
+const restoreErrorMessage = (error: unknown) =>
+  (isAxiosError<ErrorResponse>(error) &&
+    isNotFoundError(error) &&
+    error.response?.data.message) ||
+  'Could not restore this version. Try again';
 
 const deleteTeam = async (teamId: string) => {
   await axios.delete(`/api/user/team/${teamId}`).catch(ignoreNotFound);
@@ -45,4 +74,36 @@ export const teamQueryOptions = (id: string) =>
 
 export const useTeamQuery = (id: string) => {
   return useSuspenseQuery(teamQueryOptions(id));
+};
+
+export const useTeamVersionsQuery = (id: string) =>
+  useQuery({
+    queryKey: UserKeys.teamVersions(id),
+    queryFn: () => getTeamVersions(id),
+  });
+
+export const useRestoreTeamVersionMutation = (teamId: string) => {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
+  return useMutation({
+    mutationFn: (version: number) => restoreTeamVersion(teamId, version),
+    onSuccess: (_data, version) =>
+      void message.success(`v${version} is the current paste again`),
+    onError: (error) => {
+      console.error('Failed to restore team version', error);
+      void message.error(restoreErrorMessage(error));
+    },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: UserKeys.team(teamId),
+          exact: true,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: UserKeys.teamVersions(teamId),
+          exact: true,
+        }),
+        queryClient.invalidateQueries({ queryKey: UserKeys.me() }),
+      ]),
+  });
 };

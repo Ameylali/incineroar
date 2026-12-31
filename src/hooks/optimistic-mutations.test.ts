@@ -26,6 +26,7 @@ const team = (id: string): Team => ({
   parsedTeam: [],
   statSystem: 'evs',
   createdAt: '',
+  version: 1,
 });
 const battle = (id: string): Battle => ({
   id,
@@ -88,6 +89,20 @@ describe('optimistic mutations', () => {
       'a',
     );
     expect(client.getQueryData<Team>(UserKeys.team('a'))?.name).toBe('a');
+  });
+
+  it('refreshes the versions of a team once its edit settles', async () => {
+    client.setQueryData(UserKeys.teamVersions('a'), []);
+    const update = await optimisticTeam(client, 'a', {
+      ...team('a'),
+      data: 'Pelipper @ Damp Rock',
+    });
+
+    await update.settle(true);
+
+    expect(
+      client.getQueryState(UserKeys.teamVersions('a'))?.isInvalidated,
+    ).toBe(true);
   });
 
   it.each([true, false])(

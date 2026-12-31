@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { TeamNotFoundError } from '../db/models/team';
+import { TeamNotFoundError, TeamVersionNotFoundError } from '../db/models/team';
 import { TournamentNotFoundError } from '../db/models/tournament';
 import {
   BattleNotFoundError,
@@ -22,6 +22,8 @@ import { UnauthenticatedError, UnauthorizedError } from './auth';
 
 const notFoundMessage = (error: unknown) => {
   if (error instanceof TeamNotFoundError) return 'Team not found';
+  if (error instanceof TeamVersionNotFoundError)
+    return 'Team version not found';
   if (error instanceof TrainingNotFoundError) return 'Training not found';
   if (error instanceof BattleNotFoundError) return 'Battle not found';
   if (error instanceof TournamentNotFoundError) return 'Tournament not found';

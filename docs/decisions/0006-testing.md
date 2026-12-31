@@ -33,6 +33,11 @@ coverage dropped.
   not tested twice to satisfy the unit floor.
 - Floors are the measured coverage rounded down. Raise them when coverage goes
   up; never lower them to make a change pass. Add tests with the code instead.
+- Measure the floors as CI runs the tests, without `.env`. `next/jest` loads
+  it, and the `NEXT_PUBLIC_` values it sets are inlined, which removes branches
+  such as the devtools check in `app/Providers.tsx`, so a run with `.env` can
+  read higher than CI. A `git worktree` of the commit has no `.env`; run
+  `npm run genmocks` there first.
 - V8 counts a function's branches only once a test runs it, so a test that
   runs a large module for the first time can lower the branch percentage while
   covering more. If another suite already tests that module's failure paths,

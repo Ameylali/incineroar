@@ -3,6 +3,7 @@ import {
   Battle,
   ExposedUser,
   Team,
+  TeamVersionSummary,
   Tournament,
   Training,
   TrainingAnalytics,
@@ -43,7 +44,17 @@ export interface GET_TEAM {
   team: Team;
 }
 
+export interface GET_TEAM_VERSIONS {
+  /** Newest first */
+  versions: TeamVersionSummary[];
+}
+
 export interface POST_TEAM {
+  team: Team;
+}
+
+export interface POST_TEAM_RESTORE {
+  /** With the restored paste as its new current version */
   team: Team;
 }
 
@@ -94,4 +105,8 @@ export interface PUT_PASSWORD {
 export interface REQ_POST_AUTH {
   username?: string;
   password?: string;
+}
+
+export interface REQ_POST_TEAM_RESTORE {
+  version: number;
 }

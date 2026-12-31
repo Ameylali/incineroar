@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 import { setupTestDatabase } from '@/src/test-utils/database';
-import { CreateTeamData } from '@/src/types/api';
+import { Battle, CreateTeamData } from '@/src/types/api';
 
 import { TeamNotFoundError } from './team';
 import { BattleNotFoundError, TrainingNotFoundError } from './training';
@@ -222,6 +222,150 @@ describe('UserRepository', () => {
     await expect(
       users.getBattleById(other.id, otherTraining.id, battle.id),
     ).rejects.toBeInstanceOf(BattleNotFoundError);
+  });
+
+  it('saves every field of a team, the paste included', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('Erika');
+    const { id: teamId } = await users.addNewTeam(id, team);
+    const changes: CreateTeamData = {
+      name: 'Rain',
+      season: 2026,
+      format: 'Regulation J',
+      description: 'Swift Swim',
+      tags: ['rain'],
+      data: 'Pelipper @ Damp Rock\nAbility: Drizzle\n- Hurricane',
+    };
+
+    expect(await users.updateTeam(id, teamId, changes)).toMatchObject(changes);
+    expect(await users.getTeamById(id, teamId)).toMatchObject(changes);
+  });
+
+  it('gives new battles the team, season and format of their training', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('Sabrina');
+    const { id: teamId } = await users.addNewTeam(id, team);
+    const training = await users.addNewTraining(id, {
+      name: 'Ladder',
+      description: '',
+      season: 2025,
+      format: 'Regulation I',
+      team: await users.getTeamById(id, teamId),
+    });
+
+    const [battle] = await users.addNewBattles(id, training.id, [
+      { name: 'Game 1', notes: '', turns: [] },
+    ]);
+
+    expect(battle).toMatchObject({
+      season: 2025,
+      format: 'Regulation I',
+      team: { id: teamId, name: 'Sun' },
+    });
+  });
+
+  it('records the current version of the training team on new battles', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('Koga');
+    const { id: teamId } = await users.addNewTeam(id, team);
+    // as a team saved before team versions
+    await mongoose.connection
+      .collection('teams')
+      .updateOne(
+        { _id: new mongoose.Types.ObjectId(teamId) },
+        { $unset: { version: '' } },
+      );
+    const training = await users.addNewTraining(id, {
+      name: 'Ladder',
+      description: '',
+      team: await users.getTeamById(id, teamId),
+    });
+    const addBattle = async () =>
+      (
+        await users.addNewBattles(id, training.id, [
+          { name: 'Game', notes: '', turns: [] },
+        ])
+      )[0];
+
+    expect(await addBattle()).toMatchObject({
+      team: { id: teamId },
+      teamVersion: 1,
+    });
+
+    await users.updateTeam(id, teamId, {
+      data: 'Pelipper @ Damp Rock\nAbility: Drizzle\n- Hurricane',
+    });
+
+    expect(await addBattle()).toMatchObject({
+      team: { id: teamId },
+      teamVersion: 2,
+    });
+  });
+
+  it('reports the record of each version of a team in your battles', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('Blaine');
+    const { id: teamId } = await users.addNewTeam(id, team);
+    const { id: otherTeamId } = await users.addNewTeam(id, {
+      ...team,
+      name: 'Rain',
+    });
+    const trainingWith = async (linkedTeamId: string) =>
+      (
+        await users.addNewTraining(id, {
+          name: 'Ladder',
+          description: '',
+          team: await users.getTeamById(id, linkedTeamId),
+        })
+      ).id;
+    const play = (trainingId: string, ...results: Battle['result'][]) =>
+      users.addNewBattles(
+        id,
+        trainingId,
+        results.map((result) => ({
+          name: 'Game',
+          notes: '',
+          turns: [],
+          result,
+        })),
+      );
+    const trainingId = await trainingWith(teamId);
+
+    const [legacy] = await play(trainingId, 'win', 'loose');
+    // as a battle saved before team versions
+    await mongoose.connection
+      .collection('battles')
+      .updateOne(
+        { _id: new mongoose.Types.ObjectId(legacy.id) },
+        { $unset: { teamVersion: '' } },
+      );
+    const rain = 'Pelipper @ Damp Rock\nAbility: Drizzle\n- Hurricane';
+    await users.updateTeam(id, teamId, { data: rain });
+    await play(trainingId, 'win', 'tie', undefined);
+    await play(await trainingWith(teamId), 'loose');
+    await play(await trainingWith(otherTeamId), 'win');
+
+    const { versions, results } = await users.getTeamVersions(id, teamId);
+
+    expect(versions.map(({ version, data }) => ({ version, data }))).toEqual([
+      { version: 1, data: team.data },
+      { version: 2, data: rain },
+    ]);
+    expect(results).toEqual([
+      { version: 1, battles: 2, wins: 1, losses: 1, ties: 0 },
+      { version: 2, battles: 4, wins: 1, losses: 1, ties: 1 },
+    ]);
+  });
+
+  it("doesn't report on another user's team", async () => {
+    const users = new UserRepository();
+    const owner = await signUp('Lance');
+    const other = await signUp('Bruno');
+    const { id: teamId } = await users.addNewTeam(owner.id, team);
+
+    await expect(
+      users.getTeamVersions(other.id, teamId),
+    ).rejects.toBeInstanceOf(TeamNotFoundError);
   });
 
   it('only lets the owner delete a team', async () => {

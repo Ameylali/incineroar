@@ -3,6 +3,7 @@ import { PaginationParams } from '../types/endpoints';
 export const UserKeys = {
   me: () => ['me'] as const,
   team: (id: string) => ['team', id] as const,
+  teamVersions: (id: string) => ['team', id, 'versions'] as const,
 };
 
 export const PokemonKeys = {

@@ -3,7 +3,7 @@
  */
 import { NextRequest } from 'next/server';
 
-import { TeamNotFoundError } from '../db/models/team';
+import { TeamNotFoundError, TeamVersionNotFoundError } from '../db/models/team';
 import { TournamentNotFoundError } from '../db/models/tournament';
 import {
   BattleNotFoundError,
@@ -50,6 +50,11 @@ describe('baseErrorHandler', () => {
         error: new TeamNotFoundError('1'),
         status: 404,
         message: 'Team not found',
+      },
+      {
+        error: new TeamVersionNotFoundError('1', 2),
+        status: 404,
+        message: 'Team version not found',
       },
       {
         error: new TrainingNotFoundError('1'),
@@ -115,6 +120,10 @@ describe('baseFormActionErrorHandler', () => {
       { error: new UnauthorizedError(), message: 'User not found' },
       { error: disallowedUrl, message: disallowedUrl.message },
       { error: new TeamNotFoundError('1'), message: 'Team not found' },
+      {
+        error: new TeamVersionNotFoundError('1', 2),
+        message: 'Team version not found',
+      },
       { error: new TrainingNotFoundError('1'), message: 'Training not found' },
       { error: new BattleNotFoundError('1'), message: 'Battle not found' },
       {
