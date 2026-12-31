@@ -192,6 +192,14 @@ export const theme = {
     },
 
     /* =========================
+       Checkbox
+    ========================= */
+    Checkbox: {
+      // An unchecked box's colorBorder is 1.2:1 on the background; this is 3.5:1
+      colorBorder: '#6f6876',
+    },
+
+    /* =========================
        Dropdown
     ========================= */
     Dropdown: {
