@@ -105,6 +105,22 @@ export interface AnalyticsResponse {
   cores: Record<number, TeamAnalytics[]>;
 }
 
+/** What changes a set's Speed besides its spread */
+export interface SpeedBuild {
+  /** A held item that changes its Speed or the form it battles in */
+  item?: string;
+  /** An ability that can change its Speed */
+  ability?: string;
+}
+
+export interface PokemonUsage {
+  species: string;
+  /** The share of the teams with it */
+  usage: number;
+  /** Its most common Speed builds, with their share of its sets */
+  builds: (SpeedBuild & { share: number })[];
+}
+
 type ActionType = 'move' | 'switch' | 'effect' | 'ability';
 type BattleResult = 'win' | 'loose' | 'tie';
 type Player = 'p1' | 'p2' | 'p3' | 'p4';

@@ -1,4 +1,4 @@
-import TournamentFormatService from './tournament-format';
+import TournamentFormatService, { formatKey } from './tournament-format';
 
 describe('deterministic tournament format guessing', () => {
   const onError = jest.fn();
@@ -85,5 +85,24 @@ describe('deterministic tournament format guessing', () => {
       service.guess({ ...event, date: 'March 7, 2026' }),
     ).rejects.toBe(reason);
     expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe('formatKey', () => {
+  it.each([
+    'reg m-d',
+    'Reg M-D',
+    ' reg  md ',
+    'Regulation Set M-D',
+    'regulation m-d',
+  ])('reads %p as Regulation M-D', (format) => {
+    expect(formatKey(format)).toBe(formatKey('reg m-d'));
+  });
+
+  it('tells formats apart', () => {
+    expect(formatKey('reg m-d')).not.toBe(formatKey('reg m-c'));
+    expect(formatKey('vgc 2024 series 1')).not.toBe(
+      formatKey('vgc 2024 series 12'),
+    );
   });
 });

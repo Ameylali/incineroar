@@ -1,0 +1,93 @@
+import { type PokemonSet } from '@pkmn/sets';
+
+import { PokemonUsage, SpeedBuild } from '@/src/types/api';
+import {
+  battleForm,
+  isMegaStone,
+  toPokeApiName,
+} from '@/src/utils/pokeapi-names';
+
+import { hasSpeedAbility, hasSpeedItem, toId } from './speed';
+
+export interface MetagameOptions {
+  /** How many Pokémon to rank */
+  top?: number;
+  /** The most builds to keep per Pokémon */
+  builds?: number;
+  /** The share of its sets a build needs, except its most common build */
+  minShare?: number;
+}
+
+const changesForm = (species: string, item: string) => {
+  const name = toPokeApiName(species);
+  return battleForm(name, item)?.name !== battleForm(name)?.name;
+};
+
+export const speedBuildOf = ({
+  species = '',
+  item,
+  ability,
+}: Partial<PokemonSet>): SpeedBuild => ({
+  item:
+    item &&
+    (hasSpeedItem({ item }) || isMegaStone(item) || changesForm(species, item))
+      ? item
+      : undefined,
+  ability: ability && hasSpeedAbility({ ability }) ? ability : undefined,
+});
+
+interface Tally {
+  teams: number;
+  builds: Map<string, SpeedBuild & { sets: number }>;
+}
+
+export default class MetagameService {
+  private readonly top: number;
+  private readonly builds: number;
+  private readonly minShare: number;
+
+  constructor({ top = 50, builds = 3, minShare = 0.25 }: MetagameOptions = {}) {
+    this.top = top;
+    this.builds = builds;
+    this.minShare = minShare;
+  }
+
+  /** The Pokémon on the most teams, with the Speed builds they use most */
+  topPokemon(teams: (Partial<PokemonSet> | undefined)[][]): PokemonUsage[] {
+    const tallies = new Map<string, Tally>();
+    for (const team of teams) {
+      const seen = new Set<string>();
+      for (const set of team) {
+        if (!set?.species || seen.has(set.species)) continue;
+        seen.add(set.species);
+        const tally: Tally = tallies.get(set.species) ?? {
+          teams: 0,
+          builds: new Map(),
+        };
+        tallies.set(set.species, tally);
+        tally.teams++;
+        const build = speedBuildOf(set);
+        const key = `${toId(build.item)}|${toId(build.ability)}`;
+        const counted = tally.builds.get(key) ?? { ...build, sets: 0 };
+        tally.builds.set(key, counted);
+        counted.sets++;
+      }
+    }
+    return [...tallies]
+      .sort(([a, x], [b, y]) => y.teams - x.teams || a.localeCompare(b))
+      .slice(0, this.top)
+      .map(([species, tally]) => ({
+        species,
+        usage: tally.teams / teams.length,
+        builds: this.commonBuilds(tally),
+      }));
+  }
+
+  private commonBuilds({ teams, builds }: Tally) {
+    return [...builds.values()]
+      .sort((a, b) => b.sets - a.sets)
+      .map(({ sets, ...build }) => ({ ...build, share: sets / teams }))
+      .filter(({ share }, index) => index === 0 || share >= this.minShare)
+      .slice(0, this.builds);
+  }
+}

@@ -310,6 +310,14 @@ const heldSpeedItem = (set: Partial<PokemonSet>): Ratio | undefined =>
 /** Its held item changes its Speed */
 export const hasSpeedItem = (set: Partial<PokemonSet>) => !!heldSpeedItem(set);
 
+const SPEED_ABILITIES = new Set(
+  SPEED_MODIFIERS.flatMap(({ ability }) => (ability ? [ability] : [])),
+);
+
+/** Its ability can change its Speed */
+export const hasSpeedAbility = (set: Partial<PokemonSet>) =>
+  SPEED_ABILITIES.has(toId(set.ability));
+
 // Electric types can't be paralyzed, and these abilities stop it or its drop
 const PARALYSIS_PROOF = ['comatose', 'limber', 'purifyingsalt', 'quickfeet'];
 

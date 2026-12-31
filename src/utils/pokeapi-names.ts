@@ -52,6 +52,9 @@ const MEGA_STONE = /ite(?: ([xyz]))?$/i;
 // Held items whose name ends like a Mega Stone's
 const NOT_MEGA_STONES = /^(?:black augurite|eviolite)$/i;
 
+export const isMegaStone = (item?: string) =>
+  !!item && MEGA_STONE.test(item) && !NOT_MEGA_STONES.test(item);
+
 /**
  * The PokéAPI names of the Mega a Pokémon holding this item could Mega Evolve
  * into, its form's first: Meowstic (meowstic-male, of species meowstic)
@@ -62,7 +65,7 @@ export const megaFormNames = (
   pokemon: string,
   species: string,
 ) => {
-  const stone = item && !NOT_MEGA_STONES.test(item) && MEGA_STONE.exec(item);
+  const stone = item && isMegaStone(item) ? MEGA_STONE.exec(item) : null;
   if (!stone) return [];
   const mega = stone[1] ? `mega-${stone[1].toLowerCase()}` : 'mega';
   return [...new Set([`${pokemon}-${mega}`, `${species}-${mega}`])];
