@@ -106,6 +106,7 @@ class DetailedTrainingPage:
             "file-picker": self.page.get_by_role(
                 "button", name="inbox Click or drag files to"
             ),
+            "links": self.page.get_by_role("textbox", name="Links"),
             "import": self.page.get_by_role("button", name="Import", exact=True),
         }
 
