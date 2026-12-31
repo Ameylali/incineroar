@@ -82,5 +82,10 @@ class TeamPage:
             has=self._header(version)
         )
 
+    def chart_point(self, version: int):
+        return self.versions_panel.get_by_role(
+            "figure", name="Win rate by version"
+        ).get_by_role("button", name=re.compile(f"^v{version}: "))
+
     def show_paste_button(self, version: int):
         return self.version(version).get_by_role("button", name="Show paste")

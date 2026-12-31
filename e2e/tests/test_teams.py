@@ -162,6 +162,7 @@ class TestTeamVersions:
     user: User
     teams: dict[str, Team]
     training: Training
+    chart_training: Training
     battle: Battle
 
     @pytest.fixture(autouse=True, scope="class")
@@ -178,7 +179,7 @@ class TestTeamVersions:
                 self.user,
                 Team(prefixed_name(f"versions {key}"), 2025, "reg h", VERSIONS_PASTE),
             )
-            for key in ("new", "restore", "fix")
+            for key in ("new", "restore", "fix", "chart")
         }
         self.__class__.training = make_training(
             self.user,
@@ -187,6 +188,15 @@ class TestTeamVersions:
                 season=2025,
                 format="reg h",
                 team_id=self.teams["new"].id,
+            ),
+        )
+        self.__class__.chart_training = make_training(
+            self.user,
+            Training(
+                prefixed_name("versions chart training"),
+                season=2025,
+                format="reg h",
+                team_id=self.teams["chart"].id,
             ),
         )
         assert self.training.id is not None
@@ -267,3 +277,34 @@ class TestTeamVersions:
         expect(self.team_page.version(1).locator("pre")).to_contain_text(
             "Incineroar @ Safety Goggles"
         )
+
+    def test_chart_opens_a_version(self, page: Page, make_battle: MakeBattle):
+        assert self.chart_training.id is not None
+        make_battle(
+            self.user,
+            self.chart_training.id,
+            Battle(prefixed_name("chart v1 battle"), "", result="loose"),
+        )
+        self.save_paste(self.teams["chart"], GOGGLES_PASTE)
+        make_battle(
+            self.user,
+            self.chart_training.id,
+            Battle(prefixed_name("chart v2 battle"), "", result="win"),
+        )
+        page.reload()
+        self.team_page.versions_tab.click()
+
+        expect(self.team_page.chart_point(1)).to_have_accessible_name(
+            "v1: 0% wins, 0W 1L, 1 battle"
+        )
+        expect(self.team_page.chart_point(2)).to_have_accessible_name(
+            "v2: 100% wins, 1W 0L, 1 battle"
+        )
+        expect(self.team_page.version_header(1)).to_have_attribute(
+            "aria-expanded", "false"
+        )
+        self.team_page.chart_point(1).click()
+        expect(self.team_page.version_header(1)).to_have_attribute(
+            "aria-expanded", "true"
+        )
+        expect(self.team_page.version_header(1)).to_be_focused()

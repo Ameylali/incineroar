@@ -33,6 +33,16 @@ export const MIN_DECIDED_BATTLES = 5;
 
 export type RecordTone = 'none' | 'small' | 'good' | 'even' | 'bad';
 
+/** At most this many versions are charted, the newest ones */
+export const MAX_CHARTED_VERSIONS = 20;
+
+/** The win rate of a version with battles with a result */
+export interface VersionWinRate {
+  version: number;
+  winRate: number;
+  record: BattleRecord;
+}
+
 /** How a version's win rate moved from an earlier one, in points */
 export interface VersionTrend {
   versus: number;
@@ -215,6 +225,23 @@ export class TeamVersionService {
       (a, b) =>
         b.winRate - a.winRate || b.decided - a.decided || b.version - a.version,
     )[0].version;
+  }
+
+  /**
+   * The win rate of each version with battles with a result, oldest first,
+   * keeping the newest ones up to the limit.
+   */
+  winRates(
+    summaries: TeamVersionSummary[],
+    limit = MAX_CHARTED_VERSIONS,
+  ): VersionWinRate[] {
+    return summaries
+      .flatMap(({ version, record }) => {
+        const winRate = this.winRate(record);
+        return winRate === undefined ? [] : [{ version, winRate, record }];
+      })
+      .sort((a, b) => a.version - b.version)
+      .slice(-limit);
   }
 
   /** The record of all the versions together */

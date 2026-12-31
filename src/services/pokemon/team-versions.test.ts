@@ -247,6 +247,39 @@ describe('TeamVersionService.best', () => {
   });
 });
 
+describe('TeamVersionService.winRates', () => {
+  it('lists the versions with results oldest first, with small samples', () => {
+    const versions = summaries(record(2, 3), record(0, 0), record(1, 0, 1));
+
+    expect(service.winRates(versions)).toEqual([
+      { version: 1, winRate: 0.4, record: record(2, 3) },
+      { version: 3, winRate: 0.5, record: record(1, 0, 1) },
+    ]);
+  });
+
+  it('leaves out battles without a result', () => {
+    const versions = summaries({ battles: 3, wins: 1, losses: 1, ties: 0 });
+
+    expect(service.winRates(versions)).toEqual([
+      { version: 1, winRate: 0.5, record: versions[0].record },
+    ]);
+  });
+
+  it('keeps the newest versions up to the limit', () => {
+    const versions = summaries(
+      ...Array.from({ length: 22 }, () => record(1, 1)),
+    );
+
+    const charted = service.winRates(versions).map(({ version }) => version);
+    expect(charted).toHaveLength(20);
+    expect(charted[0]).toBe(3);
+    expect(charted[19]).toBe(22);
+    expect(service.winRates(versions, 2).map(({ version }) => version)).toEqual(
+      [21, 22],
+    );
+  });
+});
+
 describe('TeamVersionService.total', () => {
   it('adds up the records of all the versions', () => {
     expect(

@@ -18,6 +18,7 @@ import {
   theme,
 } from 'antd';
 import Text from 'antd/es/typography/Text';
+import { useId, useState } from 'react';
 
 import {
   useRestoreTeamVersionMutation,
@@ -32,6 +33,7 @@ import { restoreTeamVersion } from '../actions';
 import VersionChanges from './VersionChanges';
 import VersionPaste from './VersionPaste';
 import VersionRecord from './VersionRecord';
+import VersionsChart from './VersionsChart';
 import VersionsSummary from './VersionsSummary';
 import VersionTeam from './VersionTeam';
 
@@ -49,6 +51,11 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
   const { modal } = App.useApp();
   const copy = useCopyToClipboard();
   const { token } = theme.useToken();
+  const itemIds = useId();
+  // The open versions, until a newer version opens on its own
+  const [open, setOpen] = useState<{ newest?: number; keys: string[] }>({
+    keys: [],
+  });
 
   if (isPending) return <Skeleton active />;
   if (isError) {
@@ -71,6 +78,32 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
   }
   if (!data.length) return <Empty description="No versions yet" />;
 
+  const newest = data[0].version;
+  const activeKeys = open.newest === newest ? open.keys : [String(newest)];
+  const itemId = (version: number) => `${itemIds}-v${version}`;
+
+  const openVersion = (version: number) => {
+    const key = String(version);
+    const opening = !activeKeys.includes(key);
+    if (opening) setOpen({ newest, keys: [...activeKeys, key] });
+    const item = document.getElementById(itemId(version));
+    item
+      ?.querySelector<HTMLElement>('.ant-collapse-header')
+      ?.focus({ preventScroll: true });
+    const reduceMotion = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    // The last versions can only scroll to the top once they are open
+    window.setTimeout(
+      () =>
+        item?.scrollIntoView?.({
+          behavior: reduceMotion ? 'auto' : 'smooth',
+          block: 'start',
+        }),
+      opening ? parseFloat(token.motionDurationMid) * 1000 : 0,
+    );
+  };
+
   const trends = teamVersionService.trends(data);
   const best = teamVersionService.best(data);
 
@@ -86,6 +119,7 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
   return (
     <Flex vertical gap="middle">
       {data.length > 1 && <VersionsSummary summaries={data} />}
+      <VersionsChart summaries={data} onSelect={openVersion} />
       {data.length === 1 && (
         <Alert
           type="info"
@@ -94,11 +128,12 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
         />
       )}
       <Collapse
-        // opens the newest version again once a new one is saved
-        key={data[0].version}
-        defaultActiveKey={[String(data[0].version)]}
+        activeKey={activeKeys}
+        onChange={(keys) => setOpen({ newest, keys })}
         items={data.map((summary) => ({
           key: String(summary.version),
+          id: itemId(summary.version),
+          className: 'scroll-mt-4',
           label: (
             <Flex wrap gap="small" align="center" justify="space-between">
               <Flex wrap gap="small" align="center">

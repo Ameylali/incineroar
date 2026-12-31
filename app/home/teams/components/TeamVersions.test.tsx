@@ -94,10 +94,9 @@ const judgedVersions: TeamVersionSummary[] = [
 
 /** Each changed field of the open versions, with what it changed to */
 const fieldChanges = (container: HTMLElement) =>
-  [...container.querySelectorAll('dt')].map((label) => [
-    label.textContent,
-    label.nextElementSibling?.textContent,
-  ]);
+  [...container.querySelectorAll('.ant-collapse-item-active dt')].map(
+    (label) => [label.textContent, label.nextElementSibling?.textContent],
+  );
 
 const CONFIRM_TITLE = { selector: '.ant-modal-confirm-title' };
 
@@ -243,6 +242,104 @@ describe('TeamVersions', () => {
     expect(
       headers.map((header) => header.textContent?.includes('Best')),
     ).toEqual([false, false, true, false]);
+  });
+
+  it('charts the win rate of each version with results, oldest first', async () => {
+    respondWith(judgedVersions);
+    renderVersions();
+
+    await screen.findByText('Win rate by version');
+    const points = [
+      ...document.querySelectorAll<HTMLButtonElement>('figure button'),
+    ];
+    expect(points.map((point) => point.getAttribute('aria-label'))).toEqual([
+      'v1: 40% wins, 2W 3L, 5 battles',
+      'v2: 67% wins, 4W 2L, 6 battles',
+      'v3: 50% wins, 3W 3L, 6 battles',
+      'v4: 50% wins, 3W 3L, 6 battles',
+    ]);
+    // a column each, as high as the win rate
+    expect([points[0].style.left, points[0].style.top]).toEqual([
+      '12.5%',
+      '60%',
+    ]);
+    expect([points[3].style.left, points[3].style.top]).toEqual([
+      '87.5%',
+      '50%',
+    ]);
+    // colored as the record, as the 40% of v1 is bad and the 67% of v2 good
+    const dot = (point: HTMLElement) => point.lastElementChild as HTMLElement;
+    expect(dot(points[0]).style.background).toBe('rgb(255, 77, 79)');
+    expect(dot(points[1]).style.background).toBe('rgb(82, 196, 26)');
+    expect(dot(points[2]).style.background).toBe('rgb(250, 173, 20)');
+  });
+
+  it('leaves out the chart until two versions have results', async () => {
+    respondWith(versions);
+    renderVersions();
+
+    await screen.findByText('Current');
+    expect(screen.queryByText('Win rate by version')).toBeNull();
+  });
+
+  it('charts the newest versions, small samples hollow', async () => {
+    const many = Array.from({ length: 22 }, (_, index) => ({
+      version: index + 1,
+      isCurrent: index === 21,
+      record: index === 21 ? record(1, 0) : record(3, 2),
+    })).reverse();
+    respondWith(many);
+    renderVersions();
+
+    await screen.findByText('Win rate by version');
+    const points = document.querySelectorAll('figure button');
+    expect(points).toHaveLength(20);
+    expect(points[0]).toHaveAttribute(
+      'aria-label',
+      'v3: 60% wins, 3W 2L, 5 battles',
+    );
+    expect((points[19].lastElementChild as HTMLElement).style.background).toBe(
+      'rgb(18, 18, 26)',
+    );
+    expect(
+      screen.getByText('Showing the newest 20 of 22 versions with results.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Hollow points have fewer than 5 battles with a result.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('opens and scrolls to the version of a point', async () => {
+    // jsdom doesn't scroll
+    const scrollIntoView = jest.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    respondWith(judgedVersions);
+    renderVersions();
+
+    fireEvent.click(
+      await screen.findByLabelText('v2: 67% wins, 4W 2L, 6 battles'),
+    );
+
+    const header = (version: number) =>
+      screen
+        .getByText(`v${version}`, { selector: '.ant-collapse-header *' })
+        .closest('.ant-collapse-header');
+    expect(header(2)).toHaveAttribute('aria-expanded', 'true');
+    expect(header(4)).toHaveAttribute('aria-expanded', 'true');
+    expect(header(2)).toHaveFocus();
+    // once it is open
+    await waitFor(() =>
+      expect(scrollIntoView).toHaveBeenCalledWith({
+        behavior: 'smooth',
+        block: 'start',
+      }),
+    );
+    expect(scrollIntoView.mock.contexts[0]).toBe(
+      header(2)?.closest('.ant-collapse-item'),
+    );
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   it('sums up the versions, their record and the best one', async () => {
@@ -417,7 +514,11 @@ describe('TeamVersions', () => {
         ['Item', 'Sitrus Berry → Safety Goggles'],
       ]),
     );
-    expect(screen.queryByText('Same sets as v1')).toBeNull();
+    const open = document.querySelectorAll(
+      '.ant-collapse-header[aria-expanded="true"]',
+    );
+    expect(open).toHaveLength(1);
+    expect(open[0]).toHaveTextContent(/^v4Current/);
   });
 
   it('says why a version could not be restored', async () => {
