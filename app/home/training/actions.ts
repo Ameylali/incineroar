@@ -18,6 +18,7 @@ import {
   MAX_BATTLES_PER_IMPORT,
 } from '@/src/constants/training-limits';
 import DBConnection from '@/src/db/DBConnection';
+import { TeamVersionNotFoundError } from '@/src/db/models/team';
 import { TrainingStorageExceededError } from '@/src/db/models/training';
 import UserRepository from '@/src/db/models/user';
 import BattleParserFactory, {
@@ -140,6 +141,7 @@ const battleFormDataSchema = battleSchema.extend({
   id: z.string().min(1, 'Invalid id').max(50, 'Invalid id'),
   trainingId: z.string().min(1, 'Invalid id').max(50, 'Invalid id'),
   teamId: z.string().min(1, 'Invalid id').max(50, 'Invalid id').optional(),
+  teamVersion: z.number().int().min(1, 'Invalid version').optional(),
   season: z
     .number()
     .min(2008)
@@ -154,6 +156,9 @@ export const editBattle = async (
 ): Promise<EditBattleFormActionState> => {
   const rawData = decode(formData) as unknown as EditBattleFormData;
   rawData.season = rawData?.season ? Number(rawData.season) : undefined;
+  rawData.teamVersion = rawData.teamVersion
+    ? Number(rawData.teamVersion)
+    : undefined;
   rawData.turns = rawData.turns ?? [];
   rawData?.turns.forEach((turn) => {
     if (!turn) return;
@@ -185,11 +190,15 @@ export const editBattle = async (
       id: battleId,
       trainingId,
       teamId,
+      teamVersion,
       ...updateData
     } = validatedFields.data;
     let team: Team | null = null;
     if (teamId) {
       team = await userRepo.getTeamById(userId, teamId);
+      if (teamVersion !== undefined && teamVersion > team.version) {
+        throw new TeamVersionNotFoundError(teamId, teamVersion);
+      }
     }
 
     const updatedBattle = await userRepo.updateBattle(
@@ -198,6 +207,7 @@ export const editBattle = async (
       battleId,
       {
         team,
+        teamVersion: team ? teamVersion : undefined,
         ...updateData,
       },
     );

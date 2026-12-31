@@ -191,3 +191,13 @@ export class TeamNotFoundError extends Error {
     this.id = id;
   }
 }
+
+export class TeamVersionNotFoundError extends Error {
+  id: string;
+  version: number;
+  constructor(id: string, version: number) {
+    super(`Team with id ${id} has no version ${version}`);
+    this.id = id;
+    this.version = version;
+  }
+}

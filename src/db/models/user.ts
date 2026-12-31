@@ -30,6 +30,7 @@ import TrainingRepository, {
   BattleNotFoundError,
   TrainingModelName,
   TrainingNotFoundError,
+  UpdateBattleData,
 } from './training';
 
 const UserModelName = 'User';
@@ -356,7 +357,7 @@ export default class UserRepository implements BaseRepository<User> {
     userId: string,
     trainingId: string,
     battleId: string,
-    data: Partial<Battle | { team: null }>,
+    data: UpdateBattleData,
   ) {
     const user = await this.model.findById(userId);
     if (!user) throw new UserNotFoundError(userId);

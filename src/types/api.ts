@@ -151,6 +151,8 @@ export interface Battle {
   name: string;
   result?: BattleResult;
   team?: Team;
+  /** The version of `team` the battle was played with; unset means 1 */
+  teamVersion?: number;
   season?: number;
   format?: string;
   notes: string;

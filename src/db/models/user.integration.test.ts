@@ -264,6 +264,44 @@ describe('UserRepository', () => {
     });
   });
 
+  it('records the current version of the training team on new battles', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('Koga');
+    const { id: teamId } = await users.addNewTeam(id, team);
+    // as a team saved before team versions
+    await mongoose.connection
+      .collection('teams')
+      .updateOne(
+        { _id: new mongoose.Types.ObjectId(teamId) },
+        { $unset: { version: '' } },
+      );
+    const training = await users.addNewTraining(id, {
+      name: 'Ladder',
+      description: '',
+      team: await users.getTeamById(id, teamId),
+    });
+    const addBattle = async () =>
+      (
+        await users.addNewBattles(id, training.id, [
+          { name: 'Game', notes: '', turns: [] },
+        ])
+      )[0];
+
+    expect(await addBattle()).toMatchObject({
+      team: { id: teamId },
+      teamVersion: 1,
+    });
+
+    await users.updateTeam(id, teamId, {
+      data: 'Pelipper @ Damp Rock\nAbility: Drizzle\n- Hurricane',
+    });
+
+    expect(await addBattle()).toMatchObject({
+      team: { id: teamId },
+      teamVersion: 2,
+    });
+  });
+
   it('only lets the owner delete a team', async () => {
     const users = new UserRepository();
     const owner = await signUp('Misty');
