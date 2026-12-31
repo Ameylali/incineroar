@@ -137,7 +137,12 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
             <Flex wrap gap="small" align="center" justify="space-between">
               <Flex wrap gap="small" align="center">
                 <Text strong>{`v${summary.version}`}</Text>
-                {summary.isCurrent && <Tag color="green">Current</Tag>}
+                {summary.isCurrent && (
+                  // colorPrimary is too dark for text on its own tint
+                  <Tag style={tintedStyle(token.colorPrimaryActive)}>
+                    Current
+                  </Tag>
+                )}
                 {summary.version === best && (
                   <Tag
                     icon={<TrophyOutlined aria-hidden />}

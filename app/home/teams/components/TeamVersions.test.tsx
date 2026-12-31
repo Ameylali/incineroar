@@ -147,6 +147,9 @@ describe('TeamVersions', () => {
     const { container } = renderVersions('sp');
 
     expect(await screen.findByText('Current')).toBeInTheDocument();
+    // tinted with the theme's purple, not antd's light green preset
+    expect(screen.getByText('Current').style.color).toBe('rgb(200, 134, 222)');
+    expect(screen.getByText('Current')).not.toHaveClass('ant-tag-green');
     expect(mockGet).toHaveBeenCalledWith('/api/user/team/team-1/versions');
     expect(
       screen.getAllByText(/^v\d$/).map(({ textContent }) => textContent),
