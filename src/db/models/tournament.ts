@@ -169,6 +169,8 @@ export default class TournamentRepository
           season: { $max: '$season' },
         },
       },
+      // $group returns them in any order
+      { $sort: { _id: 1 } },
     ]);
     const formats = new Map<
       string,
@@ -184,11 +186,8 @@ export default class TournamentRepository
       }
       known.tournaments += tournaments;
       known.season = Math.max(known.season, season);
-      // The most common spelling names it, whatever order they come in
-      if (
-        tournaments > known.spelled ||
-        (tournaments === known.spelled && format < known.format)
-      ) {
+      // The most common spelling names it, and the first one on a tie
+      if (tournaments > known.spelled) {
         known.format = format;
         known.spelled = tournaments;
       }
