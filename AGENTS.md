@@ -47,8 +47,10 @@ choice that others need to know about.
 - Services are classes, built by class-based factories.
 - Components fetch and change data through custom hooks in `src/hooks/`
   (`useXQuery`, `useXMutation`), not with `useQuery` or `useMutation` inline.
-  Server actions live in `app/`, which `src/` doesn't import, so a hook that
-  calls one takes it as a parameter, as `useFormAction` does.
+  Server actions are only for forms: a button that changes data calls a
+  `POST`, `PUT` or `DELETE` route in `app/api/`, as restoring a team version
+  does. Server actions live in `app/`, which `src/` doesn't import, so a hook
+  that calls one takes it as a parameter, as `useFormAction` does.
 - Anything that reads or writes data calls `verifyUserAuth`, and goes through
   `UserRepository` so that ownership is checked.
 - One Zod schema per payload, shared by the server action and the API route.

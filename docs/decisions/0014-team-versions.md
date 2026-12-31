@@ -53,6 +53,13 @@ with the team counted towards one record, whatever paste it was played with.
 - Reading versions and restoring one go through `UserRepository`, which checks
   that the team is the user's
   ([decision 1](0001-sessions-and-authorization.md)).
+- Restoring is a button, not a form, so it calls
+  `POST /api/user/team/[id]/restore` with `{ version }` rather than a server
+  action, which the repository keeps for forms. It answers with the team, 404
+  for a version the team doesn't have or another user's team, and 400 for a
+  version that isn't a whole number from 1. The session cookie is
+  `SameSite=Lax`, so cross-site POSTs arrive without it, as for the other
+  routes.
 - The team page has a Versions tab, newest first. Each version shows:
   - its record and what changed;
   - its paste, with buttons to copy it or restore it after a confirmation.
