@@ -1,6 +1,7 @@
 import { isValidObjectId, Model, models, Schema } from 'mongoose';
 
 import TeamService from '@/src/services/pokemon/team';
+import { formatKey } from '@/src/services/pokemon/tournament-format';
 import {
   CreateTournamentData,
   Tournament,
@@ -130,6 +131,27 @@ export default class TournamentRepository
     const tournament = await this.model.findOne({ name });
     if (!tournament) return null;
     return tournament.toObject();
+  }
+
+  /** The teams of the tournaments in a format, however it was typed */
+  async getTeamsOfFormat(
+    format: string,
+  ): Promise<{ tournaments: number; teams: string[] }> {
+    const key = formatKey(format);
+    const formats =
+      key && key !== 'unknown'
+        ? (await this.model.distinct('format')).filter(
+            (each) => formatKey(each) === key,
+          )
+        : [];
+    if (!formats.length) return { tournaments: 0, teams: [] };
+    const tournaments = await this.model
+      .find({ format: { $in: formats } }, { 'teams.data': 1 })
+      .lean();
+    return {
+      tournaments: tournaments.length,
+      teams: tournaments.flatMap(({ teams }) => teams.map(({ data }) => data)),
+    };
   }
 }
 

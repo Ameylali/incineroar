@@ -6,6 +6,7 @@ import { setupTestDatabase } from '@/src/test-utils/database';
 
 import * as tournamentById from './tournament/[id]/route';
 import * as tournaments from './tournament/route';
+import * as formatUsage from './tournament/usage/route';
 import * as password from './user/me/password/route';
 import * as me from './user/me/route';
 import * as teamById from './user/team/[id]/route';
@@ -83,6 +84,10 @@ describe('API authorization', () => {
     ['GET /tournament', { handler: tournaments.GET }],
     ['POST /tournament', { handler: tournaments.POST, method: 'POST' }],
     ['GET /tournament/[id]', { handler: tournamentById.GET }],
+    [
+      'GET /tournament/usage',
+      { handler: formatUsage.GET, query: '?format=reg%20m-d' },
+    ],
     [
       'DELETE /tournament/[id]',
       { handler: tournamentById.DELETE, method: 'DELETE' },

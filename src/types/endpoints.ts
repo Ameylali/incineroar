@@ -2,6 +2,7 @@ import {
   AnalyticsResponse,
   Battle,
   ExposedUser,
+  PokemonUsage,
   Team,
   Tournament,
   Training,
@@ -29,6 +30,15 @@ export interface DELETE_TOURNAMENT {
 export interface GET_TOURNAMENTS {
   tournaments: Tournament[];
   totalItems: number;
+}
+
+export interface GET_FORMAT_USAGE {
+  /** How many tournaments were in the format */
+  tournaments: number;
+  /** How many teams they had */
+  teams: number;
+  /** The Pokémon on the most teams, most used first */
+  pokemon: PokemonUsage[];
 }
 
 export interface POST_TOURNAMENT {
