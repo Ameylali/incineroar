@@ -73,20 +73,20 @@ const config: Config = {
   // "global" is everything else: pages, API routes and src/db, which the
   // integration suite covers (jest.integration.config.ts).
   coverageThreshold: {
-    global: { statements: 55, branches: 79, functions: 46, lines: 55 },
+    global: { statements: 56, branches: 79, functions: 46, lines: 56 },
     './src/services/': {
-      statements: 95,
-      branches: 87,
-      functions: 97,
-      lines: 95,
-    },
-    './src/utils/': { statements: 95, branches: 93, functions: 91, lines: 95 },
-    './src/hooks/': { statements: 92, branches: 92, functions: 84, lines: 92 },
-    './src/components/': {
-      statements: 95,
+      statements: 96,
       branches: 89,
-      functions: 94,
-      lines: 95,
+      functions: 97,
+      lines: 96,
+    },
+    './src/utils/': { statements: 96, branches: 94, functions: 92, lines: 96 },
+    './src/hooks/': { statements: 92, branches: 93, functions: 84, lines: 92 },
+    './src/components/': {
+      statements: 97,
+      branches: 94,
+      functions: 96,
+      lines: 97,
     },
     './src/actions/': {
       statements: 87,
