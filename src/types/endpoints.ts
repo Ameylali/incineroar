@@ -2,6 +2,7 @@ import {
   AnalyticsResponse,
   Battle,
   ExposedUser,
+  FormatSummary,
   PokemonUsage,
   Team,
   Tournament,
@@ -39,6 +40,11 @@ export interface GET_FORMAT_USAGE {
   teams: number;
   /** The Pokémon on the most teams, most used first */
   pokemon: PokemonUsage[];
+}
+
+export interface GET_TOURNAMENT_FORMATS {
+  /** The latest season's first, then the most played */
+  formats: FormatSummary[];
 }
 
 export interface POST_TOURNAMENT {

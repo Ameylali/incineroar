@@ -127,6 +127,13 @@ export interface PokemonUsage {
   builds: (SpeedBuild & { share: number })[];
 }
 
+/** A format tournaments were played in, however each typed it */
+export interface FormatSummary {
+  /** Its most common spelling */
+  format: string;
+  tournaments: number;
+}
+
 type ActionType = 'move' | 'switch' | 'effect' | 'ability';
 type BattleResult = 'win' | 'loose' | 'tie';
 type Player = 'p1' | 'p2' | 'p3' | 'p4';

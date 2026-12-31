@@ -4,6 +4,7 @@ import TeamService from '@/src/services/pokemon/team';
 import { formatKey } from '@/src/services/pokemon/tournament-format';
 import {
   CreateTournamentData,
+  FormatSummary,
   Tournament,
   TournamentTeam,
 } from '@/src/types/api';
@@ -152,6 +153,54 @@ export default class TournamentRepository
       tournaments: tournaments.length,
       teams: tournaments.flatMap(({ teams }) => teams.map(({ data }) => data)),
     };
+  }
+
+  /** The formats tournaments were played in, as `getTeamsOfFormat` matches them */
+  async getFormats(): Promise<FormatSummary[]> {
+    const spellings = await this.model.aggregate<{
+      _id: string | null;
+      tournaments: number;
+      season: number;
+    }>([
+      {
+        $group: {
+          _id: '$format',
+          tournaments: { $sum: 1 },
+          season: { $max: '$season' },
+        },
+      },
+    ]);
+    const formats = new Map<
+      string,
+      FormatSummary & { season: number; spelled: number }
+    >();
+    for (const { _id: format, tournaments, season } of spellings) {
+      const key = formatKey(format ?? '');
+      if (!format || !key || key === 'unknown') continue;
+      const known = formats.get(key);
+      if (!known) {
+        formats.set(key, { format, tournaments, season, spelled: tournaments });
+        continue;
+      }
+      known.tournaments += tournaments;
+      known.season = Math.max(known.season, season);
+      // The most common spelling names it, whatever order they come in
+      if (
+        tournaments > known.spelled ||
+        (tournaments === known.spelled && format < known.format)
+      ) {
+        known.format = format;
+        known.spelled = tournaments;
+      }
+    }
+    return [...formats.values()]
+      .sort(
+        (a, b) =>
+          b.season - a.season ||
+          b.tournaments - a.tournaments ||
+          a.format.localeCompare(b.format),
+      )
+      .map(({ format, tournaments }) => ({ format, tournaments }));
   }
 }
 
