@@ -9,6 +9,7 @@ import {
   Skeleton,
   Switch,
   Tag,
+  theme,
 } from 'antd';
 import Item from 'antd/es/list/Item';
 import Text from 'antd/es/typography/Text';
@@ -89,8 +90,11 @@ interface Label {
   beforeMega?: boolean;
 }
 
+type Side = 'team' | 'others';
+
 interface Entry {
   key: string;
+  side: Side;
   /** Shared by the forms and builds of one Pokémon */
   formOf?: string;
   /** As the team or the Pokédex names it */
@@ -104,6 +108,7 @@ interface Entry {
 }
 
 const entryOf = (
+  side: Side,
   key: string,
   name: string,
   set: Partial<PokemonSet>,
@@ -112,6 +117,7 @@ const entryOf = (
   const form = battleForm(toPokeApiName(name), set.item);
   return {
     key,
+    side,
     name,
     form: form?.name ?? name,
     set,
@@ -119,7 +125,7 @@ const entryOf = (
   };
 };
 
-type Row = SpeedPokemon & Pick<Entry, 'form' | 'labels'>;
+type Row = SpeedPokemon & Pick<Entry, 'side' | 'form' | 'labels'>;
 
 const percent = (share: number) =>
   share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`;
@@ -135,12 +141,28 @@ const buildLabels = ({ item, ability }: SpeedBuild): Label[] => [
 
 const DEFAULT_GROUPS = ['x2'];
 
-const TierRow = ({ tier }: { tier: SpeedTier<Row> }) => {
-  const { name, form, set, labels } = tier.pokemon;
+interface TierRowProps {
+  tier: SpeedTier<Row>;
+  /** Set the team apart from the others */
+  highlight: boolean;
+}
+
+const TierRow = ({ tier, highlight }: TierRowProps) => {
+  const { token } = theme.useToken();
+  const { side, name, form, set, labels } = tier.pokemon;
+  const ours = highlight && side === 'team';
   const keepsItem =
     hasSpeedItem(set) && !tier.modifiers.some((each) => each.withoutItem);
   return (
-    <Item>
+    <Item
+      style={{
+        paddingInline: token.paddingSM,
+        ...(ours && {
+          background: `${token.colorPrimary}26`,
+          boxShadow: `inset 3px 0 0 ${token.colorPrimary}`,
+        }),
+      }}
+    >
       <Flex gap="middle" align="center" className="w-full">
         <Text strong className="w-[3rem] shrink-0 text-right text-lg">
           {tier.speed}
@@ -150,7 +172,8 @@ const TierRow = ({ tier }: { tier: SpeedTier<Row> }) => {
         </div>
         <Flex vertical className="min-w-0">
           <Flex gap={4} wrap align="center">
-            <Text>{name}</Text>
+            <Text strong={ours}>{name}</Text>
+            {ours && <Tag color={token.colorPrimary}>Your team</Tag>}
             {labels.map(({ text, color }) => (
               <Tag key={text} color={color}>
                 {text}
@@ -196,10 +219,10 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
 
   const baseEntries = [
     ...team.flatMap((set, index) =>
-      set.species ? [entryOf(`team-${index}`, set.species, set)] : [],
+      set.species ? [entryOf('team', `team-${index}`, set.species, set)] : [],
     ),
     ...comparisons.map(({ key, species, preset }) =>
-      entryOf(key, species, service.preset(preset), [
+      entryOf('others', key, species, service.preset(preset), [
         { text: PRESETS[preset].label },
       ]),
     ),
@@ -207,6 +230,7 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
       (usage.data?.pokemon ?? []).flatMap((pokemon) =>
         pokemon.builds.map(({ share, ...build }, index) => ({
           ...entryOf(
+            'others',
             `top-${topPreset}-${pokemon.species}-${index}`,
             pokemon.species,
             { ...service.preset(topPreset), ...build },
@@ -253,10 +277,11 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
   const found = entries.flatMap((entry, index): Row[] => {
     const { data } = queries[index];
     if (!data) return [];
-    const { key, formOf, mega, name, form, set, labels } = entry;
+    const { key, side, formOf, mega, name, form, set, labels } = entry;
     return [
       {
         key,
+        side,
         formOf,
         name,
         form,
@@ -268,6 +293,7 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
       },
     ];
   });
+  const highlight = found.some(({ side }) => side === 'others');
   const failed = entries.filter((_, index) => queries[index].isError);
   const loading = queries.filter((query) => query.isLoading).length;
   const ladder = service.ladder(found, {
@@ -445,7 +471,7 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
           locale={{
             emptyText: <TableEmpty description="No Pokémon to compare" />,
           }}
-          renderItem={(tier) => <TierRow tier={tier} />}
+          renderItem={(tier) => <TierRow tier={tier} highlight={highlight} />}
         />
       )}
     </Flex>

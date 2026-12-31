@@ -245,7 +245,7 @@ describe('SpeedTiers', () => {
 
     expect(rows(container)).toEqual([
       '157landorus-therianFastest',
-      '80incineroar',
+      '80incineroarYour team',
     ]);
 
     fireEvent.click(
@@ -253,6 +253,29 @@ describe('SpeedTiers', () => {
     );
 
     expect(rows(container)).toEqual(['80incineroar']);
+  });
+
+  it('sets the team apart once compared with others', () => {
+    const { container } = renderTiers([
+      { species: 'incineroar' },
+      { species: 'grimmsnarl' },
+    ]);
+    fireEvent.click(screen.getByText('×2'));
+    expect(screen.queryByText('Your team')).toBeNull();
+
+    choose('Pokémon to compare with', 'landorus-therian');
+    fireEvent.click(screen.getByText('Compare'));
+
+    expect(screen.getAllByText('Your team')).toHaveLength(2);
+    const items = [...container.querySelectorAll('.ant-list-item')];
+    // Its Speed is in bold, and only the team's names
+    expect(
+      items.map((row) =>
+        [...row.querySelectorAll('strong')].map((each) => each.textContent),
+      ),
+    ).toEqual([['157'], ['80', 'incineroar'], ['80', 'grimmsnarl']]);
+    expect((items[1] as HTMLElement).style.boxShadow).toContain('inset 3px');
+    expect((items[0] as HTMLElement).style.boxShadow).toBe('');
   });
 
   it('compares with each spread once', () => {
@@ -298,7 +321,7 @@ describe('SpeedTiers', () => {
       '205flutter maneFastest30% of teams',
       '145venusaurFastestChlorophyllVenusaurite20% of teams',
       '145venusaurMegaFastest20% of teams',
-      '80incineroar',
+      '80incineroarYour team',
     ]);
 
     fireEvent.click(

@@ -210,12 +210,13 @@ class TestTeamSpeedTiers:
         self.team_page.compare_option("flutter-mane").click()
         self.team_page.compare_button.click()
 
+        # The team stands out from the Pokémon it's compared with
         expect(self.team_page.speed_tier_rows).to_have_text(
             [
-                re.compile(r"^253garchompChoice Scarf$"),
+                re.compile(r"^253garchompYour teamChoice Scarf$"),
                 re.compile(r"^205flutter-maneFastest$"),
-                re.compile(r"^178metagrossMega$"),
-                re.compile(r"^134metagross$"),
+                re.compile(r"^178metagrossYour teamMega$"),
+                re.compile(r"^134metagrossYour team$"),
             ],
             timeout=15_000,
         )
@@ -224,10 +225,10 @@ class TestTeamSpeedTiers:
 
         expect(self.team_page.speed_tier_rows).to_have_text(
             [
-                re.compile(r"^134metagross$"),
-                re.compile(r"^178metagrossMega$"),
+                re.compile(r"^134metagrossYour team$"),
+                re.compile(r"^178metagrossYour teamMega$"),
                 re.compile(r"^205flutter-maneFastest$"),
-                re.compile(r"^253garchompChoice Scarf$"),
+                re.compile(r"^253garchompYour teamChoice Scarf$"),
             ]
         )
 
