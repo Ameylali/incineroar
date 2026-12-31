@@ -307,6 +307,9 @@ const HELD_SPEED_ITEMS: Record<string, Ratio> = {
 const heldSpeedItem = (set: Partial<PokemonSet>): Ratio | undefined =>
   HELD_SPEED_ITEMS[toId(set.item)];
 
+/** Its held item changes its Speed */
+export const hasSpeedItem = (set: Partial<PokemonSet>) => !!heldSpeedItem(set);
+
 // Electric types can't be paralyzed, and these abilities stop it or its drop
 const PARALYSIS_PROOF = ['comatose', 'limber', 'purifyingsalt', 'quickfeet'];
 

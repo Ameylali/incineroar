@@ -244,8 +244,10 @@ export const theme = {
     },
 
     Tag: {
-      // The "win" tag's text on antd's light green background
+      // Preset tags have light backgrounds; their default text fails 4.5:1.
+      // The "win" tag's green and the speed tiers' "Tie" gold
       green7: '#237804',
+      gold7: '#874d00',
     },
   },
 } satisfies ThemeConfig;

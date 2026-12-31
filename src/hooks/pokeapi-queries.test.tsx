@@ -4,7 +4,7 @@ import { AxiosError, AxiosResponse } from 'axios';
 import { PropsWithChildren } from 'react';
 
 import useItemQuery from './useItemQuery';
-import usePokemonQuery from './usePokemonQuery';
+import usePokemonQuery, { usePokemonQueries } from './usePokemonQuery';
 
 type Lookup = (nameOrId: string | number) => Promise<unknown>;
 const mockSpeciesByName = jest.fn<ReturnType<Lookup>, Parameters<Lookup>>();
@@ -97,6 +97,35 @@ describe('PokeAPI queries', () => {
 
       expect(result.current.fetchStatus).toBe('idle');
       expect(mockSpeciesByName).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('usePokemonQueries', () => {
+    it('looks each Pokémon up, in the same cache as usePokemonQuery', async () => {
+      mockSpeciesByName.mockImplementation((name) =>
+        name === 'flutter-mane'
+          ? Promise.resolve({ id: 987 })
+          : Promise.reject(notFound()),
+      );
+      mockPokemonByName.mockRejectedValue(notFound());
+      mockPokemonById.mockResolvedValue({ id: 987 });
+      const { result } = renderHook(
+        () => ({
+          one: usePokemonQuery('flutter mane'),
+          all: usePokemonQueries(['flutter mane', 'missingno']),
+        }),
+        { wrapper: Wrapper },
+      );
+
+      await waitFor(() => expect(result.current.all[1].isError).toBe(true));
+      expect(result.current.all[0].data).toEqual({ id: 987 });
+      expect(result.current.one.data).toEqual({ id: 987 });
+      expect(mockSpeciesByName).toHaveBeenCalledWith('missingno');
+      expect(
+        mockSpeciesByName.mock.calls.filter(
+          ([name]) => name === 'flutter-mane',
+        ),
+      ).toHaveLength(1);
     });
   });
 

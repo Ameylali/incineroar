@@ -1,13 +1,14 @@
 'use client';
 
 import { CopyOutlined } from '@ant-design/icons';
-import { Button, Flex, Tag } from 'antd';
+import { Button, Flex, Tabs, Tag } from 'antd';
 import Text from 'antd/es/typography/Text';
 import Title from 'antd/es/typography/Title';
 import { use } from 'react';
 
 import MarkdownText from '@/src/components/MarkdownText';
 import PokemonSet from '@/src/components/PokemonSet';
+import SpeedTiers from '@/src/components/SpeedTiers';
 import { useTeamQuery } from '@/src/hooks/team-queries';
 import useCopyToClipboard from '@/src/hooks/useCopyToClipboard';
 
@@ -44,13 +45,37 @@ const Page = ({ params }: PageProps<'/home/teams/[id]'>) => {
         </Flex>
       </Flex>
       <MarkdownText>{data.description}</MarkdownText>
-      <Flex wrap>
-        {data.parsedTeam.map((pokemon, index) => (
-          <div key={pokemon.species || index} className="w-full md:w-1/2">
-            <PokemonSet pokemon={pokemon} statSystem={data.statSystem} />
-          </div>
-        ))}
-      </Flex>
+      <Tabs
+        defaultActiveKey="sets"
+        items={[
+          {
+            key: 'sets',
+            label: 'Sets',
+            children: (
+              <Flex wrap>
+                {data.parsedTeam.map((pokemon, index) => (
+                  <div
+                    key={pokemon.species || index}
+                    className="w-full md:w-1/2"
+                  >
+                    <PokemonSet
+                      pokemon={pokemon}
+                      statSystem={data.statSystem}
+                    />
+                  </div>
+                ))}
+              </Flex>
+            ),
+          },
+          {
+            key: 'speed',
+            label: 'Speed tiers',
+            children: (
+              <SpeedTiers team={data.parsedTeam} statSystem={data.statSystem} />
+            ),
+          },
+        ]}
+      />
     </Flex>
   );
 };
