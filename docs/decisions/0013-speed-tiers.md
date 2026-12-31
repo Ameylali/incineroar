@@ -57,9 +57,12 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
     Protosynthesis and Quark Drive whatever activates them.
   - Formats match ignoring case, spaces, punctuation and "regulation (set)",
     so "Reg M-D" is "Regulation Set M-D". The season doesn't count.
-  - `GET /api/tournament/usage?format=` needs a signed-in user. Its answer is
-    cached for an hour per format with `unstable_cache`, so a new tournament
-    can take that long to show. The tab asks for it only when the player does.
+  - `GET /api/tournament/usage?format=` needs a signed-in user. Like the
+    other reads, it is an API route, since server actions are kept for forms:
+    the route reads the format's teams through `TournamentRepository` and
+    ranks them itself. Its answer is cached for an hour per format with
+    `unstable_cache`, so a new tournament can take that long to show. The tab
+    asks for it only when the player does.
 - Once others are listed, the team's rows have a tinted background, a left
   accent, a bold name and a "Your team" tag, so colour isn't the only cue.
 - Forms are the ones the Pokémon battles in:

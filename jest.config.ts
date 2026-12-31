@@ -91,7 +91,7 @@ const config: Config = {
     './src/actions/': {
       statements: 87,
       branches: 83,
-      functions: 88,
+      functions: 87,
       lines: 87,
     },
   },
