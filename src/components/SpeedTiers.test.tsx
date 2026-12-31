@@ -41,6 +41,7 @@ const POKEDEX: Record<string, MockPokemon> = {
     stats: [145, 90, 105, 80, 91],
     types: ['ground', 'flying'],
   },
+  hawlucha: { stats: [92, 75, 74, 63, 118], types: ['fighting', 'flying'] },
 };
 const STAT_NAMES = [
   'attack',
@@ -365,6 +366,36 @@ describe('SpeedTiers', () => {
     );
 
     expect(rows(container)).toEqual(['80incineroar']);
+  });
+
+  it('doubles the top 50 with Unburden only when they hold an item', () => {
+    mockUsage = {
+      data: {
+        tournaments: 1,
+        teams: 10,
+        pokemon: [
+          {
+            species: 'hawlucha',
+            usage: 0.5,
+            builds: [
+              { item: 'White Herb', ability: 'Unburden', share: 0.6 },
+              { ability: 'Unburden', share: 0.4 },
+            ],
+          },
+        ],
+      },
+    };
+    const { container } = renderTiers([]);
+
+    fireEvent.click(screen.getByText('Top 50 of reg m-d'));
+
+    // (118 * 2 + 31 + 63) / 2 + 5, then the nature
+    expect(rows(container)).toEqual([
+      '374hawluchaFastestUnburden30% of teams×2: Tailwind, +2, Unburden',
+      '374hawluchaFastestUnburdenNo item20% of teams×2: Tailwind, +2',
+      '187hawluchaFastestUnburden30% of teams',
+      '187hawluchaFastestUnburdenNo item20% of teams',
+    ]);
   });
 
   it('adds the top 50 once per spread', () => {

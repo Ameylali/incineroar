@@ -318,6 +318,16 @@ const SPEED_ABILITIES = new Set(
 export const hasSpeedAbility = (set: Partial<PokemonSet>) =>
   SPEED_ABILITIES.has(toId(set.ability));
 
+const ITEM_LOSS_ABILITIES = new Set(
+  SPEED_MODIFIERS.flatMap(({ ability, withoutItem }) =>
+    ability && withoutItem ? [ability] : [],
+  ),
+);
+
+/** Its ability changes its Speed once it loses an item, as Unburden does */
+export const needsItemToLose = (set: Partial<PokemonSet>) =>
+  ITEM_LOSS_ABILITIES.has(toId(set.ability));
+
 // Electric types can't be paralyzed, and these abilities stop it or its drop
 const PARALYSIS_PROOF = ['comatose', 'limber', 'purifyingsalt', 'quickfeet'];
 

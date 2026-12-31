@@ -7,7 +7,7 @@ import {
   toPokeApiName,
 } from '@/src/utils/pokeapi-names';
 
-import { hasSpeedAbility, hasSpeedItem, toId } from './speed';
+import { hasSpeedAbility, hasSpeedItem, needsItemToLose, toId } from './speed';
 
 /** The share of a Pokémon's sets that a build needs to be listed */
 export const MIN_BUILD_SHARE = 0.25;
@@ -26,18 +26,29 @@ const changesForm = (species: string, item: string) => {
   return battleForm(name, item)?.name !== battleForm(name)?.name;
 };
 
-export const speedBuildOf = ({
-  species = '',
-  item,
-  ability,
-}: Partial<PokemonSet>): SpeedBuild => ({
-  item:
-    item &&
-    (hasSpeedItem({ item }) || isMegaStone(item) || changesForm(species, item))
-      ? item
-      : undefined,
-  ability: ability && hasSpeedAbility({ ability }) ? ability : undefined,
-});
+// Any item gives Unburden one to lose, so its items are one build
+const ANY_ITEM = '*';
+
+// Which items make different builds: '' for an item that changes nothing
+const itemKeyOf = ({ species = '', item, ability }: Partial<PokemonSet>) => {
+  if (!item) return '';
+  const changesSpeed =
+    hasSpeedItem({ item }) || isMegaStone(item) || changesForm(species, item);
+  if (changesSpeed) return toId(item);
+  return needsItemToLose({ ability }) ? ANY_ITEM : '';
+};
+
+const speedBuild = (set: Partial<PokemonSet>) => {
+  const itemKey = itemKeyOf(set);
+  const ability = hasSpeedAbility(set) ? set.ability : undefined;
+  const build: SpeedBuild = {
+    item: itemKey ? set.item : undefined,
+    ability,
+  };
+  return { build, key: `${itemKey}|${toId(ability)}` };
+};
+
+export const speedBuildOf = (set: Partial<PokemonSet>) => speedBuild(set).build;
 
 interface Tally {
   teams: number;
@@ -73,8 +84,7 @@ export default class MetagameService {
         };
         tallies.set(set.species, tally);
         tally.teams++;
-        const build = speedBuildOf(set);
-        const key = `${toId(build.item)}|${toId(build.ability)}`;
+        const { build, key } = speedBuild(set);
         const counted = tally.builds.get(key) ?? { ...build, sets: 0 };
         tally.builds.set(key, counted);
         counted.sets++;

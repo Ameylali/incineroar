@@ -48,11 +48,13 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
     the share of the format's tournament teams that have them.
   - Tournament teams list items and abilities but not spreads, so a build is
     a set's Speed item, Mega Stone or form-changing item, such as Zacian's
-    Rusted Sword, and its Speed ability. A Pokémon shows up to 3 builds, each
-    on at least 25% of its sets (`MIN_BUILD_SHARE`). The tab names the
-    Pokémon with no build that common, rather than show a rare one as theirs.
-    Booster Energy is no build: the ×1.5 group applies Protosynthesis and
-    Quark Drive whatever activates them.
+    Rusted Sword, and its Speed ability. With Unburden, holding an item
+    matters too: any item gives it one to lose, so all of them are one build,
+    and a build without one is tagged "No item". A Pokémon shows up to 3
+    builds, each on at least 25% of its sets (`MIN_BUILD_SHARE`). The tab
+    names the Pokémon with no build that common, rather than show a rare one
+    as theirs. Booster Energy is no build: the ×1.5 group applies
+    Protosynthesis and Quark Drive whatever activates them.
   - Formats match ignoring case, spaces, punctuation and "regulation (set)",
     so "Reg M-D" is "Regulation Set M-D". The season doesn't count.
   - `GET /api/tournament/usage?format=` needs a signed-in user. Its answer is

@@ -23,6 +23,7 @@ import { PokemonSet } from '../services/pokemon';
 import { MIN_BUILD_SHARE } from '../services/pokemon/metagame';
 import SpeedService, {
   hasSpeedItem,
+  needsItemToLose,
   SPEED_GROUPS,
   SpeedPokemon,
   SpeedTier,
@@ -143,6 +144,8 @@ const count = (amount: number, noun: string) =>
 const buildLabels = ({ item, ability }: SpeedBuild): Label[] => [
   ...(ability ? [{ text: ability, beforeMega: true }] : []),
   ...(item && isMegaStone(item) ? [{ text: item, beforeMega: true }] : []),
+  // Unlike its builds with an item, it never gets Unburden's boost
+  ...(!item && needsItemToLose({ ability }) ? [{ text: 'No item' }] : []),
 ];
 
 const DEFAULT_GROUPS: Record<Side, string[]> = {

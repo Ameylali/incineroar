@@ -15,7 +15,11 @@ describe('speedBuildOf', () => {
       set('flutter mane', 'Booster Energy', 'Protosynthesis'),
       { ability: 'Protosynthesis' },
     ],
-    [set('hawlucha', 'White Herb', 'Unburden'), { ability: 'Unburden' }],
+    [
+      set('hawlucha', 'White Herb', 'Unburden'),
+      { item: 'White Herb', ability: 'Unburden' },
+    ],
+    [set('hawlucha', undefined, 'Unburden'), { ability: 'Unburden' }],
     [set('dusclops', 'Eviolite', 'Frisk'), {}],
     [set('zamazenta', 'Rusted Sword', 'Dauntless Shield'), {}],
     [{ species: 'incineroar' }, {}],
@@ -67,6 +71,21 @@ describe('MetagameService', () => {
       expect(new MetagameService().topPokemon(teams)[0].builds).toEqual([
         { ability: 'Protosynthesis', share: 0.5 },
         { item: 'Choice Scarf', ability: 'Protosynthesis', share: 0.5 },
+      ]);
+    });
+
+    it('counts every item Unburden can lose as one build', () => {
+      const teams = [
+        'White Herb',
+        'Grassy Seed',
+        'Choice Scarf',
+        undefined,
+      ].map((item) => [set('hawlucha', item, 'Unburden')]);
+
+      expect(new MetagameService().topPokemon(teams)[0].builds).toEqual([
+        { item: 'White Herb', ability: 'Unburden', share: 0.5 },
+        { item: 'Choice Scarf', ability: 'Unburden', share: 0.25 },
+        { ability: 'Unburden', share: 0.25 },
       ]);
     });
 

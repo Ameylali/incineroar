@@ -107,7 +107,10 @@ export interface AnalyticsResponse {
 
 /** What changes a set's Speed besides its spread */
 export interface SpeedBuild {
-  /** A held item that changes its Speed or the form it battles in */
+  /**
+   * A held item that changes its Speed or the form it battles in. With
+   * Unburden, any item it can lose: the first one seen stands for them all
+   */
   item?: string;
   /** An ability that can change its Speed */
   ability?: string;
