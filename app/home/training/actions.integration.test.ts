@@ -106,6 +106,7 @@ describe('battle form size limits', () => {
 });
 
 describe('editing your own battle', () => {
+  let userId: string;
   let trainingId: string;
   let battleId: string;
 
@@ -115,6 +116,7 @@ describe('editing your own battle', () => {
       username: 'editor',
       password: 'a-test-password',
     });
+    userId = id;
     trainingId = (await users.getTrainings(id))[0].id;
     battleId = (
       await users.addNewBattle(id, trainingId, {
@@ -157,6 +159,40 @@ describe('editing your own battle', () => {
     );
 
     expect(result).toEqual({ success: true });
+  });
+
+  it('links one of your teams to the battle, or none', async () => {
+    const users = new UserRepository();
+    const { id: teamId } = await users.addNewTeam(userId, {
+      name: 'Sun',
+      season: 2025,
+      format: 'Regulation I',
+      description: '',
+      tags: [],
+      data: 'Incineroar @ Safety Goggles\nAbility: Intimidate\n- Fake Out',
+    });
+    const edit = (fields: { teamId?: string }) =>
+      editBattle(
+        initialState,
+        encode({
+          id: battleId,
+          trainingId,
+          name: 'Game 1',
+          notes: '',
+          turns: [],
+          ...fields,
+        }),
+      );
+
+    expect(await edit({ teamId })).toEqual({ success: true });
+    expect(
+      await users.getBattleById(userId, trainingId, battleId),
+    ).toMatchObject({ team: { id: teamId, name: 'Sun' } });
+
+    expect(await edit({})).toEqual({ success: true });
+    expect(
+      await users.getBattleById(userId, trainingId, battleId),
+    ).toMatchObject({ team: null });
   });
 });
 

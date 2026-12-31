@@ -224,6 +224,46 @@ describe('UserRepository', () => {
     ).rejects.toBeInstanceOf(BattleNotFoundError);
   });
 
+  it('saves every field of a team, the paste included', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('Erika');
+    const { id: teamId } = await users.addNewTeam(id, team);
+    const changes: CreateTeamData = {
+      name: 'Rain',
+      season: 2026,
+      format: 'Regulation J',
+      description: 'Swift Swim',
+      tags: ['rain'],
+      data: 'Pelipper @ Damp Rock\nAbility: Drizzle\n- Hurricane',
+    };
+
+    expect(await users.updateTeam(id, teamId, changes)).toMatchObject(changes);
+    expect(await users.getTeamById(id, teamId)).toMatchObject(changes);
+  });
+
+  it('gives new battles the team, season and format of their training', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('Sabrina');
+    const { id: teamId } = await users.addNewTeam(id, team);
+    const training = await users.addNewTraining(id, {
+      name: 'Ladder',
+      description: '',
+      season: 2025,
+      format: 'Regulation I',
+      team: await users.getTeamById(id, teamId),
+    });
+
+    const [battle] = await users.addNewBattles(id, training.id, [
+      { name: 'Game 1', notes: '', turns: [] },
+    ]);
+
+    expect(battle).toMatchObject({
+      season: 2025,
+      format: 'Regulation I',
+      team: { id: teamId, name: 'Sun' },
+    });
+  });
+
   it('only lets the owner delete a team', async () => {
     const users = new UserRepository();
     const owner = await signUp('Misty');
