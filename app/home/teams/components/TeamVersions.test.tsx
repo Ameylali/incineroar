@@ -189,6 +189,38 @@ describe('TeamVersions', () => {
     ).toEqual([false, false, true, false]);
   });
 
+  it('sums up the versions, their record and the best one', async () => {
+    respondWith(judgedVersions);
+    const { container } = renderVersions();
+
+    await screen.findByText('Best version');
+    expect(
+      [...container.querySelectorAll('.ant-statistic')].map(
+        ({ textContent }) => textContent,
+      ),
+    ).toEqual(['Versions4', 'Battles23', 'Win rate52%', 'Best versionv2· 67%']);
+    // 12 wins out of 23 is even, in the tie color
+    const [, , winRate] = container.querySelectorAll<HTMLElement>(
+      '.ant-statistic-content',
+    );
+    expect(winRate.style.color).toBe('rgb(250, 173, 20)');
+    expect(screen.getByText('12W 11L')).toBeInTheDocument();
+  });
+
+  it('leaves out the win rate and best version until there are results', async () => {
+    respondWith(
+      versions.map((summary) => ({ ...summary, record: NO_BATTLES })),
+    );
+    const { container } = renderVersions();
+
+    await screen.findByText('Best version');
+    expect(
+      [...container.querySelectorAll('.ant-statistic')].map(
+        ({ textContent }) => textContent,
+      ),
+    ).toEqual(['Versions3', 'Battles0', 'Win rate–', 'Best version–']);
+  });
+
   it('explains versions while the team has only one', async () => {
     respondWith([
       {

@@ -246,3 +246,13 @@ describe('TeamVersionService.best', () => {
     expect(service.best(summaries(record(5, 0), record(1, 0)))).toBeUndefined();
   });
 });
+
+describe('TeamVersionService.total', () => {
+  it('adds up the records of all the versions', () => {
+    expect(
+      service.total(
+        summaries(record(2, 1, 1), { battles: 3, wins: 1, losses: 0, ties: 0 }),
+      ),
+    ).toEqual({ battles: 7, wins: 3, losses: 1, ties: 1 });
+  });
+});

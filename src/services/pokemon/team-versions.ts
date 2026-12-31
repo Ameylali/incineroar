@@ -217,6 +217,19 @@ export class TeamVersionService {
     )[0].version;
   }
 
+  /** The record of all the versions together */
+  total(summaries: TeamVersionSummary[]): BattleRecord {
+    return summaries.reduce(
+      (total, { record }) => ({
+        battles: total.battles + record.battles,
+        wins: total.wins + record.wins,
+        losses: total.losses + record.losses,
+        ties: total.ties + record.ties,
+      }),
+      { ...NO_BATTLES },
+    );
+  }
+
   /** The versions with enough battles with a result to judge, as given */
   private judged(summaries: TeamVersionSummary[]) {
     return summaries.flatMap(({ version, record }) => {

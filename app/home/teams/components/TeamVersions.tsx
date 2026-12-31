@@ -34,6 +34,7 @@ import { tintedStyle } from '@/src/utils/style';
 
 import { restoreTeamVersion } from '../actions';
 import VersionRecord from './VersionRecord';
+import VersionsSummary from './VersionsSummary';
 
 const teamVersionService = new TeamVersionService();
 
@@ -152,6 +153,7 @@ const TeamVersions = ({ teamId, statSystem }: TeamVersionsProps) => {
 
   return (
     <Flex vertical gap="middle">
+      {data.length > 1 && <VersionsSummary summaries={data} />}
       {data.length === 1 && (
         <Alert
           type="info"
