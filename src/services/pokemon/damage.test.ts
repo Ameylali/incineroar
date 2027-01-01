@@ -1,0 +1,283 @@
+import {
+  type CalcPokemon,
+  DamageService,
+  DamageServiceFactory,
+} from './damage';
+
+const gen9 = DamageServiceFactory.forStatSystem('evs');
+const champions = DamageServiceFactory.forStatSystem('sp');
+
+const flutterMane: CalcPokemon = {
+  species: 'flutter-mane',
+  nature: 'Timid',
+  evs: { hp: 4, spa: 252, spe: 252 },
+  item: 'Booster Energy',
+  ability: 'Protosynthesis',
+  moves: ['Moonblast', 'Shadow Ball', 'Protect', 'Icy Wind'],
+};
+
+const incineroar: CalcPokemon = {
+  species: 'incineroar',
+  spread: 'auto',
+  item: 'Sitrus Berry',
+  ability: 'Intimidate',
+};
+
+describe('DamageService', () => {
+  describe('calculate', () => {
+    it('calculates a move with the sets as they are', () => {
+      const result = gen9.calculate(flutterMane, incineroar, 'moonblast');
+
+      expect(result).toMatchObject({
+        move: 'Moonblast',
+        category: 'Special',
+        range: [66, 78],
+        percent: [32.6, 38.6],
+        defenderHP: 202,
+        defenderMaxHP: 202,
+        koText: '97.9% chance to 3HKO',
+        zero: false,
+      });
+      expect(result?.rolls).toHaveLength(16);
+      expect(result?.desc).toBe(
+        '252 SpA Flutter Mane Moonblast vs. 252 HP / 252+ SpD Incineroar: 66-78 (32.6 - 38.6%) -- 97.9% chance to 3HKO',
+      );
+    });
+
+    it('gives the worst case the most attack, or bulk, in the move’s category', () => {
+      const physical = gen9.calculate(
+        { species: 'incineroar', spread: 'auto' },
+        { species: 'flutter-mane', spread: 'auto' },
+        'Flare Blitz',
+      );
+      const special = gen9.calculate(
+        { species: 'incineroar', spread: 'auto' },
+        { species: 'flutter-mane', spread: 'auto' },
+        'Overheat',
+      );
+
+      expect(physical?.desc).toContain(
+        '252+ Atk Incineroar Flare Blitz vs. 252 HP / 252+ Def Flutter Mane',
+      );
+      expect(special?.desc).toContain(
+        '252+ SpA Incineroar Overheat vs. 252 HP / 252+ SpD Flutter Mane',
+      );
+    });
+
+    it('does no damage with status moves and immunities, without throwing', () => {
+      const status = gen9.calculate(flutterMane, incineroar, 'Protect');
+      const immune = gen9.calculate(
+        { species: 'rillaboom', spread: 'auto' },
+        { species: 'gholdengo', spread: 'auto' },
+        'Fake Out',
+      );
+
+      expect(status).toMatchObject({
+        category: 'Status',
+        range: [0, 0],
+        koText: '',
+        zero: true,
+      });
+      expect(immune).toMatchObject({
+        category: 'Physical',
+        range: [0, 0],
+        zero: true,
+        desc: 'Rillaboom Fake Out vs. Gholdengo: no damage',
+      });
+    });
+
+    it('knows nothing of unknown species and moves', () => {
+      expect(
+        gen9.calculate({ species: 'missingno' }, incineroar, 'Tackle'),
+      ).toBeUndefined();
+      expect(
+        gen9.calculate(flutterMane, incineroar, 'Not a move'),
+      ).toBeUndefined();
+    });
+
+    it('takes the defender’s remaining HP into account', () => {
+      const result = gen9.calculate(
+        flutterMane,
+        { ...incineroar, hpPercent: 50 },
+        'Moonblast',
+      );
+
+      expect(result).toMatchObject({
+        defenderHP: 101,
+        defenderMaxHP: 202,
+        koText: 'guaranteed 2HKO',
+      });
+    });
+
+    it('adds up the hits of multi-hit moves in each roll', () => {
+      const urshifu: CalcPokemon = {
+        species: 'urshifu-rapid-strike',
+        spread: 'auto',
+      };
+      const strikes = gen9.calculate(urshifu, incineroar, 'Surging Strikes')!;
+
+      expect(strikes.range).toEqual([180, 216]);
+      expect(strikes.rolls).toHaveLength(16);
+      expect(strikes.rolls[0]).toBe(180);
+      expect(strikes.rolls[15]).toBe(216);
+    });
+
+    it('hits as many times as asked', () => {
+      const maushold: CalcPokemon = { species: 'maushold', spread: 'auto' };
+      const four = gen9.calculate(
+        maushold,
+        incineroar,
+        'Population Bomb',
+        {},
+        { hits: 4 },
+      )!;
+      const ten = gen9.calculate(maushold, incineroar, 'Population Bomb')!;
+
+      expect(ten.range[0]).toBeGreaterThan(four.range[1]);
+    });
+
+    it('only terastallizes in Gen 9', () => {
+      const tera = { ...flutterMane, teraType: 'fairy', terastallized: true };
+
+      expect(gen9.calculate(tera, incineroar, 'Moonblast')?.desc).toContain(
+        'Tera Fairy Flutter Mane',
+      );
+      expect(
+        champions.calculate(
+          {
+            species: 'sylveon',
+            spread: 'auto',
+            teraType: 'Fairy',
+            terastallized: true,
+          },
+          { species: 'incineroar', spread: 'auto' },
+          'Hyper Voice',
+        )?.desc,
+      ).not.toContain('Tera');
+    });
+
+    it('Mega Evolves with its Mega Stone, taking the Mega’s ability', () => {
+      const camerupt: CalcPokemon = {
+        species: 'camerupt',
+        item: 'Cameruptite',
+        spread: 'special-attack',
+      };
+      const target: CalcPokemon = { species: 'incineroar', spread: 'none' };
+
+      expect(champions.megaForme(camerupt)).toBe('Camerupt-Mega');
+      expect(
+        champions.calculate({ ...camerupt, mega: true }, target, 'Heat Wave')
+          ?.desc,
+      ).toBe(
+        '32+ SpA Sheer Force Camerupt-Mega Heat Wave vs. 0 HP / 0 SpD Incineroar: 51-61 (30 - 35.8%) -- 41.4% chance to 3HKO',
+      );
+      expect(
+        champions.calculate(camerupt, target, 'Heat Wave')?.desc,
+      ).toContain('32+ SpA Camerupt Heat Wave');
+      expect(
+        champions.megaForme({ species: 'camerupt', item: 'Leftovers' }),
+      ).toBeUndefined();
+    });
+
+    it('applies the field, each side from its own point of view', () => {
+      const field = {
+        weather: 'Sun' as const,
+        defenderSide: { lightScreen: true },
+      };
+      const plain = gen9.calculate(
+        { species: 'incineroar', spread: 'auto' },
+        { species: 'amoonguss', spread: 'auto' },
+        'Flamethrower',
+      )!;
+      const sunny = gen9.calculate(
+        { species: 'incineroar', spread: 'auto' },
+        { species: 'amoonguss', spread: 'auto' },
+        'Flamethrower',
+        field,
+      )!;
+
+      expect(sunny.desc).toContain('in Sun');
+      expect(sunny.desc).toContain('Light Screen');
+      expect(DamageService.swapSides(field)).toEqual({
+        weather: 'Sun',
+        attackerSide: { lightScreen: true },
+        defenderSide: undefined,
+      });
+      expect(plain.desc).not.toContain('Sun');
+    });
+  });
+
+  describe('presetSpread', () => {
+    it('puts the rest in HP for attack presets', () => {
+      expect(
+        gen9.presetSpread('physical-attack', { species: 'incineroar' }),
+      ).toEqual({
+        evs: { hp: 4, atk: 252, def: 0, spa: 0, spd: 0, spe: 252 },
+        nature: 'Adamant',
+      });
+      expect(
+        champions.presetSpread('special-attack', { species: 'incineroar' }),
+      ).toEqual({
+        evs: { hp: 2, atk: 0, def: 0, spa: 32, spd: 0, spe: 32 },
+        nature: 'Modest',
+      });
+    });
+
+    it('lowers the lower attacking stat for bulk presets', () => {
+      expect(
+        gen9.presetSpread('special-bulk', { species: 'flutter-mane' }),
+      ).toEqual({
+        evs: { hp: 252, atk: 0, def: 4, spa: 0, spd: 252, spe: 0 },
+        nature: 'Calm',
+      });
+      expect(
+        gen9.presetSpread('physical-bulk', { species: 'incineroar' }),
+      ).toMatchObject({ nature: 'Impish' });
+    });
+
+    it('keeps a known nature', () => {
+      expect(
+        gen9.presetSpread('physical-bulk', {
+          species: 'incineroar',
+          nature: 'Careful',
+          natureKnown: true,
+        }),
+      ).toMatchObject({ nature: 'Careful' });
+      expect(
+        gen9.presetSpread('physical-bulk', {
+          species: 'incineroar',
+          nature: 'Careful',
+        }),
+      ).toMatchObject({ nature: 'Impish' });
+    });
+
+    it('invests nothing with no preset', () => {
+      expect(gen9.presetSpread('none', { species: 'incineroar' })).toEqual({
+        evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+        nature: 'Serious',
+      });
+    });
+  });
+
+  describe('bestMove', () => {
+    it('picks the move that takes the most HP, skipping those that do none', () => {
+      expect(gen9.bestMove(flutterMane, incineroar)?.move).toBe('Moonblast');
+      expect(
+        gen9.bestMove({ ...flutterMane, moves: ['Protect'] }, incineroar),
+      ).toBeUndefined();
+    });
+  });
+
+  it('knows each stat system’s limits and moves', () => {
+    expect(gen9.limits).toEqual({ perStat: 252, total: 510 });
+    expect(champions.limits).toEqual({ perStat: 32, total: 66 });
+    expect(gen9.moveCategory('u-turn')).toBe('Physical');
+    expect(gen9.moveCategory('nope')).toBeUndefined();
+    expect(gen9.baseStats('nope')).toBeUndefined();
+  });
+
+  it('builds one service per stat system', () => {
+    expect(DamageServiceFactory.forStatSystem('evs')).toBe(gen9);
+    expect(DamageServiceFactory.forStatSystem('sp')).toBe(champions);
+  });
+});
