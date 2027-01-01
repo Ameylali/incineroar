@@ -17,6 +17,7 @@ import { Pokemon } from 'pokenode-ts';
 import { Fragment, useMemo, useState } from 'react';
 
 import { useAllPokemonQuery } from '../hooks/pokemon-queries';
+import { useSaveTeamVersionMutation } from '../hooks/team-queries';
 import {
   useFormatUsageQueries,
   useTournamentFormatsQuery,
@@ -36,6 +37,7 @@ import SpeedService, {
   Stats,
   withSpeedChanges,
 } from '../services/pokemon/speed';
+import TeamService from '../services/pokemon/team';
 import { formatKey } from '../services/pokemon/tournament-format';
 import { SpeedBuild, StatSystem } from '../types/api';
 import {
@@ -56,6 +58,8 @@ const POKEAPI_STATS: Record<StatID, string> = {
   spd: 'special-defense',
   spe: 'speed',
 };
+
+const teamService = new TeamService();
 
 const baseStatsOf = ({ stats }: Pokemon) =>
   Object.fromEntries(
@@ -224,13 +228,23 @@ const TierRow = ({ tier, highlight }: TierRowProps) => {
 };
 
 interface SpeedTiersProps {
+  teamId: string;
+  /** The team's paste, that the preview's changes are saved to */
+  paste: string;
+  /** The paste's sets */
   team: Partial<PokemonSet>[];
   statSystem: StatSystem;
   /** The team's format, whose tournaments give the top 50 to compare with */
   format: string;
 }
 
-const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
+const SpeedTiers = ({
+  teamId,
+  paste,
+  team,
+  statSystem,
+  format,
+}: SpeedTiersProps) => {
   const service = useMemo(() => new SpeedService(statSystem), [statSystem]);
   // The groups that apply to the team, and to the others
   const [groupIds, setGroupIds] = useState(DEFAULT_GROUPS);
@@ -242,6 +256,7 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
   const [otherFormat, setOtherFormat] = useState<string>();
   // The preview's changes to each team set, by its place and species
   const [changes, setChanges] = useState<Record<string, SpeedChanges>>({});
+  const saveVersion = useSaveTeamVersionMutation(teamId);
   const { data: allPokemon, isLoading: loadingPokedex } = useAllPokemonQuery();
   // In the order they were added
   const topFormats = [...new Set(tops.map((top) => top.format))];
@@ -425,6 +440,24 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
     },
   );
 
+  const saveChanges = () => {
+    const saved = changes;
+    const edits = new Map(
+      members.flatMap(({ index, key }) =>
+        saved[key] ? [[index, saved[key]] as const] : [],
+      ),
+    );
+    const edited = teamService.editSets(paste, (set, index) => {
+      const edit = edits.get(index);
+      return edit && withSpeedChanges(set, edit);
+    });
+    saveVersion.mutate(edited, {
+      // The team has them now, unless they changed as it saved
+      onSuccess: () =>
+        setChanges((current) => (current === saved ? {} : current)),
+    });
+  };
+
   const toggleGroup = (side: Side, id: string, checked: boolean) =>
     setGroupIds({
       ...groupIds,
@@ -505,6 +538,8 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
         service={service}
         statSystem={statSystem}
         onChange={setChanges}
+        onSave={saveChanges}
+        saving={saveVersion.isPending}
       />
       <Flex gap="small" wrap>
         <Select

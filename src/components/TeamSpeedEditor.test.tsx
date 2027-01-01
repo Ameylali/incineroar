@@ -53,15 +53,18 @@ interface HarnessProps {
   members?: TeamMember[];
   statSystem?: StatSystem;
   initial?: Record<string, SpeedChanges>;
+  saving?: boolean;
 }
 
 const onChange = jest.fn<void, [Record<string, SpeedChanges>]>();
+const onSave = jest.fn();
 
 // Keeps the changes, as SpeedTiers does
 const Harness = ({
   members = [GARCHOMP, METAGROSS],
   statSystem = 'evs',
   initial = {},
+  saving = false,
 }: HarnessProps) => {
   const [changes, setChanges] = useState(initial);
   return (
@@ -74,6 +77,8 @@ const Harness = ({
         onChange(next);
         setChanges(next);
       }}
+      onSave={onSave}
+      saving={saving}
     />
   );
 };
@@ -108,6 +113,7 @@ const lastChanges = () => onChange.mock.lastCall?.[0];
 describe('TeamSpeedEditor', () => {
   beforeEach(() => {
     onChange.mockClear();
+    onSave.mockClear();
     mockItems = { data: ['sitrus-berry', 'choice-scarf', 'iron-ball'] };
   });
 
@@ -294,5 +300,32 @@ describe('TeamSpeedEditor', () => {
     expect(input('garchomp Speed SP')).toHaveAttribute('aria-valuemax', '32');
     fireEvent.change(input('garchomp Speed SP'), { target: { value: '20' } });
     expect(lastChanges()).toEqual({ '0-garchomp': { investment: 20 } });
+  });
+
+  describe('updating the team', () => {
+    const updateButton = () =>
+      screen.getByText('Update team').closest('button');
+
+    it('saves the changes once you confirm', () => {
+      render(<Harness />);
+      open();
+      expect(updateButton()).toBeDisabled();
+      choose('garchomp nature', 'Brave (+Atk, −Spe)', 'brave');
+
+      fireEvent.click(updateButton()!);
+      expect(screen.getByText('Update the team?')).toBeInTheDocument();
+      expect(onSave).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText('Save version'));
+
+      expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows it is saving, and can't be reset meanwhile", () => {
+      render(<Harness initial={{ '0-garchomp': { item: '' } }} saving />);
+      open();
+
+      expect(updateButton()).toHaveClass('ant-btn-loading');
+      expect(screen.getByText('Reset all').closest('button')).toBeDisabled();
+    });
   });
 });

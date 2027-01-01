@@ -74,6 +74,8 @@ const Page = ({ params }: PageProps<'/home/teams/[id]'>) => {
             label: 'Speed tiers',
             children: (
               <SpeedTiers
+                teamId={id}
+                paste={data.data}
                 team={data.parsedTeam}
                 statSystem={data.statSystem}
                 format={data.format}

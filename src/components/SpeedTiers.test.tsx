@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { PokemonSet } from '../services/pokemon';
+import TeamService from '../services/pokemon/team';
 import { StatSystem } from '../types/api';
 import { GET_FORMAT_USAGE, GET_TOURNAMENT_FORMATS } from '../types/endpoints';
 import SpeedTiers from './SpeedTiers';
@@ -124,6 +125,18 @@ jest.mock('../hooks/tournament-queries', () => ({
   }),
 }));
 
+interface MockSaveOptions {
+  onSuccess: () => void;
+}
+const mockSave = jest.fn<void, [string, MockSaveOptions]>();
+let mockSaving = false;
+jest.mock('../hooks/team-queries', () => ({
+  useSaveTeamVersionMutation: () => ({
+    mutate: mockSave,
+    isPending: mockSaving,
+  }),
+}));
+
 const USAGE: GET_FORMAT_USAGE = {
   tournaments: 1,
   teams: 10,
@@ -174,8 +187,17 @@ const withoutModifiers = () => {
 const renderTiers = (
   team: Partial<PokemonSet>[],
   statSystem: StatSystem = 'evs',
+  paste = '',
 ) =>
-  render(<SpeedTiers team={team} statSystem={statSystem} format="reg m-d" />);
+  render(
+    <SpeedTiers
+      teamId="team-1"
+      paste={paste}
+      team={team}
+      statSystem={statSystem}
+      format="reg m-d"
+    />,
+  );
 
 const fastest = {
   nature: 'Timid',
@@ -184,6 +206,8 @@ const fastest = {
 
 describe('SpeedTiers', () => {
   beforeEach(() => {
+    mockSave.mockClear();
+    mockSaving = false;
     mockPending = [];
     mockUsage = { data: USAGE };
     mockUsageByFormat = {};
@@ -723,6 +747,8 @@ describe('SpeedTiers', () => {
       choose('flutter mane item', 'No item');
       rerender(
         <SpeedTiers
+          teamId="team-1"
+          paste=""
           team={[{ species: 'incineroar' }]}
           statSystem="evs"
           format="reg m-d"
@@ -731,6 +757,69 @@ describe('SpeedTiers', () => {
 
       expect(rows(container)).toEqual(['80incineroar']);
       expect(screen.queryByText('1 edited')).toBeNull();
+    });
+
+    describe('updating the team', () => {
+      const PASTE = `Flutter Mane @ Booster Energy
+Ability: Protosynthesis
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Moonblast
+
+Incineroar @ Sitrus Berry  
+Ability: Intimidate  
+- Fake Out  `;
+
+      const update = () => {
+        fireEvent.click(screen.getByText('Update team'));
+        fireEvent.click(screen.getByText('Save version'));
+      };
+
+      it('saves the paste with the changes, as the paste spells it', () => {
+        renderTiers(new TeamService().parseTeam(PASTE), 'evs', PASTE);
+        openPreview();
+        choose('flutter mane nature', 'Modest (+SpA, −Atk)', 'modest');
+        fireEvent.change(
+          screen.getByLabelText('flutter mane Speed EVs', {
+            selector: 'input',
+          }),
+          { target: { value: '100' } },
+        );
+        choose('flutter mane item', 'No item');
+
+        update();
+
+        expect(mockSave).toHaveBeenCalledWith(
+          PASTE.replace(
+            /^[^]*?Timid Nature/,
+            [
+              'Flutter Mane',
+              'Ability: Protosynthesis',
+              'EVs: 252 SpA / 4 SpD / 100 Spe',
+              'Modest Nature',
+            ].join('\n'),
+          ),
+          expect.anything(),
+        );
+      });
+
+      it('drops the changes once saved, unless they changed meanwhile', () => {
+        renderTiers(new TeamService().parseTeam(PASTE), 'evs', PASTE);
+        openPreview();
+        choose('flutter mane item', 'No item');
+        update();
+        const [, saving] = mockSave.mock.lastCall!;
+        fireEvent.change(
+          screen.getByLabelText('incineroar Speed EVs', { selector: 'input' }),
+          { target: { value: '4' } },
+        );
+        act(() => saving.onSuccess());
+        expect(screen.getByText('2 edited')).toBeInTheDocument();
+
+        update();
+        act(() => mockSave.mock.lastCall![1].onSuccess());
+        expect(screen.queryByText(/edited/)).toBeNull();
+      });
     });
   });
 });

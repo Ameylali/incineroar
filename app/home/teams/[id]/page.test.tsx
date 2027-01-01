@@ -24,6 +24,7 @@ let mockTeam = team;
 
 jest.mock('../../../../src/hooks/team-queries', () => ({
   useTeamQuery: () => ({ data: mockTeam }),
+  useSaveTeamVersionMutation: () => ({ mutate: jest.fn(), isPending: false }),
 }));
 
 const renderPage = async () => {

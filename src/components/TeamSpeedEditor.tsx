@@ -1,10 +1,11 @@
-import { UndoOutlined } from '@ant-design/icons';
+import { SaveOutlined, UndoOutlined } from '@ant-design/icons';
 import {
   Button,
   Card,
   Collapse,
   Flex,
   InputNumber,
+  Popconfirm,
   Select,
   Slider,
   Tag,
@@ -288,6 +289,9 @@ interface SetEditorsProps {
   service: SpeedService;
   statSystem: StatSystem;
   onChange: (changes: Record<string, SpeedChanges>) => void;
+  /** Saves the changes to the team, as a new version */
+  onSave: () => void;
+  saving: boolean;
 }
 
 // Loads the items only once the preview opens
@@ -297,6 +301,8 @@ const SetEditors = ({
   service,
   statSystem,
   onChange,
+  onSave,
+  saving,
 }: SetEditorsProps) => {
   const allItems = useAllItemsQuery();
   const items = useMemo(
@@ -321,16 +327,36 @@ const SetEditors = ({
     <Flex vertical gap="middle">
       <Flex gap="small" align="center" justify="space-between" wrap>
         <Text type="secondary">
-          Change a set to see where it would land. Nothing is saved.
+          Change a set to see where it would land. Nothing is saved until you
+          update the team.
         </Text>
-        <Button
-          size="small"
-          icon={<UndoOutlined />}
-          disabled={edited.length === 0}
-          onClick={() => onChange({})}
-        >
-          Reset all
-        </Button>
+        <Flex gap="small" wrap>
+          <Button
+            size="small"
+            icon={<UndoOutlined />}
+            disabled={edited.length === 0 || saving}
+            onClick={() => onChange({})}
+          >
+            Reset all
+          </Button>
+          <Popconfirm
+            title="Update the team?"
+            description="Your changes become its new version. The current paste stays in Versions."
+            okText="Save version"
+            onConfirm={onSave}
+            disabled={edited.length === 0}
+          >
+            <Button
+              size="small"
+              type="primary"
+              icon={<SaveOutlined />}
+              disabled={edited.length === 0}
+              loading={saving}
+            >
+              Update team
+            </Button>
+          </Popconfirm>
+        </Flex>
       </Flex>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {members.map((member) => (
@@ -354,7 +380,7 @@ const SetEditors = ({
   );
 };
 
-/** Previews changes to the team's sets, without saving them */
+/** Previews changes to the team's sets, and saves them as a new version */
 const TeamSpeedEditor = (props: SetEditorsProps) => {
   const edited = props.members.filter(({ key }) => props.changes[key]).length;
   if (props.members.length === 0) return null;
