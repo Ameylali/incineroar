@@ -147,7 +147,7 @@ class KnownSide {
     const key = speciesKey(forme);
     if (key === speciesKey(known.species) || this.bySpecies.has(key)) return;
     this.bySpecies.set(key, known);
-    if (MEGA_FORME.test(key)) known.mega = forme;
+    if (isMegaForme(forme)) known.mega = forme;
     else known.formes.push(forme);
   }
 
@@ -162,8 +162,12 @@ class KnownSide {
   }
 }
 
+/** A Mega forme: "charizard-mega-y" */
+export const isMegaForme = (species: string) =>
+  MEGA_FORME.test(speciesKey(species));
+
 /** It changed forme: the one targeted is the user's new forme */
-const isFormeChange = (action: Action) =>
+export const isFormeChange = (action: Action) =>
   !!action.player &&
   action.type !== 'move' &&
   action.type !== 'switch' &&
@@ -265,6 +269,16 @@ export const battleKnowledge = (
     p1: { pokemon: sides.p1.pokemon, sheet: sides.p1.sheet?.source },
     p2: { pokemon: sides.p2.pokemon, sheet: sides.p2.sheet?.source },
   };
+};
+
+/** The side's Pokémon that is this species, or changed into it */
+export const findKnown = (side: SideKnowledge, species: string) => {
+  const key = speciesKey(species);
+  return side.pokemon.find((pokemon) =>
+    [pokemon.species, pokemon.mega, ...pokemon.formes].some(
+      (name) => name && speciesKey(name) === key,
+    ),
+  );
 };
 
 /** The common set of a species, however either spells it */
