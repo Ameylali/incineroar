@@ -83,7 +83,7 @@ const config: Config = {
       lines: 96,
     },
     './src/utils/': { statements: 96, branches: 94, functions: 92, lines: 96 },
-    './src/hooks/': { statements: 93, branches: 93, functions: 86, lines: 93 },
+    './src/hooks/': { statements: 93, branches: 93, functions: 87, lines: 93 },
     './src/components/': {
       statements: 98,
       branches: 96,
@@ -91,10 +91,10 @@ const config: Config = {
       lines: 98,
     },
     './src/actions/': {
-      statements: 87,
+      statements: 90,
       branches: 83,
-      functions: 87,
-      lines: 87,
+      functions: 91,
+      lines: 90,
     },
   },
 
