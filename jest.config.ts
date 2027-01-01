@@ -79,11 +79,11 @@ const config: Config = {
     './src/services/': {
       statements: 96,
       branches: 90,
-      functions: 97,
+      functions: 98,
       lines: 96,
     },
     './src/utils/': { statements: 96, branches: 94, functions: 92, lines: 96 },
-    './src/hooks/': { statements: 92, branches: 93, functions: 85, lines: 92 },
+    './src/hooks/': { statements: 93, branches: 93, functions: 86, lines: 93 },
     './src/components/': {
       statements: 98,
       branches: 96,
