@@ -4,7 +4,7 @@ import { PokemonSet } from '../services/pokemon';
 import TeamService from '../services/pokemon/team';
 import { StatSystem } from '../types/api';
 import { GET_FORMAT_USAGE, GET_TOURNAMENT_FORMATS } from '../types/endpoints';
-import SpeedTiers from './SpeedTiers';
+import Matchups from './matchups/Matchups';
 
 interface MockPokemon {
   // atk, def, spa, spd, spe
@@ -190,7 +190,7 @@ const renderTiers = (
   paste = '',
 ) =>
   render(
-    <SpeedTiers
+    <Matchups
       teamId="team-1"
       paste={paste}
       team={team}
@@ -761,7 +761,7 @@ describe('SpeedTiers', () => {
       openPreview();
       choose('flutter mane item', 'No item');
       rerender(
-        <SpeedTiers
+        <Matchups
           teamId="team-1"
           paste=""
           team={[{ species: 'incineroar' }]}

@@ -361,6 +361,21 @@ describe('DamageService', () => {
     expect(gen9.baseStats('nope')).toBeUndefined();
   });
 
+  it('gives its stats, in its Mega forme once it Mega Evolves', () => {
+    expect(gen9.statsOf(flutterMane)).toEqual({
+      hp: 131,
+      atk: 67,
+      def: 75,
+      spa: 187,
+      spd: 155,
+      spe: 205,
+    });
+    const venusaur: CalcPokemon = { species: 'venusaur', item: 'Venusaurite' };
+    expect(gen9.statsOf(venusaur)?.def).toBe(103);
+    expect(gen9.statsOf({ ...venusaur, mega: true })?.def).toBe(143);
+    expect(gen9.statsOf({ species: 'missingno-fake' })).toBeUndefined();
+  });
+
   it('finds the Mega Stone for a Mega forme', () => {
     expect(gen9.megaStone('charizard', 'charizard-mega-y')).toBe(
       'Charizardite Y',

@@ -1,4 +1,9 @@
-import { differingChanges, SetChanges, withSetChanges } from './set-changes';
+import {
+  differingChanges,
+  SetChanges,
+  slotsOf,
+  withSetChanges,
+} from './set-changes';
 import SpeedService from './speed';
 
 const spread = (overrides: Partial<Record<string, number>> = {}) => ({
@@ -96,5 +101,17 @@ describe('set changes', () => {
       item: '',
       teraType: 'Water',
     });
+  });
+});
+
+describe('slotsOf', () => {
+  it('keys each set by its place and species, skipping empty ones', () => {
+    const garchomp = { species: 'Garchomp', item: 'Choice Scarf' };
+    const mane = { species: 'Flutter Mane' };
+
+    expect(slotsOf([garchomp, {}, mane])).toEqual([
+      { index: 0, key: '0-garchomp', species: 'Garchomp', set: garchomp },
+      { index: 2, key: '2-fluttermane', species: 'Flutter Mane', set: mane },
+    ]);
   });
 });

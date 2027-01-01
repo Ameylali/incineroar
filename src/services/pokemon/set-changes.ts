@@ -75,3 +75,28 @@ export const differingChanges = (
     ...(differs('teraType') && { teraType: changes.teraType }),
   };
 };
+
+/** A Pokémon on the team, keyed as the preview keys its changes */
+export interface TeamSlot {
+  /** Its place on the team, as the paste orders it */
+  index: number;
+  /** Its place and species, so a new set at that place loses the changes */
+  key: string;
+  species: string;
+  set: Partial<PokemonSet>;
+}
+
+/** The team's sets that name a species */
+export const slotsOf = (team: Partial<PokemonSet>[]): TeamSlot[] =>
+  team.flatMap((set, index) =>
+    set.species
+      ? [
+          {
+            index,
+            key: `${index}-${toId(set.species)}`,
+            species: set.species,
+            set,
+          },
+        ]
+      : [],
+  );

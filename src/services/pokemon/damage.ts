@@ -231,6 +231,12 @@ export class DamageService {
       : undefined;
   }
 
+  /** Its stats at level 50, in its Mega forme if it Mega Evolved */
+  statsOf(set: CalcPokemon): StatsTable | undefined {
+    const pokemon = this.pokemon(set);
+    return pokemon && { ...pokemon.rawStats };
+  }
+
   /** The Mega it evolves into with its held item, if it holds its Mega Stone */
   megaForme(set: Pick<CalcPokemon, 'species' | 'item'>) {
     const species = this.names.species(set.species);

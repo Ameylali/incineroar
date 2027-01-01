@@ -7,8 +7,8 @@ import Title from 'antd/es/typography/Title';
 import { use } from 'react';
 
 import MarkdownText from '@/src/components/MarkdownText';
+import Matchups from '@/src/components/matchups/Matchups';
 import PokemonSet from '@/src/components/PokemonSet';
-import SpeedTiers from '@/src/components/SpeedTiers';
 import { useTeamQuery } from '@/src/hooks/team-queries';
 import useCopyToClipboard from '@/src/hooks/useCopyToClipboard';
 
@@ -70,10 +70,10 @@ const Page = ({ params }: PageProps<'/home/teams/[id]'>) => {
             ),
           },
           {
-            key: 'speed',
-            label: 'Speed tiers',
+            key: 'matchups',
+            label: 'Matchups',
             children: (
-              <SpeedTiers
+              <Matchups
                 teamId={id}
                 paste={data.data}
                 team={data.parsedTeam}

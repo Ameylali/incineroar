@@ -284,7 +284,7 @@ class TestTeamSpeedTiers:
 
         assert self.team.id is not None
         self.team_page.navigate(self.team.id)
-        self.team_page.speed_tiers_tab.click()
+        self.team_page.matchups_tab.click()
 
     def test_speed_tiers(self):
         # The base stats come from PokéAPI, so the first load can be slow
@@ -411,7 +411,7 @@ class TestTeamSpeedTiers:
     def test_update_the_team_from_the_preview(self, page: Page):
         assert self.updated_team.id is not None
         self.team_page.navigate(self.updated_team.id)
-        self.team_page.speed_tiers_tab.click()
+        self.team_page.matchups_tab.click()
         for side in ("your team", "others"):
             x2_checkbox = self.team_page.speed_group_checkbox("×2", side)
             x2_checkbox.click()

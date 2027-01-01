@@ -56,9 +56,10 @@ class TeamsPage:
 class TeamPage:
     def __init__(self, page: Page):
         self.page = page
-        self.speed_tiers_tab = page.get_by_role("tab", name="Speed tiers")
+        self.matchups_tab = page.get_by_role("tab", name="Matchups")
+        # Matchups opens on its Speed view
         self.speed_tier_rows = page.get_by_role(
-            "tabpanel", name="Speed tiers"
+            "tabpanel", name="Matchups"
         ).get_by_role("listitem")
         self.trick_room_switch = page.get_by_role(
             "switch", name="Trick Room: slowest first"

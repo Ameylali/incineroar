@@ -14,11 +14,9 @@ import Text from 'antd/es/typography/Text';
 import { Pokemon } from 'pokenode-ts';
 import { useMemo, useState } from 'react';
 
-import { useSaveTeamVersionMutation } from '../hooks/team-queries';
-import { useMatchupOpponents } from '../hooks/useMatchupOpponents';
 import { usePokemonQueries } from '../hooks/usePokemonQuery';
 import { PokemonSet } from '../services/pokemon';
-import { SetChanges, withSetChanges } from '../services/pokemon/set-changes';
+import { slotsOf, withSetChanges } from '../services/pokemon/set-changes';
 import SpeedService, {
   hasSpeedItem,
   needsItemToLose,
@@ -28,19 +26,18 @@ import SpeedService, {
   StatID,
   Stats,
 } from '../services/pokemon/speed';
-import TeamService from '../services/pokemon/team';
-import { SpeedBuild, StatSystem } from '../types/api';
+import { SpeedBuild } from '../types/api';
 import {
   battleForm,
   isMegaStone,
   megaFormNames,
   toPokeApiName,
 } from '../utils/pokeapi-names';
-import { toId } from '../utils/string';
 import OpponentPicker, {
   percent,
   SPEED_PRESETS,
 } from './matchups/OpponentPicker';
+import { MatchupViewProps } from './matchups/types';
 import PokemonSprite from './PokemonSprite';
 import TableEmpty from './TableEmpty';
 import TeamSetEditor, { Readout, TeamMember } from './TeamSetEditor';
@@ -52,8 +49,6 @@ const POKEAPI_STATS: Record<StatID, string> = {
   spd: 'special-defense',
   spe: 'speed',
 };
-
-const teamService = new TeamService();
 
 const baseStatsOf = ({ stats }: Pokemon) =>
   Object.fromEntries(
@@ -181,46 +176,22 @@ const TierRow = ({ tier, highlight }: TierRowProps) => {
   );
 };
 
-interface SpeedTiersProps {
-  teamId: string;
-  /** The team's paste, that the preview's changes are saved to */
-  paste: string;
-  /** The paste's sets */
-  team: Partial<PokemonSet>[];
-  statSystem: StatSystem;
-  /** The team's format, whose tournaments give the top 50 to compare with */
-  format: string;
-}
-
+/** The team's Speed against the Pokémon it's compared with */
 const SpeedTiers = ({
-  teamId,
-  paste,
   team,
   statSystem,
   format,
-}: SpeedTiersProps) => {
+  opponents,
+  preview,
+}: MatchupViewProps) => {
   const service = useMemo(() => new SpeedService(statSystem), [statSystem]);
   // The groups that apply to the team, and to the others
   const [groupIds, setGroupIds] = useState(DEFAULT_GROUPS);
   const [trickRoom, setTrickRoom] = useState(false);
-  // The preview's changes to each team set, by its place and species
-  const [changes, setChanges] = useState<Record<string, SetChanges>>({});
-  const saveVersion = useSaveTeamVersionMutation(teamId);
-  const opponents = useMatchupOpponents(format);
+  const { changes } = preview;
   const { pokedex } = opponents;
 
-  const members = team.flatMap((set, index) =>
-    set.species
-      ? [
-          {
-            index,
-            key: `${index}-${toId(set.species)}`,
-            species: set.species,
-            set,
-          },
-        ]
-      : [],
-  );
+  const members = slotsOf(team);
   const baseEntries = [
     ...members.flatMap(({ index, key, species, set }): Entry[] => {
       const edited = changes[key];
@@ -356,24 +327,6 @@ const SpeedTiers = ({
     },
   );
 
-  const saveChanges = () => {
-    const saved = changes;
-    const edits = new Map(
-      members.flatMap(({ index, key }) =>
-        saved[key] ? [[index, saved[key]] as const] : [],
-      ),
-    );
-    const edited = teamService.editSets(paste, (set, index) => {
-      const edit = edits.get(index);
-      return edit && withSetChanges(set, edit);
-    });
-    saveVersion.mutate(edited, {
-      // The team has them now, unless they changed as it saved
-      onSuccess: () =>
-        setChanges((current) => (current === saved ? {} : current)),
-    });
-  };
-
   const toggleGroup = (side: Side, id: string, checked: boolean) =>
     setGroupIds({
       ...groupIds,
@@ -437,12 +390,9 @@ const SpeedTiers = ({
       </Flex>
       <TeamSetEditor
         members={teamMembers}
-        changes={changes}
         service={service}
         statSystem={statSystem}
-        onChange={setChanges}
-        onSave={saveChanges}
-        saving={saveVersion.isPending}
+        {...preview}
       />
       <OpponentPicker opponents={opponents} statSystem={statSystem} />
       {failed.length > 0 && (

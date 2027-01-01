@@ -112,7 +112,7 @@ describe('Team page', () => {
     expect(screen.getByLabelText('hp SP')).toBeInTheDocument();
   });
 
-  it('shows the speed tiers of the team in its stat system', async () => {
+  it('shows the speed tiers of the team in its stat system, in Matchups', async () => {
     mockTeam = {
       ...team,
       format: 'reg m-b',
@@ -121,7 +121,7 @@ describe('Team page', () => {
     };
     await renderPage();
 
-    fireEvent.click(screen.getByText('Speed tiers'));
+    fireEvent.click(screen.getByText('Matchups'));
 
     // 60 base + 32 SP + 20
     expect(await screen.findByText('112')).toBeInTheDocument();

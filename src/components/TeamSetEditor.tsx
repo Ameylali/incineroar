@@ -343,6 +343,12 @@ interface SetEditorsProps {
   saving: boolean;
 }
 
+/** The preview's changes, shared by the views that show what they do */
+export type SetPreview = Pick<
+  SetEditorsProps,
+  'changes' | 'onChange' | 'onSave' | 'saving'
+>;
+
 // Loads the items only once the preview opens
 const SetEditors = ({
   members,
