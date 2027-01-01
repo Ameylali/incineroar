@@ -1,9 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 
-import SpeedService, { SpeedChanges } from '../services/pokemon/speed';
+import { SetChanges } from '../services/pokemon/set-changes';
+import SpeedService from '../services/pokemon/speed';
 import { StatSystem } from '../types/api';
-import TeamSpeedEditor, { TeamMember } from './TeamSpeedEditor';
+import TeamSetEditor, { TeamMember } from './TeamSetEditor';
 
 jest.mock('../hooks/usePokemonQuery', () => ({
   __esModule: true,
@@ -28,7 +29,7 @@ const GARCHOMP: TeamMember = {
     evs: { hp: 0, atk: 252, def: 0, spa: 0, spd: 4, spe: 252 },
   },
   abilities: ['sand-veil', 'rough-skin'],
-  speeds: [{ label: 'Speed', now: 253, was: 253 }],
+  readouts: [{ label: 'Speed', now: 253, was: 253 }],
 };
 
 const METAGROSS: TeamMember = {
@@ -43,7 +44,7 @@ const METAGROSS: TeamMember = {
     evs: { hp: 0, atk: 252, def: 0, spa: 0, spd: 4, spe: 252 },
   },
   abilities: ['clear-body', 'light-metal'],
-  speeds: [
+  readouts: [
     { label: 'Speed', now: 134, was: 134 },
     { label: 'Mega', now: 178, was: 178 },
   ],
@@ -52,11 +53,11 @@ const METAGROSS: TeamMember = {
 interface HarnessProps {
   members?: TeamMember[];
   statSystem?: StatSystem;
-  initial?: Record<string, SpeedChanges>;
+  initial?: Record<string, SetChanges>;
   saving?: boolean;
 }
 
-const onChange = jest.fn<void, [Record<string, SpeedChanges>]>();
+const onChange = jest.fn<void, [Record<string, SetChanges>]>();
 const onSave = jest.fn();
 
 // Keeps the changes, as SpeedTiers does
@@ -68,7 +69,7 @@ const Harness = ({
 }: HarnessProps) => {
   const [changes, setChanges] = useState(initial);
   return (
-    <TeamSpeedEditor
+    <TeamSetEditor
       members={members}
       changes={changes}
       service={new SpeedService(statSystem)}
@@ -110,7 +111,7 @@ const optionsOf = (select: string) => {
 
 const lastChanges = () => onChange.mock.lastCall?.[0];
 
-describe('TeamSpeedEditor', () => {
+describe('TeamSetEditor', () => {
   beforeEach(() => {
     onChange.mockClear();
     onSave.mockClear();
@@ -138,12 +139,40 @@ describe('TeamSpeedEditor', () => {
     render(<Harness />);
     open();
     fireEvent.change(input('garchomp Speed EVs'), { target: { value: '100' } });
-    expect(lastChanges()).toEqual({ '0-garchomp': { investment: 100 } });
+    expect(lastChanges()).toEqual({ '0-garchomp': { evs: { spe: 100 } } });
     fireEvent.change(input('garchomp Speed IV'), { target: { value: '0' } });
     expect(lastChanges()).toEqual({
-      '0-garchomp': { investment: 100, iv: 0 },
+      '0-garchomp': { evs: { spe: 100 }, ivs: { spe: 0 } },
     });
     expect(screen.getByText('356 of 510 EVs in all stats')).toBeInTheDocument();
+  });
+
+  it('changes every stat, keeping the changes to the others', () => {
+    render(<Harness />);
+    open();
+    expect(input('garchomp HP EVs')).toHaveValue('0');
+    expect(input('garchomp Sp. Def EVs')).toHaveValue('4');
+
+    fireEvent.change(input('garchomp Attack EVs'), { target: { value: '0' } });
+    fireEvent.change(input('garchomp HP EVs'), { target: { value: '100' } });
+    fireEvent.change(input('garchomp Attack IV'), { target: { value: '0' } });
+
+    expect(lastChanges()).toEqual({
+      '0-garchomp': { evs: { atk: 0, hp: 100 }, ivs: { atk: 0 } },
+    });
+    expect(screen.getByText('356 of 510 EVs in all stats')).toBeInTheDocument();
+  });
+
+  it('changes the Tera type, which Champions has none of', () => {
+    const { unmount } = render(<Harness />);
+    open();
+    choose('garchomp Tera type', 'Stellar', 'stel');
+    expect(lastChanges()).toEqual({ '0-garchomp': { teraType: 'Stellar' } });
+    unmount();
+
+    render(<Harness statSystem="sp" />);
+    open();
+    expect(screen.queryByLabelText('garchomp Tera type')).toBeNull();
   });
 
   it('moves the Speed investment with the slider, in steps of 4 EVs', () => {
@@ -153,7 +182,7 @@ describe('TeamSpeedEditor', () => {
       key: 'ArrowLeft',
       keyCode: 37,
     });
-    expect(lastChanges()).toEqual({ '0-garchomp': { investment: 248 } });
+    expect(lastChanges()).toEqual({ '0-garchomp': { evs: { spe: 248 } } });
   });
 
   it('drops a change that gives the set back', () => {
@@ -249,7 +278,7 @@ describe('TeamSpeedEditor', () => {
   it('shows the Speeds, and what they were once edited', () => {
     const edited = {
       ...METAGROSS,
-      speeds: [
+      readouts: [
         { label: 'Speed', now: 109, was: 134 },
         { label: 'Mega', now: 145, was: 178 },
       ],
@@ -299,7 +328,7 @@ describe('TeamSpeedEditor', () => {
     expect(screen.getByText('66 of 66 SP in all stats')).toBeInTheDocument();
     expect(input('garchomp Speed SP')).toHaveAttribute('aria-valuemax', '32');
     fireEvent.change(input('garchomp Speed SP'), { target: { value: '20' } });
-    expect(lastChanges()).toEqual({ '0-garchomp': { investment: 20 } });
+    expect(lastChanges()).toEqual({ '0-garchomp': { evs: { spe: 20 } } });
   });
 
   describe('updating the team', () => {

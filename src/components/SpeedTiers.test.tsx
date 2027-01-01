@@ -818,6 +818,26 @@ Ability: Intimidate
         );
       });
 
+      it('saves the other stats and the Tera type', () => {
+        renderTiers(new TeamService().parseTeam(PASTE), 'evs', PASTE);
+        openPreview();
+        fireEvent.change(
+          screen.getByLabelText('flutter mane HP EVs', { selector: 'input' }),
+          { target: { value: '4' } },
+        );
+        choose('flutter mane Tera type', 'Fairy', 'fairy');
+
+        update();
+
+        expect(mockSave.mock.lastCall![0]).toContain(
+          [
+            'Tera Type: Fairy',
+            'EVs: 4 HP / 252 SpA / 4 SpD / 252 Spe',
+            'Timid Nature',
+          ].join('\n'),
+        );
+      });
+
       it('drops the changes once saved, unless they changed meanwhile', () => {
         renderTiers(new TeamService().parseTeam(PASTE), 'evs', PASTE);
         openPreview();

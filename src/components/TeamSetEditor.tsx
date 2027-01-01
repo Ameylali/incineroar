@@ -11,16 +11,20 @@ import {
   Tag,
 } from 'antd';
 import Text from 'antd/es/typography/Text';
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 
 import { useAllItemsQuery } from '../hooks/pokemon-queries';
 import { PokemonSet } from '../services/pokemon';
-import SpeedService, {
+import {
   differingChanges,
+  SetChanges,
+  STAT_KEYS,
+  StatKey,
+  withSetChanges,
+} from '../services/pokemon/set-changes';
+import SpeedService, {
   NATURE_NAMES,
   natureEffect,
-  SpeedChanges,
-  withSpeedChanges,
 } from '../services/pokemon/speed';
 import { StatSystem } from '../types/api';
 import { fromPokeApiName } from '../utils/pokeapi-names';
@@ -29,6 +33,37 @@ import { toId } from '../utils/string';
 import PokemonSprite from './PokemonSprite';
 
 const UNITS: Record<StatSystem, string> = { evs: 'EVs', sp: 'SP' };
+
+const STAT_LABELS: Record<StatKey, string> = {
+  hp: 'HP',
+  atk: 'Attack',
+  def: 'Defense',
+  spa: 'Sp. Atk',
+  spd: 'Sp. Def',
+  spe: 'Speed',
+};
+
+const TERA_TYPES = [
+  'Normal',
+  'Fire',
+  'Water',
+  'Electric',
+  'Grass',
+  'Ice',
+  'Fighting',
+  'Poison',
+  'Ground',
+  'Flying',
+  'Psychic',
+  'Bug',
+  'Rock',
+  'Ghost',
+  'Dragon',
+  'Dark',
+  'Steel',
+  'Fairy',
+  'Stellar',
+].map((type) => ({ value: type, label: type }));
 
 const speedEffect = (nature: string) => {
   const effect = natureEffect(nature);
@@ -50,8 +85,8 @@ const NATURE_OPTIONS = ['Raise Speed', 'Keep Speed', 'Lower Speed'].map(
 // Held items that change its Speed as it holds them
 const SPEED_ITEMS = ['Choice Scarf', 'Iron Ball'];
 
-/** One of its forms' Speed, as the preview changes it and as it was */
-export interface SpeedReadout {
+/** A number of one of its forms, as the preview changes it and as it was */
+export interface Readout {
   label: string;
   now?: number;
   was?: number;
@@ -67,21 +102,21 @@ export interface TeamMember {
   set: Partial<PokemonSet>;
   /** Its abilities, as PokéAPI names them */
   abilities: string[];
-  speeds: SpeedReadout[];
+  readouts: Readout[];
 }
 
 interface SetEditorProps {
   member: TeamMember;
-  changes: SpeedChanges;
+  changes: SetChanges;
   service: SpeedService;
   statSystem: StatSystem;
   items: { value: string; label: string }[] | undefined;
   itemsState: { isLoading: boolean; isError: boolean; refetch: () => void };
-  onChange: (changes: SpeedChanges) => void;
+  onChange: (changes: SetChanges) => void;
 }
 
 const SetEditor = ({
-  member: { name, form, set, abilities, speeds },
+  member: { name, form, set, abilities, readouts },
   changes,
   service,
   statSystem,
@@ -90,12 +125,17 @@ const SetEditor = ({
   onChange,
 }: SetEditorProps) => {
   const edited = Object.keys(changes).length > 0;
-  const preview = withSpeedChanges(set, changes);
+  const preview = withSetChanges(set, changes);
   const { perStat, total } = service.limits;
   const unit = UNITS[statSystem];
   const invested = service.invested(preview);
-  const change = (next: SpeedChanges) =>
+  const change = (next: SetChanges) =>
     onChange(differingChanges(set, { ...changes, ...next }));
+  const invest = (stat: StatKey, value: number) =>
+    change({ evs: { ...changes.evs, [stat]: value } });
+  const changeIV = (stat: StatKey, value: number) =>
+    change({ ivs: { ...changes.ivs, [stat]: value } });
+  const withIVs = statSystem === 'evs';
 
   const nature = NATURE_NAMES.find(
     (each) => toId(each) === toId(preview.nature),
@@ -160,7 +200,7 @@ const SetEditor = ({
     >
       <Flex vertical gap="small">
         <Flex gap="middle" wrap aria-live="polite">
-          {speeds.map(({ label, now, was }) => (
+          {readouts.map(({ label, now, was }) => (
             <Text key={label}>
               {`${label} `}
               <Text strong>{now ?? '—'}</Text>
@@ -170,48 +210,54 @@ const SetEditor = ({
             </Text>
           ))}
         </Flex>
-        <Flex vertical>
-          <Text type="secondary">{`Speed ${unit}`}</Text>
-          <Flex gap="small" align="center">
-            <Slider
-              className="min-w-0 flex-1"
-              min={0}
-              max={perStat}
-              step={statSystem === 'evs' ? 4 : 1}
-              value={preview.evs?.spe ?? 0}
-              onChange={(investment) => change({ investment })}
-              ariaLabelForHandle={`${name} Speed ${unit} slider`}
-            />
-            <InputNumber
-              className="w-[4.5rem]"
-              min={0}
-              max={perStat}
-              precision={0}
-              aria-label={`${name} Speed ${unit}`}
-              value={preview.evs?.spe ?? 0}
-              onChange={(investment) =>
-                investment !== null && change({ investment })
-              }
-            />
-          </Flex>
-          <Text type={invested > total ? 'warning' : 'secondary'}>
-            {`${invested} of ${total} ${unit} in all stats${invested > total ? `, ${invested - total} over` : ''}`}
+        <div
+          className={`grid items-center gap-x-2 ${withIVs ? 'grid-cols-[4rem_minmax(0,1fr)_4.5rem_3.5rem]' : 'grid-cols-[4rem_minmax(0,1fr)_4.5rem]'}`}
+        >
+          <span />
+          <Text type="secondary" className="col-span-2">
+            {unit}
           </Text>
-        </Flex>
+          {withIVs && <Text type="secondary">IVs</Text>}
+          {STAT_KEYS.map((stat) => {
+            const label = `${name} ${STAT_LABELS[stat]}`;
+            return (
+              <Fragment key={stat}>
+                <Text>{STAT_LABELS[stat]}</Text>
+                <Slider
+                  className="min-w-0"
+                  min={0}
+                  max={perStat}
+                  step={statSystem === 'evs' ? 4 : 1}
+                  value={preview.evs?.[stat] ?? 0}
+                  onChange={(value) => invest(stat, value)}
+                  ariaLabelForHandle={`${label} ${unit} slider`}
+                />
+                <InputNumber
+                  min={0}
+                  max={perStat}
+                  precision={0}
+                  aria-label={`${label} ${unit}`}
+                  value={preview.evs?.[stat] ?? 0}
+                  onChange={(value) => value !== null && invest(stat, value)}
+                />
+                {withIVs && (
+                  <InputNumber
+                    min={0}
+                    max={31}
+                    precision={0}
+                    aria-label={`${label} IV`}
+                    value={preview.ivs?.[stat] ?? 31}
+                    onChange={(iv) => iv !== null && changeIV(stat, iv)}
+                  />
+                )}
+              </Fragment>
+            );
+          })}
+        </div>
+        <Text type={invested > total ? 'warning' : 'secondary'}>
+          {`${invested} of ${total} ${unit} in all stats${invested > total ? `, ${invested - total} over` : ''}`}
+        </Text>
         <Flex gap="small" wrap>
-          {statSystem === 'evs' && (
-            <Flex vertical className="w-[5rem]">
-              <Text type="secondary">Speed IV</Text>
-              <InputNumber
-                min={0}
-                max={31}
-                precision={0}
-                aria-label={`${name} Speed IV`}
-                value={preview.ivs?.spe ?? 31}
-                onChange={(iv) => iv !== null && change({ iv })}
-              />
-            </Flex>
-          )}
           <Flex vertical className="min-w-[10rem] flex-1">
             <Text type="secondary">Nature</Text>
             <Select
@@ -262,6 +308,24 @@ const SetEditor = ({
               options={abilityOptions}
             />
           </Flex>
+          {withIVs && (
+            <Flex vertical className="min-w-[10rem] flex-1">
+              <Text type="secondary">Tera type</Text>
+              <Select
+                showSearch
+                optionFilterProp="label"
+                aria-label={`${name} Tera type`}
+                placeholder="Its first type"
+                value={
+                  TERA_TYPES.find(
+                    ({ value }) => toId(value) === toId(preview.teraType),
+                  )?.value
+                }
+                onChange={(teraType: string) => change({ teraType })}
+                options={TERA_TYPES}
+              />
+            </Flex>
+          )}
         </Flex>
       </Flex>
     </Card>
@@ -270,10 +334,10 @@ const SetEditor = ({
 
 interface SetEditorsProps {
   members: TeamMember[];
-  changes: Record<string, SpeedChanges>;
+  changes: Record<string, SetChanges>;
   service: SpeedService;
   statSystem: StatSystem;
-  onChange: (changes: Record<string, SpeedChanges>) => void;
+  onChange: (changes: Record<string, SetChanges>) => void;
   /** Saves the changes to the team, as a new version */
   onSave: () => void;
   saving: boolean;
@@ -299,7 +363,7 @@ const SetEditors = ({
     [allItems.data],
   );
   const edited = members.filter(({ key }) => changes[key]);
-  const changeOf = (key: string, next: SpeedChanges) => {
+  const changeOf = (key: string, next: SetChanges) => {
     const others = Object.fromEntries(
       Object.entries(changes).filter(([each]) => each !== key),
     );
@@ -312,7 +376,7 @@ const SetEditors = ({
     <Flex vertical gap="middle">
       <Flex gap="small" align="center" justify="space-between" wrap>
         <Text type="secondary">
-          Change a set to see where it would land. Nothing is saved until you
+          Change a set to see what it would do. Nothing is saved until you
           update the team.
         </Text>
         <Flex gap="small" wrap>
@@ -366,7 +430,7 @@ const SetEditors = ({
 };
 
 /** Previews changes to the team's sets, and saves them as a new version */
-const TeamSpeedEditor = (props: SetEditorsProps) => {
+const TeamSetEditor = (props: SetEditorsProps) => {
   const edited = props.members.filter(({ key }) => props.changes[key]).length;
   if (props.members.length === 0) return null;
   return (
@@ -384,4 +448,4 @@ const TeamSpeedEditor = (props: SetEditorsProps) => {
   );
 };
 
-export default TeamSpeedEditor;
+export default TeamSetEditor;

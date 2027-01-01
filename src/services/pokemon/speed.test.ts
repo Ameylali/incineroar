@@ -1,5 +1,4 @@
 import SpeedService, {
-  differingChanges,
   NATURE_NAMES,
   natureEffect,
   SPEED_GROUPS,
@@ -8,7 +7,6 @@ import SpeedService, {
   SpeedModifier,
   SpeedPokemon,
   StatCalculatorFactory,
-  withSpeedChanges,
 } from './speed';
 
 const modifier = (id: string) =>
@@ -362,55 +360,5 @@ describe('investment limits', () => {
       508,
     );
     expect(service.invested({})).toBe(0);
-  });
-});
-
-describe('speed changes', () => {
-  const service = new SpeedService('evs');
-  // 135 Speed with no investment
-  const set = {
-    species: 'flutter mane',
-    nature: 'Modest',
-    item: 'Booster Energy',
-    ability: 'Protosynthesis',
-    evs: { ...evs(0), hp: 252, spa: 252 },
-  };
-  const speedWith = (changes: Parameters<typeof withSpeedChanges>[1]) =>
-    service.speed(pokemon('flutter', 115, withSpeedChanges(set, changes)));
-
-  it('changes the Speed investment, keeping the other stats', () => {
-    const changed = withSpeedChanges(set, { investment: 252 });
-
-    expect(changed.evs).toEqual({ ...evs(252), hp: 252, spa: 252 });
-    expect(speedWith({})).toBe(135);
-    expect(speedWith({ investment: 252 })).toBe(167);
-  });
-
-  it('changes the nature, Speed IV and item', () => {
-    expect(speedWith({ nature: 'Timid' })).toBe(148);
-    expect(speedWith({ nature: 'Brave', iv: 0 })).toBe(108);
-    expect(speedWith({ item: 'Choice Scarf' })).toBe(202);
-  });
-
-  it('takes the item away, and changes the ability', () => {
-    const changed = withSpeedChanges(set, { item: '', ability: 'Unburden' });
-
-    expect(changed.item).toBeUndefined();
-    expect(changed.ability).toBe('Unburden');
-  });
-
-  it('keeps only the changes that differ from the set, however spelled', () => {
-    expect(
-      differingChanges(set, {
-        investment: 0,
-        iv: 31,
-        nature: 'modest',
-        item: 'booster-energy',
-        ability: 'Protosynthesis',
-      }),
-    ).toEqual({});
-    expect(
-      differingChanges(set, { investment: 4, nature: 'Timid', item: '' }),
-    ).toEqual({ investment: 4, nature: 'Timid', item: '' });
   });
 });

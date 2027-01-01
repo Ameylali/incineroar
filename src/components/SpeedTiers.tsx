@@ -18,16 +18,15 @@ import { useSaveTeamVersionMutation } from '../hooks/team-queries';
 import { useMatchupOpponents } from '../hooks/useMatchupOpponents';
 import { usePokemonQueries } from '../hooks/usePokemonQuery';
 import { PokemonSet } from '../services/pokemon';
+import { SetChanges, withSetChanges } from '../services/pokemon/set-changes';
 import SpeedService, {
   hasSpeedItem,
   needsItemToLose,
   SPEED_GROUPS,
-  SpeedChanges,
   SpeedPokemon,
   SpeedTier,
   StatID,
   Stats,
-  withSpeedChanges,
 } from '../services/pokemon/speed';
 import TeamService from '../services/pokemon/team';
 import { SpeedBuild, StatSystem } from '../types/api';
@@ -44,7 +43,7 @@ import OpponentPicker, {
 } from './matchups/OpponentPicker';
 import PokemonSprite from './PokemonSprite';
 import TableEmpty from './TableEmpty';
-import TeamSpeedEditor, { SpeedReadout, TeamMember } from './TeamSpeedEditor';
+import TeamSetEditor, { Readout, TeamMember } from './TeamSetEditor';
 
 const POKEAPI_STATS: Record<StatID, string> = {
   atk: 'attack',
@@ -205,7 +204,7 @@ const SpeedTiers = ({
   const [groupIds, setGroupIds] = useState(DEFAULT_GROUPS);
   const [trickRoom, setTrickRoom] = useState(false);
   // The preview's changes to each team set, by its place and species
-  const [changes, setChanges] = useState<Record<string, SpeedChanges>>({});
+  const [changes, setChanges] = useState<Record<string, SetChanges>>({});
   const saveVersion = useSaveTeamVersionMutation(teamId);
   const opponents = useMatchupOpponents(format);
   const { pokedex } = opponents;
@@ -227,13 +226,9 @@ const SpeedTiers = ({
       const edited = changes[key];
       if (!edited) return [entryOf('team', `team-${index}`, species, set)];
       return [
-        entryOf(
-          'team',
-          `team-${index}`,
-          species,
-          withSpeedChanges(set, edited),
-          [EDITED],
-        ),
+        entryOf('team', `team-${index}`, species, withSetChanges(set, edited), [
+          EDITED,
+        ]),
         {
           ...entryOf('team', `original-${index}`, species, set),
           original: true,
@@ -337,7 +332,7 @@ const SpeedTiers = ({
     ({ index, key, species, set }): TeamMember => {
       // Before the changes, or now if there are none
       const before = changes[key] ? 'original' : 'team';
-      const readout = (label: string, suffix: string): SpeedReadout => ({
+      const readout = (label: string, suffix: string): Readout => ({
         label,
         now: speedOf(`team-${index}${suffix}`),
         was: speedOf(`${before}-${index}${suffix}`),
@@ -353,7 +348,7 @@ const SpeedTiers = ({
         set,
         abilities:
           queries[at].data?.abilities.map(({ ability }) => ability.name) ?? [],
-        speeds: [
+        readouts: [
           readout('Speed', ''),
           ...(hasMega ? [readout('Mega', '-mega')] : []),
         ],
@@ -370,7 +365,7 @@ const SpeedTiers = ({
     );
     const edited = teamService.editSets(paste, (set, index) => {
       const edit = edits.get(index);
-      return edit && withSpeedChanges(set, edit);
+      return edit && withSetChanges(set, edit);
     });
     saveVersion.mutate(edited, {
       // The team has them now, unless they changed as it saved
@@ -440,7 +435,7 @@ const SpeedTiers = ({
         />
         <label htmlFor="trick-room">Trick Room: slowest first</label>
       </Flex>
-      <TeamSpeedEditor
+      <TeamSetEditor
         members={teamMembers}
         changes={changes}
         service={service}
