@@ -8,6 +8,7 @@ import { use } from 'react';
 
 import MarkdownText from '@/src/components/MarkdownText';
 import PokemonSet from '@/src/components/PokemonSet';
+import SpeedTiers from '@/src/components/SpeedTiers';
 import { useTeamQuery } from '@/src/hooks/team-queries';
 import useCopyToClipboard from '@/src/hooks/useCopyToClipboard';
 
@@ -66,6 +67,19 @@ const Page = ({ params }: PageProps<'/home/teams/[id]'>) => {
                   </div>
                 ))}
               </Flex>
+            ),
+          },
+          {
+            key: 'speed',
+            label: 'Speed tiers',
+            children: (
+              <SpeedTiers
+                teamId={id}
+                paste={data.data}
+                team={data.parsedTeam}
+                statSystem={data.statSystem}
+                format={data.format}
+              />
             ),
           },
           {

@@ -13,6 +13,11 @@ const CHAMPIONS_FORMAT =
 const EV_FORMAT =
   /\bgen\s*\d|series\s*\d|reg(?:ulation)?(?:\s*set)?[\s-]*[a-l]\b/i;
 
+// A blank line separates sets
+const SET_BREAK = /\r\n\r\n|\n\n|\r\r/;
+// Splits on the breaks and keeps them, as every other part
+const SET_BREAKS_KEPT = new RegExp(`(${SET_BREAK.source})`);
+
 // A blank line separates sets, so blank lines are collapsed, not dropped
 export const normalizePaste = (paste: string) =>
   paste
@@ -24,7 +29,7 @@ export const normalizePaste = (paste: string) =>
 
 export default class TeamService {
   parseTeam(rawTeam: string): Partial<PokemonSet>[] {
-    const pokes = rawTeam.split(/\r\n\r\n|\n\n|\r\r/);
+    const pokes = rawTeam.split(SET_BREAK);
     return pokes.map((poke) => {
       const set = Sets.importSet(poke);
       return set
@@ -46,6 +51,35 @@ export default class TeamService {
   encodeTeam(team: Partial<PokemonSet>[]): string {
     const pokes = team.map((set) => Sets.exportSet(set));
     return pokes.join('').slice(0, -4);
+  }
+
+  /**
+   * The paste with the sets `edit` returns rewritten as Showdown exports
+   * them, in its line endings. `edit` gets each set as the paste spells it,
+   * and its place in `parseTeam`; the others keep their text.
+   */
+  editSets(
+    paste: string,
+    edit: (
+      set: Partial<PokemonSet>,
+      index: number,
+    ) => Partial<PokemonSet> | undefined,
+  ): string {
+    const newline = /\r\n|\r|\n/.exec(paste)?.[0] ?? '\n';
+    return paste
+      .split(SET_BREAKS_KEPT)
+      .map((part, at) => {
+        // the breaks are every other part
+        const set = at % 2 === 0 ? Sets.importSet(part) : undefined;
+        const edited = set && edit(set, at / 2);
+        if (!edited) return part;
+        return Sets.exportSet(edited)
+          .split('\n')
+          .map((line) => line.trimEnd())
+          .filter(Boolean)
+          .join(newline);
+      })
+      .join('');
   }
 
   /**

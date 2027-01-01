@@ -24,7 +24,7 @@ const config: Config = {
   ],
   // a ratchet: raise these when coverage goes up, never lower them
   coverageThreshold: {
-    global: { statements: 87, branches: 82, functions: 90, lines: 87 },
+    global: { statements: 88, branches: 84, functions: 91, lines: 88 },
     // only the import route's tests run the import here, through its main
     // path; scrap.test.ts covers its failure paths. V8 counts a function's
     // branches once it runs, so this file has its own floor instead of

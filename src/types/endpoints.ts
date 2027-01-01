@@ -2,6 +2,8 @@ import {
   AnalyticsResponse,
   Battle,
   ExposedUser,
+  FormatSummary,
+  PokemonUsage,
   Team,
   TeamVersionSummary,
   Tournament,
@@ -32,6 +34,20 @@ export interface GET_TOURNAMENTS {
   totalItems: number;
 }
 
+export interface GET_FORMAT_USAGE {
+  /** How many tournaments were in the format */
+  tournaments: number;
+  /** How many teams they had */
+  teams: number;
+  /** The Pokémon on the most teams, most used first */
+  pokemon: PokemonUsage[];
+}
+
+export interface GET_TOURNAMENT_FORMATS {
+  /** The latest season's first, then the most played */
+  formats: FormatSummary[];
+}
+
 export interface POST_TOURNAMENT {
   tournament: Tournament;
 }
@@ -55,6 +71,11 @@ export interface POST_TEAM {
 
 export interface POST_TEAM_RESTORE {
   /** With the restored paste as its new current version */
+  team: Team;
+}
+
+export interface POST_TEAM_VERSION {
+  /** With the paste as its new current version */
   team: Team;
 }
 
@@ -109,4 +130,9 @@ export interface REQ_POST_AUTH {
 
 export interface REQ_POST_TEAM_RESTORE {
   version: number;
+}
+
+export interface REQ_POST_TEAM_VERSION {
+  /** The paste to keep as the team's new version */
+  data: string;
 }

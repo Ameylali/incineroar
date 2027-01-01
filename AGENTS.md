@@ -54,6 +54,9 @@ choice that others need to know about.
 - Anything that reads or writes data calls `verifyUserAuth`, and goes through
   `UserRepository` so that ownership is checked.
 - One Zod schema per payload, shared by the server action and the API route.
+- Server actions are for forms. To read data, add a `GET` route in `app/api/`
+  that calls the repositories and services itself, as the other routes do,
+  not a server action or a helper in `src/actions/`.
 - Errors become status codes in `src/actions/error-handlers.ts`.
 - Never log passwords or tokens.
 - Parse HTML on the server with `node-html-parser`; `jsdom` is only for Jest.

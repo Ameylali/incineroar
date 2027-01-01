@@ -5,7 +5,9 @@ import { setupJwtKeys } from '@/src/test-utils/auth';
 import { setupTestDatabase } from '@/src/test-utils/database';
 
 import * as tournamentById from './tournament/[id]/route';
+import * as tournamentFormats from './tournament/formats/route';
 import * as tournaments from './tournament/route';
+import * as formatUsage from './tournament/usage/route';
 import * as password from './user/me/password/route';
 import * as me from './user/me/route';
 import * as teamRestore from './user/team/[id]/restore/route';
@@ -23,6 +25,11 @@ import * as trainings from './user/training/route';
 jest.mock('next/headers', () => ({
   cookies: () => Promise.resolve({ get: () => undefined }),
 }));
+jest.mock('next/cache', () =>
+  jest.requireActual<typeof import('../../src/test-utils/next-cache')>(
+    '../../src/test-utils/next-cache',
+  ),
+);
 
 describe('API authorization', () => {
   setupTestDatabase();
@@ -90,6 +97,11 @@ describe('API authorization', () => {
     ['GET /tournament', { handler: tournaments.GET }],
     ['POST /tournament', { handler: tournaments.POST, method: 'POST' }],
     ['GET /tournament/[id]', { handler: tournamentById.GET }],
+    ['GET /tournament/formats', { handler: tournamentFormats.GET }],
+    [
+      'GET /tournament/usage',
+      { handler: formatUsage.GET, query: '?format=reg%20m-d' },
+    ],
     [
       'DELETE /tournament/[id]',
       { handler: tournamentById.DELETE, method: 'DELETE' },

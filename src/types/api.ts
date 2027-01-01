@@ -162,6 +162,35 @@ export interface AnalyticsResponse {
   cores: Record<number, TeamAnalytics[]>;
 }
 
+/** What changes a set's Speed besides its spread */
+export interface SpeedBuild {
+  /**
+   * A held item that changes its Speed or the form it battles in. With
+   * Unburden, any item it can lose: the first one seen stands for them all
+   */
+  item?: string;
+  /** An ability that can change its Speed */
+  ability?: string;
+}
+
+export interface PokemonUsage {
+  species: string;
+  /** The share of the teams with it */
+  usage: number;
+  /**
+   * Its most common Speed builds, with their share of its sets. Builds on a
+   * smaller share than `MIN_BUILD_SHARE` are left out, so it can have none
+   */
+  builds: (SpeedBuild & { share: number })[];
+}
+
+/** A format tournaments were played in, however each typed it */
+export interface FormatSummary {
+  /** Its most common spelling */
+  format: string;
+  tournaments: number;
+}
+
 type ActionType = 'move' | 'switch' | 'effect' | 'ability';
 type BattleResult = 'win' | 'loose' | 'tie';
 type Player = 'p1' | 'p2' | 'p3' | 'p4';

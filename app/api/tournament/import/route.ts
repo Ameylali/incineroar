@@ -5,6 +5,7 @@ import { importTournamentData } from '@/src/actions/scrap';
 import { TournamentImportInProgressError } from '@/src/db/tournament-import-lock';
 import { ErrorResponse } from '@/src/types/api';
 import { GET_IMPORT_TOURNAMENT } from '@/src/types/endpoints';
+import { expireTournamentReads } from '@/src/utils/tournament-cache';
 
 export const maxDuration = 300;
 
@@ -74,5 +75,7 @@ export const GET = async (
     return baseErrorHandler(error, req);
   } finally {
     dispose();
+    // A stopped or failed import may have saved some tournaments
+    expireTournamentReads();
   }
 };

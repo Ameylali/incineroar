@@ -24,6 +24,7 @@ let mockTeam = team;
 
 jest.mock('../../../../src/hooks/team-queries', () => ({
   useTeamQuery: () => ({ data: mockTeam }),
+  useSaveTeamVersionMutation: () => ({ mutate: jest.fn(), isPending: false }),
 }));
 
 const renderPage = async () => {
@@ -43,6 +44,23 @@ const renderPage = async () => {
 jest.mock('../../../../src/hooks/usePokemonQuery', () => ({
   __esModule: true,
   default: () => ({ data: undefined }),
+  usePokemonQueries: (names: string[]) =>
+    names.map((name) => ({
+      data: {
+        name,
+        species: { name },
+        abilities: [],
+        stats: [{ base_stat: 60, stat: { name: 'speed' } }],
+        types: [{ type: { name: 'fire' } }],
+      },
+    })),
+}));
+jest.mock('../../../../src/hooks/pokemon-queries', () => ({
+  useAllPokemonQuery: () => ({ data: [] }),
+}));
+jest.mock('../../../../src/hooks/tournament-queries', () => ({
+  useFormatUsageQueries: () => [],
+  useTournamentFormatsQuery: () => ({ data: undefined }),
 }));
 jest.mock('../../../../src/hooks/useItemQuery', () => ({
   __esModule: true,
@@ -92,6 +110,22 @@ describe('Team page', () => {
 
     expect(await screen.findByText('SP:')).toBeInTheDocument();
     expect(screen.getByLabelText('hp SP')).toBeInTheDocument();
+  });
+
+  it('shows the speed tiers of the team in its stat system', async () => {
+    mockTeam = {
+      ...team,
+      format: 'reg m-b',
+      parsedTeam: [{ species: 'incineroar', evs: { spe: 32 } as never }],
+      statSystem: 'sp',
+    };
+    await renderPage();
+
+    fireEvent.click(screen.getByText('Speed tiers'));
+
+    // 60 base + 32 SP + 20
+    expect(await screen.findByText('112')).toBeInTheDocument();
+    expect(screen.getByText('Top 50 of reg m-b')).toBeInTheDocument();
   });
 
   it('shows the versions of the team in their own tab', async () => {

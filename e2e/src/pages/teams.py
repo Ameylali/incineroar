@@ -56,6 +56,24 @@ class TeamsPage:
 class TeamPage:
     def __init__(self, page: Page):
         self.page = page
+        self.speed_tiers_tab = page.get_by_role("tab", name="Speed tiers")
+        self.speed_tier_rows = page.get_by_role(
+            "tabpanel", name="Speed tiers"
+        ).get_by_role("listitem")
+        self.trick_room_switch = page.get_by_role(
+            "switch", name="Trick Room: slowest first"
+        )
+        self.compare_select = page.get_by_role(
+            "combobox", name="Pokémon to compare with"
+        )
+        self.compare_button = page.get_by_role("button", name="plus Compare")
+        self.other_format_select = page.get_by_role(
+            "combobox", name="Another format"
+        )
+        self.preview_toggle = page.get_by_text("Try changes to your team")
+        self.reset_preview_button = page.get_by_role("button", name="undo Reset all")
+        self.update_team_button = page.get_by_role("button", name="save Update team")
+        self.confirm_update_button = page.get_by_role("button", name="Save version")
         self.versions_tab = page.get_by_role("tab", name="Versions")
         self.versions_panel = page.get_by_role("tabpanel", name="Versions")
         self.one_version_hint = self.versions_panel.get_by_text(
@@ -67,6 +85,36 @@ class TeamPage:
 
     def navigate(self, team_id: str):
         self.page.goto(f"{NEXT_PUBLIC_APP_URL}/home/teams/{team_id}")
+
+    def speed_group_checkbox(self, label: str, side: str = "your team"):
+        return self.page.get_by_role(
+            "checkbox", name=f"{label} for {side}", exact=True
+        )
+
+    def top_50_button(self, team_format: str):
+        return self.page.get_by_role("button", name=f"plus Top 50 of {team_format}")
+
+    def compare_option(self, species: str):
+        return self.page.get_by_title(species, exact=True)
+
+    def other_format_option(self, label: str):
+        return self.page.get_by_title(label, exact=True)
+
+    def preview_select(self, label: str):
+        # A chosen value covers the search input, so click the whole select
+        return self.page.locator(".ant-select").filter(
+            has=self.page.get_by_role("combobox", name=label, exact=True)
+        )
+
+    def preview_option(self, label: str):
+        return self.page.locator(".ant-select-dropdown:visible").get_by_title(
+            label, exact=True
+        )
+
+    def stop_comparing_button(self, species: str, preset: str):
+        return self.page.get_by_role(
+            "button", name=f"Stop comparing with {species} ({preset})"
+        )
 
     def _header(self, version: int):
         # The exact label, as headers also name other versions ("+5 pts vs v1")

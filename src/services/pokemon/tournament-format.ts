@@ -84,6 +84,13 @@ const startDate = (value: string) => {
   return start && end && start <= end ? start : undefined;
 };
 
+/** Formats are typed by hand: "Regulation Set M-D", "Reg M-D" and "reg md" match */
+export const formatKey = (format: string) =>
+  format
+    .toLowerCase()
+    .replace(/regulation(?:\s*set)?/g, 'reg')
+    .replace(/[^a-z0-9]/g, '');
+
 export type TournamentFormatEvent = { title: string; date: string };
 export type ResolveTournamentFormat = (
   title: string,

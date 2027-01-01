@@ -60,6 +60,10 @@ with the team counted towards one record, whatever paste it was played with.
   version that isn't a whole number from 1. The session cookie is
   `SameSite=Lax`, so cross-site POSTs arrive without it, as for the other
   routes.
+- The speed tiers preview saves its changes the same way, with
+  `POST /api/user/team/[id]/versions` and `{ data }`: the paste, checked like
+  the form's, becomes a new version, as when the form's checkbox is ticked
+  ([decision 13](0013-speed-tiers.md)).
 - The team page has a Versions tab, newest first. Each version shows:
   - its record and what changed;
   - its paste, with buttons to copy it or restore it after a confirmation.

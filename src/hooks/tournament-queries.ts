@@ -1,6 +1,7 @@
 import {
   queryOptions,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
   useSuspenseQuery,
@@ -10,7 +11,9 @@ import axios from 'axios';
 
 import { MetagameKeys } from '../constants/query-keys';
 import {
+  GET_FORMAT_USAGE,
   GET_TOURNAMENT,
+  GET_TOURNAMENT_FORMATS,
   GET_TOURNAMENTS,
   PaginationParams,
 } from '../types/endpoints';
@@ -27,6 +30,23 @@ const getAllTournaments = async (params?: PaginationParams) => {
   );
   return result.data;
 };
+
+const getFormatUsage = async (format: string) => {
+  const result = await axios.get<GET_FORMAT_USAGE>('/api/tournament/usage', {
+    params: { format },
+  });
+  return result.data;
+};
+
+const getTournamentFormats = async () => {
+  const result = await axios.get<GET_TOURNAMENT_FORMATS>(
+    '/api/tournament/formats',
+  );
+  return result.data;
+};
+
+// the server keeps the formats and each format's ranking for an hour
+const HOUR = 60 * 60 * 1000;
 
 const deleteTournament = async (id: string) => {
   await axios.delete(`/api/tournament/${id}`).catch(ignoreNotFound);
@@ -68,3 +88,21 @@ export const useTournamentsQuery = (params?: PaginationParams) => {
     queryFn: () => getAllTournaments(params),
   });
 };
+
+/** The Pokémon on the most tournament teams in each format */
+export const useFormatUsageQueries = (formats: string[]) =>
+  useQueries({
+    queries: formats.map((format) => ({
+      queryKey: MetagameKeys.usage(format),
+      queryFn: () => getFormatUsage(format),
+      staleTime: HOUR,
+    })),
+  });
+
+/** The formats tournaments were played in */
+export const useTournamentFormatsQuery = () =>
+  useQuery({
+    queryKey: MetagameKeys.formats(),
+    queryFn: getTournamentFormats,
+    staleTime: HOUR,
+  });
