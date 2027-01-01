@@ -13,8 +13,8 @@ import MarkdownText from '@/src/components/MarkdownText';
 import TeamPreview from '@/src/components/TeamPreview';
 import { useBattleQuery } from '@/src/hooks/training-queries';
 import useUserQuery from '@/src/hooks/useUserQuery';
-import { PokemonSet } from '@/src/services/pokemon';
 import { Battle } from '@/src/types/api';
+import { pickedTeams } from '@/src/utils/battle-knowledge';
 import { battleResultLabel } from '@/src/utils/battle-result';
 
 import EditBattle from '../../components/EditBattle';
@@ -27,41 +27,6 @@ const BattleResultTagColorMap: Record<
   win: 'green',
   loose: 'red',
   tie: 'blue',
-};
-
-const extractTeams = (battle: Battle) => {
-  const teamP1 = new Set<string>();
-  const teamP2 = new Set<string>();
-  battle.turns.forEach((turn) => {
-    turn.actions.forEach((action) => {
-      const [player, pokemonName] = action.user.includes(':')
-        ? action.user.split(':')
-        : [action.player, action.user];
-      if (player === 'p1') {
-        teamP1.add(pokemonName);
-      } else if (player === 'p2') {
-        teamP2.add(pokemonName);
-      }
-      action.targets.forEach((target) => {
-        const [player, pokemonName] = target.includes(':')
-          ? target.split(':')
-          : [action.player, target];
-        if (player === 'p1') {
-          teamP1.add(pokemonName);
-        } else if (player === 'p2') {
-          teamP2.add(pokemonName);
-        }
-      });
-    });
-  });
-  return {
-    teamP1: Array.from(teamP1)
-      .filter((v) => v && v.length > 0)
-      .map((species) => ({ species })) as PokemonSet[],
-    teamP2: Array.from(teamP2)
-      .filter((v) => v && v.length > 0)
-      .map((species) => ({ species })) as PokemonSet[],
-  };
 };
 
 const Page = ({
@@ -87,7 +52,7 @@ const Page = ({
       `/home/training/${trainingId}/${battleId}?${params.toString()}`,
     );
   }, [isEdit, pathname, router, trainingId, battleId, isQuickEdit]);
-  const { teamP1, teamP2 } = extractTeams(battle);
+  const { teamP1, teamP2 } = pickedTeams(battle);
 
   if (isEdit) {
     return (
