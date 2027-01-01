@@ -348,6 +348,16 @@ describe('DamageService', () => {
     expect(champions.limits).toEqual({ perStat: 32, total: 66 });
     expect(gen9.moveCategory('u-turn')).toBe('Physical');
     expect(gen9.moveCategory('nope')).toBeUndefined();
+    expect(gen9.moveStats('Body Press')).toMatchObject({
+      offensive: 'def',
+      defensive: 'def',
+    });
+    expect(gen9.moveStats('Psyshock')).toMatchObject({
+      category: 'Special',
+      offensive: 'spa',
+      defensive: 'def',
+    });
+    expect(gen9.moveStats('Foul Play')?.targetsAttack).toBe(true);
     expect(gen9.baseStats('nope')).toBeUndefined();
   });
 

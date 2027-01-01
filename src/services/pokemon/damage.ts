@@ -231,10 +231,29 @@ export class DamageService {
   }
 
   moveCategory(move: string): MoveCategory | undefined {
+    return this.moveStats(move)?.category;
+  }
+
+  /** The stats a move attacks with and against: Body Press attacks with Defense */
+  moveStats(move: string):
+    | {
+        category: MoveCategory;
+        offensive: StatID;
+        defensive: StatID;
+        /** Foul Play attacks with the target's Attack */
+        targetsAttack: boolean;
+      }
+    | undefined {
     const name = this.names.move(move);
-    return name
-      ? (new Move(this.gen, name).category as MoveCategory)
-      : undefined;
+    if (!name) return undefined;
+    const calcMove = new Move(this.gen, name);
+    const special = calcMove.category === 'Special';
+    return {
+      category: calcMove.category as MoveCategory,
+      offensive: calcMove.overrideOffensiveStat ?? (special ? 'spa' : 'atk'),
+      defensive: calcMove.overrideDefensiveStat ?? (special ? 'spd' : 'def'),
+      targetsAttack: calcMove.overrideOffensivePokemon === 'target',
+    };
   }
 
   /** A preset's spread, keeping the set's nature if it is known */
