@@ -66,6 +66,8 @@ class TeamPage:
         self.other_format_select = page.get_by_role(
             "combobox", name="Another format"
         )
+        self.preview_toggle = page.get_by_text("Try changes to your team")
+        self.reset_preview_button = page.get_by_role("button", name="undo Reset all")
 
     def navigate(self, team_id: str):
         self.page.goto(f"{NEXT_PUBLIC_APP_URL}/home/teams/{team_id}")
@@ -83,6 +85,17 @@ class TeamPage:
 
     def other_format_option(self, label: str):
         return self.page.get_by_title(label, exact=True)
+
+    def preview_select(self, label: str):
+        # A chosen value covers the search input, so click the whole select
+        return self.page.locator(".ant-select").filter(
+            has=self.page.get_by_role("combobox", name=label, exact=True)
+        )
+
+    def preview_option(self, label: str):
+        return self.page.locator(".ant-select-dropdown:visible").get_by_title(
+            label, exact=True
+        )
 
     def stop_comparing_button(self, species: str, preset: str):
         return self.page.get_by_role(

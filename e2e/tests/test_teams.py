@@ -360,6 +360,41 @@ class TestTeamSpeedTiers:
             timeout=15_000,
         )
 
+    def test_preview_changes_to_the_team(self, page: Page):
+        for side in ("your team", "others"):
+            x2_checkbox = self.team_page.speed_group_checkbox("×2", side)
+            x2_checkbox.click()
+            expect(x2_checkbox).not_to_be_checked()
+        expect(self.team_page.speed_tier_rows).to_have_count(3, timeout=15_000)
+        self.team_page.preview_toggle.click()
+
+        self.team_page.preview_select("garchomp item").click()
+        self.team_page.preview_option("No item").click()
+        self.team_page.preview_select("metagross nature").click()
+        page.keyboard.type("brave")
+        self.team_page.preview_option("Brave (+Atk, −Spe)").click()
+
+        # Nothing is saved: the ladder moves, and each set says what it was
+        expect(self.team_page.speed_tier_rows).to_have_text(
+            [
+                re.compile(r"^169garchompEdited$"),
+                re.compile(r"^145metagrossMegaEdited$"),
+                re.compile(r"^109metagrossEdited$"),
+            ]
+        )
+        expect(page.get_by_text("(was 253)")).to_be_visible()
+        expect(page.get_by_text("(was 178)")).to_be_visible()
+
+        self.team_page.reset_preview_button.click()
+
+        expect(self.team_page.speed_tier_rows).to_have_text(
+            [
+                re.compile(r"^253garchompChoice Scarf$"),
+                re.compile(r"^178metagrossMega$"),
+                re.compile(r"^134metagross$"),
+            ]
+        )
+
     def test_compare_with_top_50_of_another_format(self, page: Page):
         for side in ("your team", "others"):
             x2_checkbox = self.team_page.speed_group_checkbox("×2", side)
