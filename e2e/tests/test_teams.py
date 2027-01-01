@@ -55,7 +55,7 @@ class TestTeams:
         self.teams_page.team_modal["name"].press("Tab")
         self.teams_page.team_modal["description"].fill("description test")
         self.teams_page.team_modal["season"].click()
-        self.teams_page.modal_season_option("2026")
+        self.teams_page.modal_season_option("2026").click()
         self.teams_page.team_modal["format"].click()
         self.teams_page.team_modal["format"].fill("reg f")
         page.locator(".ant-select-selection-overflow").click()
