@@ -268,6 +268,81 @@ describe('DamageService', () => {
     });
   });
 
+  describe('combined', () => {
+    const flutter: CalcPokemon = {
+      species: 'flutter-mane',
+      spread: 'special-attack',
+    };
+    const urshifu: CalcPokemon = {
+      species: 'urshifu',
+      spread: 'physical-attack',
+    };
+    const attacks = [
+      { attacker: flutter, move: 'Moonblast' },
+      { attacker: urshifu, move: 'Wicked Blow' },
+    ];
+    const target: CalcPokemon = { species: 'incineroar', spread: 'none' };
+
+    it('adds up the attacks, with every pair of rolls', () => {
+      const result = gen9.combined(attacks, target)!;
+
+      expect(result.results.map((hit) => hit.range)).toEqual([
+        [100, 118],
+        [59, 69],
+      ]);
+      expect(result).toMatchObject({
+        range: [159, 187],
+        percent: [93.5, 110],
+        defenderHP: 170,
+        defenderMaxHP: 170,
+        // 165 of the 256 pairs of rolls take 170 HP or more
+        koChance: 165 / 256,
+        koText: '64.5% chance to KO',
+        sitrus: false,
+      });
+    });
+
+    it('heals it once with its Sitrus Berry at half HP or less', () => {
+      const result = gen9.combined(attacks, {
+        ...target,
+        item: 'Sitrus Berry',
+      })!;
+
+      expect(result).toMatchObject({
+        range: [159, 187],
+        koChance: 0,
+        koText: 'no KO',
+        sitrus: true,
+      });
+    });
+
+    it('breaks Multiscale after the first hit', () => {
+      const moonblast = { attacker: flutter, move: 'Moonblast' };
+      const result = gen9.combined([moonblast, moonblast], {
+        species: 'dragonite',
+        spread: 'none',
+        ability: 'Multiscale',
+      })!;
+
+      expect(result.results[0].desc).toContain('Multiscale');
+      expect(result.results[1].desc).not.toContain('Multiscale');
+      expect(result.koText).toBe('guaranteed KO');
+    });
+
+    it('starts from its remaining HP', () => {
+      expect(
+        gen9.combined([attacks[0]], { ...target, hpPercent: 30 }),
+      ).toMatchObject({ defenderHP: 51, koText: 'guaranteed KO' });
+    });
+
+    it('knows nothing without attacks, or with an unknown one', () => {
+      expect(gen9.combined([], target)).toBeUndefined();
+      expect(
+        gen9.combined([{ attacker: flutter, move: 'Nope' }], target),
+      ).toBeUndefined();
+    });
+  });
+
   it('knows each stat system’s limits and moves', () => {
     expect(gen9.limits).toEqual({ perStat: 252, total: 510 });
     expect(champions.limits).toEqual({ perStat: 32, total: 66 });

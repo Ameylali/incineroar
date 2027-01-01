@@ -125,6 +125,35 @@ export interface DamageResult {
   zero: boolean;
 }
 
+export interface CombinedAttack {
+  attacker: CalcPokemon;
+  move: string;
+  options?: MoveOptions;
+}
+
+export interface CombinedResult {
+  /** Each attack's damage */
+  results: DamageResult[];
+  /** The HP they take together, before any healing */
+  range: [number, number];
+  percent: [number, number];
+  defenderHP: number;
+  defenderMaxHP: number;
+  /** From 0 to 1 */
+  koChance: number;
+  /** "guaranteed KO", "62.5% chance to KO" or "no KO" */
+  koText: string;
+  /** Its Sitrus Berry can heal it between the hits */
+  sitrus: boolean;
+}
+
+const koText = (chance: number) => {
+  // floating point sums of 1/16ths
+  if (chance >= 1 - 1e-9) return 'guaranteed KO';
+  if (chance <= 1e-9) return 'no KO';
+  return `${Math.round(chance * 1000) / 10}% chance to KO`;
+};
+
 const STATS: (keyof StatsTable)[] = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 
 const emptyStats = (): StatsTable => ({
@@ -372,6 +401,81 @@ export class DamageService {
       .sort(
         (a, b) => b.percent[1] - a.percent[1] || b.percent[0] - a.percent[0],
       )[0];
+  }
+
+  /**
+   * Attacks into one target in the order given, and the chance they KO it
+   * together. Its Sitrus Berry heals it once when a hit leaves it at half HP
+   * or less, and hits after the first see it damaged, so Multiscale no
+   * longer halves them. Undefined if a species or a move is unknown.
+   */
+  combined(
+    attacks: CombinedAttack[],
+    defender: CalcPokemon,
+    field: CalcField = {},
+  ): CombinedResult | undefined {
+    const results: DamageResult[] = [];
+    for (const [index, attack] of attacks.entries()) {
+      const damaged =
+        index > 0 && (defender.hpPercent ?? 100) >= 100
+          ? { ...defender, hpPercent: 99.9 }
+          : defender;
+      const result = this.calculate(
+        attack.attacker,
+        damaged,
+        attack.move,
+        field,
+        attack.options,
+      );
+      if (!result) return undefined;
+      results.push(result);
+    }
+    if (!results.length) return undefined;
+
+    const maxHP = results[0].defenderMaxHP;
+    const startHP = results[0].defenderHP;
+    const sitrus = this.names.item(defender.item) === 'Sitrus Berry';
+    const heal = Math.floor(maxHP / 4);
+    // remaining HP and whether the berry is eaten -> probability
+    let states = new Map<string, number>([[`${startHP}|0`, 1]]);
+    let koChance = 0;
+    for (const { rolls } of results) {
+      const next = new Map<string, number>();
+      for (const [state, chance] of states) {
+        const [hp, eaten] = state.split('|').map(Number);
+        for (const roll of rolls) {
+          const p = chance / rolls.length;
+          let left = hp - roll;
+          if (left <= 0) {
+            koChance += p;
+            continue;
+          }
+          let ate = eaten;
+          if (sitrus && !eaten && left * 2 <= maxHP) {
+            left = Math.min(maxHP, left + heal);
+            ate = 1;
+          }
+          const key = `${left}|${ate}`;
+          next.set(key, (next.get(key) ?? 0) + p);
+        }
+      }
+      states = next;
+    }
+
+    const range: [number, number] = [
+      results.reduce((total, result) => total + result.range[0], 0),
+      results.reduce((total, result) => total + result.range[1], 0),
+    ];
+    return {
+      results,
+      range,
+      percent: [percentOf(range[0], maxHP), percentOf(range[1], maxHP)],
+      defenderHP: startHP,
+      defenderMaxHP: maxHP,
+      koChance,
+      koText: koText(koChance),
+      sitrus,
+    };
   }
 
   /** The field from the other side: the defender's moves into the attacker */
