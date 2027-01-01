@@ -211,6 +211,26 @@ export interface Turn {
   actions: Action[];
 }
 
+/** A Pokémon as a battle's team preview or open team sheet showed it */
+export interface TeamSheetMember {
+  species: string;
+  item?: string;
+  ability?: string;
+  moves?: string[];
+  nature?: string;
+  teraType?: string;
+  level?: number;
+}
+
+/** A side's team: its species from team preview, or its sets from an open team sheet, without spreads */
+export interface TeamSheet {
+  source: 'team-preview' | 'open-team-sheet';
+  members: TeamSheetMember[];
+}
+
+/** Each side's team sheet; p1 is always the user */
+export type TeamSheets = Partial<Record<'p1' | 'p2', TeamSheet>>;
+
 export interface Battle {
   id: string;
   name: string;
@@ -222,6 +242,8 @@ export interface Battle {
   format?: string;
   notes: string;
   turns: Turn[];
+  /** Only on battles imported from logs that have them */
+  teamSheets?: TeamSheets;
   createdAt: string;
 }
 

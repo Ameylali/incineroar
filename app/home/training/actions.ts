@@ -24,6 +24,7 @@ import UserRepository from '@/src/db/models/user';
 import BattleParserFactory, {
   BattleMetadata,
 } from '@/src/services/pokemon/battle';
+import { CalcNamesFactory } from '@/src/services/pokemon/calc-names';
 import { TupleUnion } from '@/src/types';
 import { Team } from '@/src/types/api';
 import {
@@ -316,7 +317,11 @@ export const importBattles = async (
     const { id: userId } = await verifyUserAuth();
 
     const userRepo = new UserRepository();
-    const parser = BattleParserFactory.getParser(validatedFields.data.source);
+    const parser = BattleParserFactory.getParser(
+      validatedFields.data.source,
+      // every Champions move, item and ability is in Gen 9
+      CalcNamesFactory.forGeneration(9),
+    );
     const trainingId = validatedFields.data.trainingId;
     const battles = validatedFields.data.battles.map((battle) => {
       console.log('battle playerTag', battle.playerTag);

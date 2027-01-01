@@ -1,4 +1,8 @@
-import { BattleMetadata, ShowdownSimProtocolParser } from './battle';
+import BattleParserFactory, {
+  BattleMetadata,
+  ShowdownSimProtocolParser,
+} from './battle';
+import { CalcNamesFactory } from './calc-names';
 
 const defaultLines = (lines: string[]) => {
   return [
@@ -984,6 +988,185 @@ describe('BattleParser', () => {
         expect(battle.turns).toEqual([]);
         expect(battle.result).toBeUndefined();
         expect(warn).toHaveBeenCalledWith('Some actions were not assigned');
+      });
+    });
+
+    describe('team sheets', () => {
+      // real open team sheets: Reg I has Tera types, Champions has natures
+      const regIP1 =
+        '|showteam|p1|Ursaluna-Bloodmoon||LifeOrb|MindsEye|EarthPower,HyperVoice,BloodMoon,Protect|||M|||50|,,,,,Normal]Bronzong||MentalHerb|Levitate|TrickRoom,Hypnosis,Protect,PsychicNoise||||||50|,,,,,Water';
+      const championsP2 =
+        '|showteam|p2|Rotom-Wash||SitrusBerry|Levitate|WillOWisp,Thunderbolt,HydroPump,VoltSwitch|Bold|||||50|]Aegislash||SpellTag|StanceChange|WideGuard,KingsShield,ShadowSneak,IronHead|Brave||F|||50|';
+      const named = new ShowdownSimProtocolParser(
+        CalcNamesFactory.forGeneration(9),
+      );
+
+      it('keeps each side team preview', () => {
+        const battle = parser.parse(metadata, [
+          '|poke|p1|Incineroar, L50, M|',
+          '|poke|p2|Indeedee-F, L50, F|item',
+          ...defaultLines([]),
+        ]);
+        expect(battle.teamSheets).toEqual({
+          p1: {
+            source: 'team-preview',
+            members: [{ species: 'incineroar', level: 50 }],
+          },
+          p2: {
+            source: 'team-preview',
+            members: [{ species: 'indeedee-female', level: 50 }],
+          },
+        });
+      });
+
+      it('swaps the sides when the user is p2', () => {
+        const battle = parser.parse({ ...metadata, playerTag: 'p2' }, [
+          '|poke|p1|Incineroar, L50|',
+          ...defaultLines([]),
+        ]);
+        expect(battle.teamSheets).toEqual({
+          p2: {
+            source: 'team-preview',
+            members: [{ species: 'incineroar', level: 50 }],
+          },
+        });
+      });
+
+      it('resolves the formes team preview hides from the switches', () => {
+        const battle = parser.parse(metadata, [
+          '|poke|p2|Urshifu-*, L50|',
+          '|poke|p2|Zacian-*, L50|',
+          ...defaultLines([
+            '|switch|p2a: Fishy|Urshifu-Rapid-Strike, L50|100/100',
+          ]),
+        ]);
+        expect(battle.teamSheets?.p2?.members).toEqual([
+          { species: 'urshifu-rapid-strike', level: 50 },
+          { species: 'zacian', level: 50 },
+        ]);
+      });
+
+      it('keeps at most six members', () => {
+        const pokes = Array.from(
+          { length: 7 },
+          (_, i) => `|poke|p1|Pokemon${i}, L50|`,
+        );
+        const battle = parser.parse(metadata, [...pokes, ...defaultLines([])]);
+        expect(battle.teamSheets?.p1?.members).toHaveLength(6);
+      });
+
+      it('replaces the preview with the open team sheet, in canonical names', () => {
+        const battle = named.parse(metadata, [
+          '|poke|p1|Ursaluna-Bloodmoon, L50, M|',
+          '|poke|p1|Bronzong, L50|',
+          regIP1,
+          championsP2,
+          '|poke|p2|Rotom-Wash, L50|',
+          ...defaultLines([]),
+        ]);
+        expect(battle.teamSheets).toEqual({
+          p1: {
+            source: 'open-team-sheet',
+            members: [
+              {
+                species: 'ursaluna-bloodmoon',
+                item: 'Life Orb',
+                ability: "Mind's Eye",
+                moves: ['Earth Power', 'Hyper Voice', 'Blood Moon', 'Protect'],
+                teraType: 'Normal',
+                level: 50,
+              },
+              {
+                species: 'bronzong',
+                item: 'Mental Herb',
+                ability: 'Levitate',
+                moves: ['Trick Room', 'Hypnosis', 'Protect', 'Psychic Noise'],
+                teraType: 'Water',
+                level: 50,
+              },
+            ],
+          },
+          p2: {
+            source: 'open-team-sheet',
+            members: [
+              {
+                species: 'rotom-wash',
+                item: 'Sitrus Berry',
+                ability: 'Levitate',
+                moves: [
+                  'Will-O-Wisp',
+                  'Thunderbolt',
+                  'Hydro Pump',
+                  'Volt Switch',
+                ],
+                nature: 'Bold',
+                level: 50,
+              },
+              {
+                species: 'aegislash',
+                item: 'Spell Tag',
+                ability: 'Stance Change',
+                moves: [
+                  'Wide Guard',
+                  "King's Shield",
+                  'Shadow Sneak',
+                  'Iron Head',
+                ],
+                nature: 'Brave',
+                level: 50,
+              },
+            ],
+          },
+        });
+      });
+
+      it('keeps the names as packed without a name resolver', () => {
+        const battle = parser.parse(metadata, [
+          championsP2,
+          ...defaultLines([]),
+        ]);
+        expect(battle.teamSheets?.p2?.members[0].moves?.[0]).toBe(
+          'Will O Wisp',
+        );
+      });
+
+      it('finds the species of nicknamed sets in the preview', () => {
+        const battle = named.parse(metadata, [
+          '|poke|p1|Rotom-Wash, L50|',
+          '|showteam|p1|Washy|RotomWash|SitrusBerry|Levitate|WillOWisp,Uturn|Bold|||||50|',
+          ...defaultLines([]),
+        ]);
+        expect(battle.teamSheets?.p1?.members).toEqual([
+          expect.objectContaining({
+            species: 'rotom-wash',
+            moves: ['Will-O-Wisp', 'U-turn'],
+          }),
+        ]);
+      });
+
+      it('ignores other sides and sheets it can not read', () => {
+        const battle = parser.parse(metadata, [
+          '|poke|p3|Incineroar, L50|',
+          '|poke|p1|',
+          '|showteam|p2|',
+          ...defaultLines([]),
+        ]);
+        expect(battle).not.toHaveProperty('teamSheets');
+      });
+
+      it('has no team sheets when the log has none', () => {
+        const battle = parser.parse(metadata, defaultLines([]));
+        expect(battle).not.toHaveProperty('teamSheets');
+      });
+
+      it('builds parsers with a name resolver', () => {
+        const battle = BattleParserFactory.getParser(
+          'showdown-sim-protocol',
+          CalcNamesFactory.forGeneration(9),
+        ).parse(metadata, [championsP2, ...defaultLines([])]);
+        expect(battle.teamSheets?.p2?.members[0].moves?.[0]).toBe(
+          'Will-O-Wisp',
+        );
       });
     });
   });

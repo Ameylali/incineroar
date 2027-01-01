@@ -29,7 +29,10 @@ export type AddTrainingFormData = Omit<CreateTrainingData, 'team'> & {
 
 export type EditTrainingFormData = AddTrainingFormData & { id: string };
 
-export type EditBattleFormData = Omit<Battle, 'team' | 'createdAt'> & {
+export type EditBattleFormData = Omit<
+  Battle,
+  'team' | 'createdAt' | 'teamSheets'
+> & {
   teamId?: string;
   trainingId: string;
 };

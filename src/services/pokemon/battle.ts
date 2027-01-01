@@ -9,10 +9,22 @@ import {
   PositionLetter,
   Protocol,
 } from '@pkmn/protocol';
+import { type PokemonSet, Teams } from '@pkmn/sets';
 
-import { Action, Battle, CreateBattleData, Turn } from '@/src/types/api';
+import {
+  MAX_TEAM_SHEET_MEMBERS,
+  MAX_TEAM_SHEET_MOVES,
+} from '@/src/constants/training-limits';
+import {
+  Action,
+  Battle,
+  CreateBattleData,
+  TeamSheetMember,
+  TeamSheets,
+  Turn,
+} from '@/src/types/api';
 import { BattleDataSource } from '@/src/types/form';
-import { normalizeSpeciesName } from '@/src/utils/string';
+import { normalizeSpeciesName, toId } from '@/src/utils/string';
 
 interface ActionWithContext extends Action {
   flags?: {
@@ -29,6 +41,17 @@ export type ParserType = BattleDataSource;
 export interface BattleParser<T> {
   parserType: ParserType;
   parse(battle: BattleMetadata, rawData: T): CreateBattleData;
+}
+
+/**
+ * Canonical names for those open team sheets pack without punctuation, which
+ * unpack as "Uturn" or "Will O Wisp". The calculator's names are, on the
+ * server: its data is too big for the browser.
+ */
+export interface SetNames {
+  move(name?: string): string | undefined;
+  item(name?: string): string | undefined;
+  ability(name?: string): string | undefined;
 }
 
 export const ActionKeyWords = {
@@ -84,7 +107,12 @@ interface SSPPContext {
   pokemonInPositionMap: {
     [position in Side]: { [position in PositionLetter]?: string };
   };
+  /** Team preview's species, and their ids as the log spells them */
+  preview: { [side in SheetSide]: { id: string; member: TeamSheetMember }[] };
+  openTeamSheets: { [side in SheetSide]?: TeamSheetMember[] };
 }
+
+type SheetSide = keyof TeamSheets;
 
 type CommandHandler = (
   lineData: (string | undefined)[],
@@ -108,7 +136,32 @@ export class ShowdownSimProtocolParser
 {
   parserType = 'showdown-sim-protocol' as const;
 
+  constructor(protected names?: SetNames) {}
+
   protected commandHandlers: Record<string, CommandHandler> = {
+    poke: (lineData, ctx) => {
+      const { args } = this.parseLineData<'|poke|'>(lineData);
+      const [_, rawSide, details] = args;
+      const side = this.sheetSide(rawSide, ctx);
+      if (!side || !details) return;
+      const { speciesForme, level } = Protocol.parseDetails(
+        '',
+        '' as PokemonIdent,
+        details,
+      );
+      ctx.preview[side].push({
+        id: toId(speciesForme),
+        member: { species: normalizeSpeciesName(speciesForme), level },
+      });
+    },
+    showteam: (lineData, ctx) => {
+      // the packed team has | in it
+      const [_, rawSide, ...packed] = lineData;
+      const side = this.sheetSide(rawSide, ctx);
+      const team = Teams.unpackTeam(packed.join('|'));
+      if (!side || !team) return;
+      ctx.openTeamSheets[side] = team.team.map((set) => this.sheetMember(set));
+    },
     turn: (lineData, ctx) => {
       const { args } = this.parseLineData<'|turn|'>(lineData);
       const [_, rawTurnIndex] = args;
@@ -815,13 +868,14 @@ export class ShowdownSimProtocolParser
 
   parse(metadata: BattleMetadata, rawData: string[] | string) {
     const data = typeof rawData === 'string' ? rawData.split('\r\n') : rawData;
-    const { turns, result } = this.parseTurns(data, {
+    const { turns, result, teamSheets } = this.parseTurns(data, {
       invertSides: metadata.playerTag === 'p2',
     });
     const battle: CreateBattleData = {
       ...metadata,
       turns,
       result,
+      ...(teamSheets && { teamSheets }),
     };
     return battle;
   }
@@ -848,6 +902,8 @@ export class ShowdownSimProtocolParser
         p3: {},
         p4: {},
       },
+      preview: { p1: [], p2: [] },
+      openTeamSheets: {},
     };
     for (const line of data) {
       const [_, ...lineData] = line.split('|');
@@ -863,7 +919,83 @@ export class ShowdownSimProtocolParser
     if (ctx.currActions.length) {
       console.warn('Some actions were not assigned');
     }
-    return { turns: ctx.turns, result: ctx.result };
+    return {
+      turns: ctx.turns,
+      result: ctx.result,
+      teamSheets: this.teamSheets(ctx),
+    };
+  }
+
+  /** Each side's open team sheet, or else its team preview */
+  protected teamSheets(ctx: SSPPContext): TeamSheets | undefined {
+    const sheets: TeamSheets = {};
+    for (const side of ['p1', 'p2'] as const) {
+      const preview = ctx.preview[side].map(({ id, member }) => ({
+        id,
+        member: {
+          ...member,
+          species: this.revealedForme(member.species, side, ctx),
+        },
+      }));
+      const open = ctx.openTeamSheets[side];
+      if (open?.length) {
+        sheets[side] = {
+          source: 'open-team-sheet',
+          members: open.slice(0, MAX_TEAM_SHEET_MEMBERS).map((member) => ({
+            ...member,
+            // nicknamed sets pack their species without punctuation
+            species:
+              preview.find(({ id }) => id === toId(member.species))?.member
+                .species ?? normalizeSpeciesName(member.species),
+          })),
+        };
+      } else if (preview.length) {
+        sheets[side] = {
+          source: 'team-preview',
+          members: preview
+            .slice(0, MAX_TEAM_SHEET_MEMBERS)
+            .map(({ member }) => member),
+        };
+      }
+    }
+    return sheets.p1 || sheets.p2 ? sheets : undefined;
+  }
+
+  /** Team preview hides some formes, as Urshifu-*: the one that switched in */
+  protected revealedForme(species: string, side: SheetSide, ctx: SSPPContext) {
+    if (!species.endsWith('-*')) return species;
+    const base = species.slice(0, -2);
+    return (
+      Object.values(ctx.nicknameToPokemonMap[side]).find(
+        (seen) => seen === base || seen?.startsWith(`${base}-`),
+      ) ?? base
+    );
+  }
+
+  protected sheetMember(set: PokemonSet): TeamSheetMember {
+    const moves = set.moves
+      .slice(0, MAX_TEAM_SHEET_MOVES)
+      .map((move) => this.names?.move(move) ?? move);
+    return {
+      species: set.species,
+      ...(set.item && { item: this.names?.item(set.item) ?? set.item }),
+      ...(set.ability && {
+        ability: this.names?.ability(set.ability) ?? set.ability,
+      }),
+      ...(moves.length && { moves }),
+      ...(set.nature && { nature: set.nature }),
+      ...(set.teraType && { teraType: set.teraType }),
+      ...(set.level && { level: set.level }),
+    };
+  }
+
+  /** p1 or p2, swapped when the user is p2; team sheets have no other sides */
+  protected sheetSide(
+    rawSide: string | undefined,
+    ctx: SSPPContext,
+  ): SheetSide | undefined {
+    if (rawSide !== 'p1' && rawSide !== 'p2') return undefined;
+    return ctx.invertSides ? this.oppositeSide(rawSide) : rawSide;
   }
 
   protected parseLineData<command extends BattleArgName>(
@@ -1268,11 +1400,15 @@ export class CommandHandlerError extends Error {
 }
 
 export default class BattleParserFactory {
-  static parsers: Record<ParserType, BattleParser<string[] | string>> = {
-    'showdown-sim-protocol': new ShowdownSimProtocolParser(),
+  protected static parsers: Record<
+    ParserType,
+    (names?: SetNames) => BattleParser<string[] | string>
+  > = {
+    'showdown-sim-protocol': (names) => new ShowdownSimProtocolParser(names),
   };
 
-  static getParser(parserType: ParserType) {
-    return BattleParserFactory.parsers[parserType];
+  /** With `names`, team sheets get canonical move, item and ability names */
+  static getParser(parserType: ParserType, names?: SetNames) {
+    return BattleParserFactory.parsers[parserType](names);
   }
 }

@@ -1,5 +1,9 @@
 import { Model, models, Schema, Types } from 'mongoose';
 
+import {
+  MAX_TEAM_SHEET_MEMBERS,
+  MAX_TEAM_SHEET_MOVES,
+} from '@/src/constants/training-limits';
 import { TupleUnion } from '@/src/types';
 import {
   Action,
@@ -7,6 +11,9 @@ import {
   CreateBattleData,
   CreateTrainingData,
   Team,
+  TeamSheet,
+  TeamSheetMember,
+  TeamSheets,
   TeamVersionResults,
   Training,
   Turn,
@@ -56,6 +63,54 @@ const BattleResultEnumList: TupleUnion<Exclude<Battle['result'], undefined>> = [
   'tie',
 ];
 
+const TeamSheetSourceEnumList: TupleUnion<TeamSheet['source']> = [
+  'team-preview',
+  'open-team-sheet',
+];
+
+const TeamSheetMemberSchema = new Schema<TeamSheetMember>(
+  {
+    species: { type: String, required: true },
+    item: { type: String },
+    ability: { type: String },
+    moves: {
+      type: [String],
+      default: undefined,
+      validate: {
+        validator: (moves: string[]) => moves.length <= MAX_TEAM_SHEET_MOVES,
+        message: `A set has at most ${MAX_TEAM_SHEET_MOVES} moves`,
+      },
+    },
+    nature: { type: String },
+    teraType: { type: String },
+    level: { type: Number },
+  },
+  { _id: false },
+);
+
+const TeamSheetSchema = new Schema<TeamSheet>(
+  {
+    source: { type: String, enum: TeamSheetSourceEnumList, required: true },
+    members: {
+      type: [TeamSheetMemberSchema],
+      validate: {
+        validator: (members: TeamSheetMember[]) =>
+          members.length <= MAX_TEAM_SHEET_MEMBERS,
+        message: `A team sheet has at most ${MAX_TEAM_SHEET_MEMBERS} Pokémon`,
+      },
+    },
+  },
+  { _id: false },
+);
+
+const TeamSheetsSchema = new Schema<TeamSheets>(
+  {
+    p1: { type: TeamSheetSchema },
+    p2: { type: TeamSheetSchema },
+  },
+  { _id: false },
+);
+
 const BaseBattleFields = {
   team: { ref: TeamModelName, type: Schema.Types.ObjectId },
   season: { type: Number },
@@ -73,6 +128,7 @@ export const BattleSchema = new Schema<Battle>(
     },
     ...BaseBattleFields,
     teamVersion: { type: Number, min: 1 },
+    teamSheets: { type: TeamSheetsSchema },
   },
   {
     id: true,
