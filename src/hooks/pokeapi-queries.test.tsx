@@ -129,6 +129,32 @@ describe('PokeAPI queries', () => {
     });
   });
 
+  describe('usePokemonQueries, given a name twice', () => {
+    it('looks it up once, and gives it for both', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      mockSpeciesByName.mockImplementation((name) =>
+        Promise.resolve({ id: name === 'flutter-mane' ? 987 : 727 }),
+      );
+      mockPokemonById.mockImplementation((id) => Promise.resolve({ id }));
+      const { result } = renderHook(
+        () => usePokemonQueries(['flutter mane', 'incineroar', 'flutter mane']),
+        { wrapper: Wrapper },
+      );
+
+      await waitFor(() =>
+        expect(result.current.map(({ data }) => data)).toEqual([
+          { id: 987 },
+          { id: 727 },
+          { id: 987 },
+        ]),
+      );
+      expect(warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('Duplicate Queries'),
+      );
+      warn.mockRestore();
+    });
+  });
+
   describe('useItemQuery', () => {
     it('looks the item up by its API name', async () => {
       mockItemByName.mockResolvedValue({ name: 'choice-scarf' });

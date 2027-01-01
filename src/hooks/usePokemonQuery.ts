@@ -54,8 +54,16 @@ const pokemonQuery = (name?: string) =>
 
 const usePokemonQuery = (name?: string) => useQuery(pokemonQuery(name));
 
-/** One query per name, in the same cache as usePokemonQuery */
-export const usePokemonQueries = (names: string[]) =>
-  useQueries({ queries: names.map((name) => pokemonQuery(name)) });
+/**
+ * One query per name, in the same cache as usePokemonQuery. A name given
+ * twice is looked up once, as React Query warns of duplicate queries.
+ */
+export const usePokemonQueries = (names: string[]) => {
+  const unique = [...new Set(names)];
+  const queries = useQueries({
+    queries: unique.map((name) => pokemonQuery(name)),
+  });
+  return names.map((name) => queries[unique.indexOf(name)]);
+};
 
 export default usePokemonQuery;
