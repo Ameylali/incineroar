@@ -12,6 +12,8 @@ import SpeedTiers from '@/src/components/SpeedTiers';
 import { useTeamQuery } from '@/src/hooks/team-queries';
 import useCopyToClipboard from '@/src/hooks/useCopyToClipboard';
 
+import TeamVersions from '../components/TeamVersions';
+
 const Page = ({ params }: PageProps<'/home/teams/[id]'>) => {
   const { id } = use(params);
   const { data } = useTeamQuery(id);
@@ -77,6 +79,11 @@ const Page = ({ params }: PageProps<'/home/teams/[id]'>) => {
                 format={data.format}
               />
             ),
+          },
+          {
+            key: 'versions',
+            label: 'Versions',
+            children: <TeamVersions teamId={id} statSystem={data.statSystem} />,
           },
         ]}
       />

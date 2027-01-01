@@ -30,6 +30,7 @@ class Battle:
     team_id: Union[str, None] = None
     id: Union[str, None] = None
     turns: list[Turn] = field(default_factory=list)
+    result: Union[str, None] = None
 
 
 @dataclass

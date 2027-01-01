@@ -106,8 +106,39 @@ describe('battle form size limits', () => {
 });
 
 describe('editing your own battle', () => {
+  let userId: string;
   let trainingId: string;
   let battleId: string;
+
+  const addTeam = async (name: string) =>
+    (
+      await new UserRepository().addNewTeam(userId, {
+        name,
+        season: 2025,
+        format: 'Regulation I',
+        description: '',
+        tags: [],
+        data: 'Incineroar @ Safety Goggles\nAbility: Intimidate\n- Fake Out',
+      })
+    ).id;
+  const newVersion = (teamId: string) =>
+    new UserRepository().updateTeam(userId, teamId, {
+      data: `Pelipper @ Damp Rock\nAbility: Drizzle\n- Hurricane\n- ${teamId}`,
+    });
+  const edit = (fields: { teamId?: string; teamVersion?: number }) =>
+    editBattle(
+      initialState,
+      encode({
+        id: battleId,
+        trainingId,
+        name: 'Game 1',
+        notes: '',
+        turns: [],
+        ...fields,
+      }),
+    );
+  const savedBattle = () =>
+    new UserRepository().getBattleById(userId, trainingId, battleId);
 
   beforeAll(async () => {
     const users = new UserRepository();
@@ -115,6 +146,7 @@ describe('editing your own battle', () => {
       username: 'editor',
       password: 'a-test-password',
     });
+    userId = id;
     trainingId = (await users.getTrainings(id))[0].id;
     battleId = (
       await users.addNewBattle(id, trainingId, {
@@ -157,6 +189,52 @@ describe('editing your own battle', () => {
     );
 
     expect(result).toEqual({ success: true });
+  });
+
+  it('links one of your teams to the battle, or none', async () => {
+    const teamId = await addTeam('Sun');
+
+    expect(await edit({ teamId })).toEqual({ success: true });
+    expect(await savedBattle()).toMatchObject({
+      team: { id: teamId, name: 'Sun' },
+    });
+
+    expect(await edit({})).toEqual({ success: true });
+    expect(await savedBattle()).toMatchObject({ team: null });
+  });
+
+  it('records the team version the battle was played with', async () => {
+    const teamId = await addTeam('Rain');
+    await newVersion(teamId);
+
+    expect(await edit({ teamId, teamVersion: 1 })).toEqual({ success: true });
+    expect(await savedBattle()).toMatchObject({
+      team: { id: teamId },
+      teamVersion: 1,
+    });
+
+    expect(await edit({ teamId, teamVersion: 3 })).toMatchObject({
+      success: false,
+      error: 'Team version not found',
+    });
+    expect(await savedBattle()).toMatchObject({ teamVersion: 1 });
+  });
+
+  it("keeps the battle's team version, unless it moves to another team", async () => {
+    const sun = await addTeam('Sun');
+    const rain = await addTeam('Rain');
+    await newVersion(rain);
+    await edit({ teamId: sun, teamVersion: 1 });
+    await newVersion(sun);
+
+    expect(await edit({ teamId: sun })).toEqual({ success: true });
+    expect(await savedBattle()).toMatchObject({ teamVersion: 1 });
+
+    expect(await edit({ teamId: rain })).toEqual({ success: true });
+    expect(await savedBattle()).toMatchObject({
+      team: { id: rain },
+      teamVersion: 2,
+    });
   });
 });
 

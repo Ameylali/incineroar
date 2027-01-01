@@ -5,6 +5,7 @@ import { Button, Card, Flex, Tag } from 'antd';
 import { PresetColorType } from 'antd/es/theme/interface';
 import Text from 'antd/es/typography/Text';
 import Title from 'antd/es/typography/Title';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { use, useEffect, useState } from 'react';
 
@@ -123,7 +124,18 @@ const Page = ({
         {battle.season && battle.format && (
           <Text>{`${battle.season} - ${battle.format}`}</Text>
         )}
-        {battle.team && <TeamPreview team={battle.team.parsedTeam} />}
+        {battle.team && (
+          <Flex align="center" wrap gap="small">
+            <Text>
+              {'Team: '}
+              <Link href={`/home/teams/${battle.team.id}`}>
+                {battle.team.name}
+              </Link>
+              {` · v${battle.teamVersion ?? 1}`}
+            </Text>
+            <TeamPreview team={battle.team.parsedTeam} />
+          </Flex>
+        )}
       </Flex>
       <Flex className="mb-3" align="center" wrap gap="small">
         <Text>My picked team:</Text>

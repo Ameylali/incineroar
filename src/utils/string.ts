@@ -7,3 +7,7 @@ export const normalizeSpeciesName = (species: string) => {
   if (lower.endsWith('-f')) return `${lower.slice(0, -2)}-female`;
   return lower;
 };
+
+/** Showdown's ids: "Choice Scarf", "choice-scarf" and "choicescarf" match */
+export const toId = (name?: string) =>
+  (name ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');

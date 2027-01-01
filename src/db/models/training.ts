@@ -1,4 +1,4 @@
-import { Model, models, Schema } from 'mongoose';
+import { Model, models, Schema, Types } from 'mongoose';
 
 import { TupleUnion } from '@/src/types';
 import {
@@ -6,6 +6,8 @@ import {
   Battle,
   CreateBattleData,
   CreateTrainingData,
+  Team,
+  TeamVersionResults,
   Training,
   Turn,
 } from '@/src/types/api';
@@ -70,6 +72,7 @@ export const BattleSchema = new Schema<Battle>(
       enum: BattleResultEnumList,
     },
     ...BaseBattleFields,
+    teamVersion: { type: Number, min: 1 },
   },
   {
     id: true,
@@ -79,6 +82,10 @@ export const BattleSchema = new Schema<Battle>(
 
 BattleSchema.path('createdAt').get((val?: Date) => val?.toISOString?.());
 BattleSchema.path('updatedAt').get((val?: Date) => val?.toISOString?.());
+
+export type UpdateBattleData = Partial<Omit<Battle, 'team'>> & {
+  team?: Team | null;
+};
 
 export const TrainingSchema = new Schema<Training>(
   {
@@ -106,10 +113,7 @@ export class BattleRepository implements CRUDRepository<Battle> {
       DBConnection.getConnection().model(BattleModelName, BattleSchema);
   }
 
-  async updateById(
-    id: string,
-    updateData: Partial<Battle | { team: null }>,
-  ): Promise<Battle> {
+  async updateById(id: string, updateData: UpdateBattleData): Promise<Battle> {
     const battle = await this.model.findByIdAndUpdate(id, updateData, {
       new: true,
     });
@@ -151,6 +155,42 @@ export class BattleRepository implements CRUDRepository<Battle> {
 
   async deleteMany(ids: string[]): Promise<void> {
     await this.model.deleteMany({ _id: { $in: ids } });
+  }
+
+  /**
+   * The record of each version of a team, in the given battles. Battles saved
+   * before team versions count as version 1.
+   */
+  async getResultsByTeamVersion(
+    ids: Types.ObjectId[],
+    teamId: string,
+  ): Promise<TeamVersionResults[]> {
+    const count = (result: Battle['result']) => ({
+      $sum: { $cond: [{ $eq: ['$result', result] }, 1, 0] },
+    });
+    return await this.model.aggregate<TeamVersionResults>([
+      { $match: { _id: { $in: ids }, team: new Types.ObjectId(teamId) } },
+      {
+        $group: {
+          _id: { $ifNull: ['$teamVersion', 1] },
+          battles: { $sum: 1 },
+          wins: count('win'),
+          losses: count('loose'),
+          ties: count('tie'),
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          version: '$_id',
+          battles: 1,
+          wins: 1,
+          losses: 1,
+          ties: 1,
+        },
+      },
+      { $sort: { version: 1 } },
+    ]);
   }
 }
 
@@ -235,7 +275,12 @@ export default class TrainingRepository implements CRUDRepository<Training> {
   ): Promise<Battle[]> {
     const training = await this.model.findById(trainingId);
     if (!training) throw new TrainingNotFoundError(trainingId);
-    await training.populate({ path: 'battles', select: '_id' });
+    // the id, as populating the team below replaces it with the document
+    const team = training.team;
+    await training.populate([
+      { path: 'battles', select: '_id' },
+      { path: 'team', select: 'version' },
+    ]);
     if (
       training.battles.length + battles.length >
       TrainingRepository.BATTLES_PER_TRAININGS_LIMIT
@@ -246,7 +291,8 @@ export default class TrainingRepository implements CRUDRepository<Training> {
     }
     const createdBattles = await this.battleRepository.createMany(
       battles.map((battle) => ({
-        team: training.team,
+        team,
+        teamVersion: training.team?.version,
         season: training.season,
         format: training.format,
         ...battle,
@@ -276,18 +322,30 @@ export default class TrainingRepository implements CRUDRepository<Training> {
     return await this.battleRepository.deleteById(battleId);
   }
 
+  /**
+   * A battle keeps its team version when the update doesn't give one, unless
+   * it moves to another team: then it was played with that team's current one.
+   */
   async updateBattle(
     trainingId: string,
     battleId: string,
-    data: Partial<Battle | { team: null }>,
+    data: UpdateBattleData,
   ) {
     const training = await this.model.findById(trainingId);
     if (!training) throw new TrainingNotFoundError(trainingId);
     await training.populate('battles');
-    if (!training.battles.some((b) => b.id === battleId)) {
+    const battle = training.battles.find((b) => b.id === battleId);
+    if (!battle) {
       throw new BattleNotFoundError(battleId);
     }
-    return await this.battleRepository.updateById(battleId, data);
+    // the battle's team isn't populated, so it is the team's id
+    const storedTeam = battle.team as unknown as Types.ObjectId | undefined;
+    const movesTeam = !!data.team && !storedTeam?.equals(data.team.id);
+    return await this.battleRepository.updateById(battleId, {
+      ...data,
+      teamVersion:
+        data.teamVersion ?? (movesTeam ? data.team?.version : undefined),
+    });
   }
 }
 

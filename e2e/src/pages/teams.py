@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 
 from playwright.sync_api import Page
@@ -34,6 +35,9 @@ class TeamsPage:
             "submit_button": self.page.get_by_role("button", name="Submit"),
             "save_changes_button": self.page.get_by_role("button", name="Save changes"),
             "cancel_changes_button": self.page.get_by_role("button", name="Cancel"),
+            "new_version": self.page.get_by_role(
+                "checkbox", name=re.compile("Save as a new version")
+            ),
         }
 
     def navigate(self):
@@ -68,6 +72,14 @@ class TeamPage:
         )
         self.preview_toggle = page.get_by_text("Try changes to your team")
         self.reset_preview_button = page.get_by_role("button", name="undo Reset all")
+        self.versions_tab = page.get_by_role("tab", name="Versions")
+        self.versions_panel = page.get_by_role("tabpanel", name="Versions")
+        self.one_version_hint = self.versions_panel.get_by_text(
+            "Changing the paste of this team saves a new version"
+        )
+        self.confirm_restore_button = page.get_by_role("dialog").get_by_role(
+            "button", name="Restore"
+        )
 
     def navigate(self, team_id: str):
         self.page.goto(f"{NEXT_PUBLIC_APP_URL}/home/teams/{team_id}")
@@ -101,3 +113,25 @@ class TeamPage:
         return self.page.get_by_role(
             "button", name=f"Stop comparing with {species} ({preset})"
         )
+
+    def _header(self, version: int):
+        # The exact label, as headers also name other versions ("+5 pts vs v1")
+        return self.page.locator(".ant-collapse-header").filter(
+            has=self.page.get_by_text(f"v{version}", exact=True)
+        )
+
+    def version_header(self, version: int):
+        return self.versions_panel.locator(self._header(version))
+
+    def version(self, version: int):
+        return self.versions_panel.locator(".ant-collapse-item").filter(
+            has=self._header(version)
+        )
+
+    def chart_point(self, version: int):
+        return self.versions_panel.get_by_role(
+            "figure", name="Win rate by version"
+        ).get_by_role("button", name=re.compile(f"^v{version}: "))
+
+    def show_paste_button(self, version: int):
+        return self.version(version).get_by_role("button", name="Show paste")

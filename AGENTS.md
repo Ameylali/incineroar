@@ -45,6 +45,12 @@ choice that others need to know about.
   Existing user data must keep working.
 - Add tests for current behaviour before refactoring it.
 - Services are classes, built by class-based factories.
+- Components fetch and change data through custom hooks in `src/hooks/`
+  (`useXQuery`, `useXMutation`), not with `useQuery` or `useMutation` inline.
+  Server actions are only for forms: a button that changes data calls a
+  `POST`, `PUT` or `DELETE` route in `app/api/`, as restoring a team version
+  does. Server actions live in `app/`, which `src/` doesn't import, so a hook
+  that calls one takes it as a parameter, as `useFormAction` does.
 - Anything that reads or writes data calls `verifyUserAuth`, and goes through
   `UserRepository` so that ownership is checked.
 - One Zod schema per payload, shared by the server action and the API route.
@@ -60,6 +66,6 @@ choice that others need to know about.
 - Coverage floors are in `jest.config.ts` (per layer) and
   `jest.integration.config.ts`. Add tests with new code, raise a floor when
   coverage goes up, and never lower one to make a change pass
-  (`docs/decisions/0006-testing.md`).
+  (`docs/decisions/0006-testing.md`). Measure them without `.env`, as CI runs.
 - Format with `npm run lint:fix`; the Prettier options are in
   `eslint.config.mjs`.

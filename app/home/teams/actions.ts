@@ -57,6 +57,7 @@ export type UpdateTeamActionState = FormActionState<UpdateTeamData>;
 
 const updateTeamDataSchema = createTeamDataSchema.extend({
   id: z.string().trim().min(1, 'Invalid team ID'),
+  newVersion: z.boolean().optional(),
 }) satisfies ZodType<UpdateTeamData>;
 
 export const updateTeam = async (
@@ -66,6 +67,8 @@ export const updateTeam = async (
   const rawData = decode(formData) as unknown as UpdateTeamData;
   rawData.tags = rawData.tags ?? [];
   rawData.season = Number(rawData.season ?? 0);
+  // FormData sends booleans as text
+  rawData.newVersion = String(rawData.newVersion ?? true) !== 'false';
 
   const validatedFields = updateTeamDataSchema.safeParse(rawData);
 
@@ -82,8 +85,8 @@ export const updateTeam = async (
     const { id: userId } = await verifyUserAuth();
 
     const userRepo = new UserRepository();
-    const { id, ...data } = validatedFields.data;
-    await userRepo.updateTeam(userId, id, data);
+    const { id, newVersion, ...data } = validatedFields.data;
+    await userRepo.updateTeam(userId, id, data, { newVersion });
     console.log(`Team ${id} updated succesfully`, data);
   } catch (error) {
     console.error('Failed to update team', error);

@@ -888,6 +888,8 @@ const EditBattle = ({
   const initialData: EditBattleFormData = {
     ...(isQuickEdit ? quickEditBattleData : battleData),
     teamId: battle.team?.id,
+    // battles saved before team versions were played with the first one
+    teamVersion: battle.team ? (battle.teamVersion ?? 1) : undefined,
     trainingId,
   };
   const { state, form, isPending, onFinish } =
@@ -929,6 +931,18 @@ const EditBattle = ({
       label: name,
       value: id,
     }));
+  const selectedTeamId = useWatch('teamId', form);
+  const selectedTeam = teams.find((team) => team.id === selectedTeamId);
+  const versionItems: SelectProps['options'] = Array.from(
+    { length: selectedTeam?.version ?? 0 },
+    (_, index) => {
+      const version = selectedTeam!.version - index;
+      return {
+        label: index === 0 ? `v${version} (current)` : `v${version}`,
+        value: version,
+      };
+    },
+  );
   const battleTeamPokemon: string[] =
     battle.team?.parsedTeam
       .map(({ species }) => species)
@@ -1030,14 +1044,34 @@ const EditBattle = ({
           >
             <FormatInput additionalYearOptions={[{ value: null }]} />
           </BattleFormItem>
-          <BattleFormItem name="teamId" label="Team">
-            <Select
-              placeholder="Team"
-              className="min-w-[200px]"
-              options={[{ value: null }, ...teamsItems]}
-              aria-label="teams select"
-            />
-          </BattleFormItem>
+          <Flex wrap gap="small">
+            <BattleFormItem name="teamId" label="Team">
+              <Select
+                placeholder="Team"
+                className="min-w-[200px]"
+                options={[{ value: null }, ...teamsItems]}
+                aria-label="teams select"
+                // a battle moved to another team was played with its current version
+                onChange={(id?: string | null) =>
+                  form.setFieldValue(
+                    'teamVersion',
+                    teams.find((team) => team.id === id)?.version,
+                  )
+                }
+              />
+            </BattleFormItem>
+            <BattleFormItem
+              name="teamVersion"
+              label="Version"
+              hidden={!selectedTeam}
+            >
+              <Select
+                className="min-w-[130px]"
+                options={versionItems}
+                aria-label="team version select"
+              />
+            </BattleFormItem>
+          </Flex>
         </Flex>
         <BattleFormItem
           name="notes"
