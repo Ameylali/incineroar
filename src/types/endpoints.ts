@@ -74,6 +74,11 @@ export interface POST_TEAM_RESTORE {
   team: Team;
 }
 
+export interface POST_TEAM_VERSION {
+  /** With the paste as its new current version */
+  team: Team;
+}
+
 export interface DELETE_TEAM {
   success: true;
 }
@@ -125,4 +130,9 @@ export interface REQ_POST_AUTH {
 
 export interface REQ_POST_TEAM_RESTORE {
   version: number;
+}
+
+export interface REQ_POST_TEAM_VERSION {
+  /** The paste to keep as the team's new version */
+  data: string;
 }

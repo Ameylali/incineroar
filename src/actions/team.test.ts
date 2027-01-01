@@ -1,4 +1,8 @@
-import { createTeamForUser, validateCreateTeamData } from './team';
+import {
+  createTeamForUser,
+  saveTeamVersionSchema,
+  validateCreateTeamData,
+} from './team';
 
 const mockConnect = jest.fn<Promise<void>, []>();
 const mockAddNewTeam = jest.fn();
@@ -46,5 +50,27 @@ describe('createTeamForUser', () => {
 
     await expect(createTeamForUser('user-1', teamData)).resolves.toBe(team);
     expect(mockAddNewTeam).toHaveBeenCalledWith('user-1', teamData);
+  });
+});
+
+describe('saveTeamVersionSchema', () => {
+  it('accepts a paste', () => {
+    const result = saveTeamVersionSchema.safeParse({
+      data: 'Incineroar @ Sitrus Berry',
+    });
+
+    expect(result).toEqual({
+      success: true,
+      data: { data: 'Incineroar @ Sitrus Berry' },
+    });
+  });
+
+  it.each([
+    ['a missing paste', {}],
+    ['an empty paste', { data: '' }],
+    ['a paste over 5000 characters', { data: 'a'.repeat(5001) }],
+    ['a paste that is not text', { data: 42 }],
+  ])('rejects %s', (_, payload) => {
+    expect(saveTeamVersionSchema.safeParse(payload).success).toBe(false);
   });
 });
