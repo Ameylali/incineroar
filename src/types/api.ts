@@ -184,6 +184,26 @@ export interface PokemonUsage {
   builds: (SpeedBuild & { share: number })[];
 }
 
+/** A value, and the share of a Pokémon's sets with it */
+export interface ValueShare {
+  value: string;
+  share: number;
+}
+
+/**
+ * What a Pokémon's tournament sets have most often, most common first.
+ * Tournament sheets have no spreads or natures
+ */
+export interface CommonSet {
+  species: string;
+  /** How many teams had it */
+  teams: number;
+  items: ValueShare[];
+  abilities: ValueShare[];
+  teraTypes: ValueShare[];
+  moves: ValueShare[];
+}
+
 /** A format tournaments were played in, however each typed it */
 export interface FormatSummary {
   /** Its most common spelling */
