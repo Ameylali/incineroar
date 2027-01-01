@@ -99,16 +99,24 @@ export const customSpread = (set: CalcPokemon, service: DamageService) => {
   };
 };
 
-const presetLabel = (spread: CalcPokemon['spread']) =>
-  DAMAGE_PRESETS.find(({ value }) => value === spread)?.label;
+// The automatic spread is the strongest: the worst case in a rival, the best
+// in one of yours
+const presetLabel = (spread: CalcPokemon['spread'], side: CalcSideId) =>
+  spread === 'auto' && side === 'mine'
+    ? 'Best case'
+    : DAMAGE_PRESETS.find(({ value }) => value === spread)?.label;
 
 const signed = (value: number) => (value > 0 ? `+${value}` : `${value}`);
 
 /** "Max physical attack · Adamant · Choice Band · +1 Atk · Burned" */
-export const buildSummary = (set: CalcPokemon, service: DamageService) => {
+export const buildSummary = (
+  set: CalcPokemon,
+  service: DamageService,
+  side: CalcSideId,
+) => {
   const { evs, nature } = customSpread(set, service);
   const spread = set.spread
-    ? presetLabel(set.spread)
+    ? presetLabel(set.spread, side)
     : STATS.filter((stat) => evs[stat])
         .map((stat) => `${evs[stat]} ${STAT_NAMES[stat]}`)
         .join(' / ') || 'No investment';
@@ -312,9 +320,9 @@ const PokemonPanel = ({
               )
             }
             options={[
-              ...DAMAGE_PRESETS.map(({ value, label }) => ({
+              ...DAMAGE_PRESETS.map(({ value }) => ({
                 value,
-                label,
+                label: presetLabel(value, side),
               })),
               { value: CUSTOM, label: 'Custom' },
             ]}
@@ -566,7 +574,7 @@ const PokemonPanel = ({
               label: (
                 <span>
                   <Text strong>Build</Text>
-                  <Text type="secondary">{` · ${buildSummary(set, service)}`}</Text>
+                  <Text type="secondary">{` · ${buildSummary(set, service, side)}`}</Text>
                 </span>
               ),
               children: editor,

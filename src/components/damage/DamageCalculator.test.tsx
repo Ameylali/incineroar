@@ -175,6 +175,22 @@ describe('DamageCalculator', () => {
     expect(screen.getByText(/· Sitrus Berry ·/)).toBeInTheDocument();
   });
 
+  it("calls the automatic spread the best case in yours, the worst in a rival's", () => {
+    renderCalculator({
+      options: { mine: [{ ...URSHIFU, key: 'mine' }], theirs: [FLUTTER_MANE] },
+    });
+    expect(screen.getByText(/^· Best case/)).toBeInTheDocument();
+    expect(screen.getByText(/^· Worst case/)).toBeInTheDocument();
+
+    openBuilds();
+    const spreads = [
+      ...document.querySelectorAll('.ant-select-selection-item'),
+    ].map((each) => each.textContent);
+    expect(spreads).toEqual(
+      expect.arrayContaining(['Best case', 'Worst case']),
+    );
+  });
+
   it('calculates with the Pokémon picked from the roster or any Pokémon', () => {
     renderCalculator();
 
