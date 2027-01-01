@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from '@tanstack/react-query';
 import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
 import axios from 'axios';
@@ -6,7 +10,10 @@ import { PropsWithChildren } from 'react';
 
 import { UserKeys } from '../constants/query-keys';
 import { Team } from '../types/api';
-import { useRestoreTeamVersionMutation } from './team-queries';
+import {
+  useRestoreTeamVersionMutation,
+  useSaveTeamVersionMutation,
+} from './team-queries';
 
 jest.mock('axios', () => ({
   post: jest.fn(),
@@ -113,6 +120,71 @@ describe('team mutations', () => {
       expect(
         await screen.findByText('Could not restore this version. Try again'),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe('useSaveTeamVersionMutation', () => {
+    it('saves the paste, and settles once the team is refetched', async () => {
+      cacheTeam();
+      const post = jest
+        .spyOn(axios, 'post')
+        .mockResolvedValue({ data: { team } });
+      let refetched: ((team: Team) => void) | undefined;
+      const onSaved = jest.fn();
+      const { result } = renderHook(
+        () => {
+          // the team page, showing the team
+          useQuery({
+            queryKey: UserKeys.team('team'),
+            queryFn: () =>
+              new Promise<Team>((resolve) => {
+                refetched = resolve;
+              }),
+            staleTime: Infinity,
+          });
+          return useSaveTeamVersionMutation('team');
+        },
+        { wrapper: Wrapper },
+      );
+
+      act(() =>
+        result.current.mutate('Torkoal @ Heat Rock', { onSuccess: onSaved }),
+      );
+
+      await waitFor(() => expect(refetched).toBeDefined());
+      expect(post).toHaveBeenCalledWith('/api/user/team/team/versions', {
+        data: 'Torkoal @ Heat Rock',
+      });
+      expect(await screen.findByText('Team updated to v3')).toBeInTheDocument();
+      expect(onSaved).not.toHaveBeenCalled();
+      act(() => refetched?.(team));
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      expect(invalidated()).toEqual([false, true, true]);
+    });
+
+    it.each([
+      [
+        'what is missing, on a 404',
+        notFound('Team not found'),
+        'Team not found',
+      ],
+      [
+        'to try again, on other failures',
+        new Error('Network Error'),
+        'Could not update the team. Try again',
+      ],
+    ])('says %s', async (_case, error, text) => {
+      cacheTeam();
+      jest.spyOn(axios, 'post').mockRejectedValue(error);
+      const { result } = renderHook(() => useSaveTeamVersionMutation('team'), {
+        wrapper: Wrapper,
+      });
+
+      act(() => result.current.mutate('Torkoal @ Heat Rock'));
+
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      expect(invalidated()).toEqual([true, true, true]);
     });
   });
 });

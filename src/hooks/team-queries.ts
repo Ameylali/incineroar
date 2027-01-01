@@ -1,4 +1,5 @@
 import {
+  QueryClient,
   queryOptions,
   useMutation,
   useQuery,
@@ -14,7 +15,9 @@ import {
   GET_TEAM,
   GET_TEAM_VERSIONS,
   POST_TEAM_RESTORE,
+  POST_TEAM_VERSION,
   REQ_POST_TEAM_RESTORE,
+  REQ_POST_TEAM_VERSION,
 } from '../types/endpoints';
 import { ignoreNotFound, isNotFoundError } from '../utils/http-errors';
 import { optimisticTeam } from './optimistic-mutations';
@@ -40,12 +43,35 @@ const restoreTeamVersion = async (teamId: string, version: number) => {
   return result.data.team;
 };
 
+const saveTeamVersion = async (teamId: string, data: string) => {
+  const body: REQ_POST_TEAM_VERSION = { data };
+  const result = await axios.post<POST_TEAM_VERSION>(
+    `/api/user/team/${teamId}/versions`,
+    body,
+  );
+  return result.data.team;
+};
+
 // A 404 says what is missing: the team or the version
-const restoreErrorMessage = (error: unknown) =>
+const versionErrorMessage = (error: unknown, fallback: string) =>
   (isAxiosError<ErrorResponse>(error) &&
     isNotFoundError(error) &&
     error.response?.data.message) ||
-  'Could not restore this version. Try again';
+  fallback;
+
+// Its paste shows on the team page, in its versions and in the user's teams
+const refetchTeam = (queryClient: QueryClient, teamId: string) =>
+  Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: UserKeys.team(teamId),
+      exact: true,
+    }),
+    queryClient.invalidateQueries({
+      queryKey: UserKeys.teamVersions(teamId),
+      exact: true,
+    }),
+    queryClient.invalidateQueries({ queryKey: UserKeys.me() }),
+  ]);
 
 const deleteTeam = async (teamId: string) => {
   await axios.delete(`/api/user/team/${teamId}`).catch(ignoreNotFound);
@@ -91,19 +117,31 @@ export const useRestoreTeamVersionMutation = (teamId: string) => {
       void message.success(`v${version} is the current paste again`),
     onError: (error) => {
       console.error('Failed to restore team version', error);
-      void message.error(restoreErrorMessage(error));
+      void message.error(
+        versionErrorMessage(error, 'Could not restore this version. Try again'),
+      );
     },
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: UserKeys.team(teamId),
-          exact: true,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: UserKeys.teamVersions(teamId),
-          exact: true,
-        }),
-        queryClient.invalidateQueries({ queryKey: UserKeys.me() }),
-      ]),
+    onSettled: () => refetchTeam(queryClient, teamId),
+  });
+};
+
+/**
+ * Makes a paste the team's current one, as a new version. It settles once
+ * the team is refetched, so the page shows the saved paste by then.
+ */
+export const useSaveTeamVersionMutation = (teamId: string) => {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
+  return useMutation({
+    mutationFn: (data: string) => saveTeamVersion(teamId, data),
+    onSuccess: (team) =>
+      void message.success(`Team updated to v${team.version}`),
+    onError: (error) => {
+      console.error('Failed to save team version', error);
+      void message.error(
+        versionErrorMessage(error, 'Could not update the team. Try again'),
+      );
+    },
+    onSettled: () => refetchTeam(queryClient, teamId),
   });
 };
