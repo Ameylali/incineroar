@@ -1,4 +1,10 @@
-import { battleForm, megaFormNames, toPokeApiName } from './pokeapi-names';
+import {
+  battleForm,
+  fromPokeApiName,
+  isMegaStone,
+  megaFormNames,
+  toPokeApiName,
+} from './pokeapi-names';
 
 describe('toPokeApiName', () => {
   it.each([
@@ -86,5 +92,20 @@ describe('battleForm', () => {
     ['incineroar', 'Sitrus Berry'],
   ])('battles %s with %s as itself', (pokemon, item) => {
     expect(battleForm(pokemon, item)).toBeUndefined();
+  });
+});
+
+describe('fromPokeApiName', () => {
+  it.each([
+    ['choice-scarf', 'Choice Scarf'],
+    ['rough-skin', 'Rough Skin'],
+    ['charizardite-x', 'Charizardite X'],
+    ['rusted-sword', 'Rusted Sword'],
+  ])('reads %s as %s', (name, read) => {
+    expect(fromPokeApiName(name)).toBe(read);
+  });
+
+  it('reads Mega Stones as Mega Stones', () => {
+    expect(isMegaStone(fromPokeApiName('charizardite-y'))).toBe(true);
   });
 });

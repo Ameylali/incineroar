@@ -101,3 +101,11 @@ export const battleForm = (
     ? { name: form.name, label: form.label }
     : undefined;
 };
+
+/** How a PokéAPI name reads: choice-scarf is Choice Scarf */
+export const fromPokeApiName = (name: string) =>
+  name
+    .split('-')
+    .filter(Boolean)
+    .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+    .join(' ');
