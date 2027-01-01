@@ -991,6 +991,29 @@ describe('BattleParser', () => {
       });
     });
 
+    describe('format', () => {
+      it('takes the format from the log', () => {
+        const battle = parser.parse(metadata, [
+          '|tier|[Gen 9 Champions] VGC 2026 Reg M-A',
+          ...defaultLines([]),
+        ]);
+        expect(battle.format).toBe('[Gen 9 Champions] VGC 2026 Reg M-A');
+      });
+
+      it('skips formats too long to edit', () => {
+        const battle = parser.parse(metadata, [
+          `|tier|${'x'.repeat(51)}`,
+          ...defaultLines([]),
+        ]);
+        expect(battle).not.toHaveProperty('format');
+      });
+
+      it('has no format when the log has none', () => {
+        const battle = parser.parse(metadata, ['|tier|', ...defaultLines([])]);
+        expect(battle).not.toHaveProperty('format');
+      });
+    });
+
     describe('team sheets', () => {
       // real open team sheets: Reg I has Tera types, Champions has natures
       const regIP1 =

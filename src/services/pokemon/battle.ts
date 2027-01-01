@@ -12,6 +12,7 @@ import {
 import { type PokemonSet, Teams } from '@pkmn/sets';
 
 import {
+  MAX_BATTLE_FORMAT_LENGTH,
   MAX_TEAM_SHEET_MEMBERS,
   MAX_TEAM_SHEET_MOVES,
 } from '@/src/constants/training-limits';
@@ -110,6 +111,7 @@ interface SSPPContext {
   /** Team preview's species, and their ids as the log spells them */
   preview: { [side in SheetSide]: { id: string; member: TeamSheetMember }[] };
   openTeamSheets: { [side in SheetSide]?: TeamSheetMember[] };
+  format?: string;
 }
 
 type SheetSide = keyof TeamSheets;
@@ -139,6 +141,12 @@ export class ShowdownSimProtocolParser
   constructor(protected names?: SetNames) {}
 
   protected commandHandlers: Record<string, CommandHandler> = {
+    tier: (lineData, ctx) => {
+      const format = lineData[1]?.trim();
+      if (format && format.length <= MAX_BATTLE_FORMAT_LENGTH) {
+        ctx.format = format;
+      }
+    },
     poke: (lineData, ctx) => {
       const { args } = this.parseLineData<'|poke|'>(lineData);
       const [_, rawSide, details] = args;
@@ -868,7 +876,7 @@ export class ShowdownSimProtocolParser
 
   parse(metadata: BattleMetadata, rawData: string[] | string) {
     const data = typeof rawData === 'string' ? rawData.split('\r\n') : rawData;
-    const { turns, result, teamSheets } = this.parseTurns(data, {
+    const { turns, result, teamSheets, format } = this.parseTurns(data, {
       invertSides: metadata.playerTag === 'p2',
     });
     const battle: CreateBattleData = {
@@ -876,6 +884,7 @@ export class ShowdownSimProtocolParser
       turns,
       result,
       ...(teamSheets && { teamSheets }),
+      ...(format && { format }),
     };
     return battle;
   }
@@ -923,6 +932,7 @@ export class ShowdownSimProtocolParser
       turns: ctx.turns,
       result: ctx.result,
       teamSheets: this.teamSheets(ctx),
+      format: ctx.format,
     };
   }
 

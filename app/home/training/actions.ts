@@ -12,6 +12,7 @@ import {
   validateCreateTrainingData,
 } from '@/src/actions/training';
 import {
+  MAX_BATTLE_FORMAT_LENGTH,
   MAX_BATTLE_LOG_LENGTH,
   MAX_BATTLE_NAME_LENGTH,
   MAX_BATTLE_NOTES_LENGTH,
@@ -148,7 +149,13 @@ const battleFormDataSchema = battleSchema.extend({
     .min(2008)
     .max(new Date().getFullYear() + 1)
     .optional(),
-  format: z.string().max(50, 'Format must be at most 50 characters').optional(),
+  format: z
+    .string()
+    .max(
+      MAX_BATTLE_FORMAT_LENGTH,
+      `Format must be at most ${MAX_BATTLE_FORMAT_LENGTH} characters`,
+    )
+    .optional(),
 }) satisfies ZodType<EditBattleFormData>;
 
 export const editBattle = async (

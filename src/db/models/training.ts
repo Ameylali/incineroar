@@ -346,11 +346,12 @@ export default class TrainingRepository implements CRUDRepository<Training> {
       );
     }
     const createdBattles = await this.battleRepository.createMany(
-      battles.map((battle) => ({
+      battles.map(({ format, ...battle }) => ({
         team,
         teamVersion: training.team?.version,
         season: training.season,
-        format: training.format,
+        // the user chose the training's; a log's format only fills in
+        format: training.format || format,
         ...battle,
       })),
     );
