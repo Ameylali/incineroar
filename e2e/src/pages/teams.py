@@ -72,6 +72,8 @@ class TeamPage:
         )
         self.preview_toggle = page.get_by_text("Try changes to your team")
         self.reset_preview_button = page.get_by_role("button", name="undo Reset all")
+        self.update_team_button = page.get_by_role("button", name="save Update team")
+        self.confirm_update_button = page.get_by_role("button", name="Save version")
         self.versions_tab = page.get_by_role("tab", name="Versions")
         self.versions_panel = page.get_by_role("tabpanel", name="Versions")
         self.one_version_hint = self.versions_panel.get_by_text(

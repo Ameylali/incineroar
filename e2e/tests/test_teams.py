@@ -222,6 +222,8 @@ OTHER_FORMAT_TOURNAMENT = """[
 
 class TestTeamSpeedTiers:
     team: Team
+    # Updated by a test, so the others keep theirs
+    updated_team: Team
     user: User
     # Only this run's tournaments are in them, so their top 50 is known
     format: str
@@ -261,6 +263,15 @@ class TestTeamSpeedTiers:
         self.__class__.team = make_team(
             self.user,
             Team(prefixed_name("speed tiers"), 2025, self.format, SPEED_TIERS_TEAM),
+        )
+        self.__class__.updated_team = make_team(
+            self.user,
+            Team(
+                prefixed_name("speed tiers update"),
+                2025,
+                self.format,
+                SPEED_TIERS_TEAM,
+            ),
         )
 
     @pytest.fixture(autouse=True)
@@ -396,6 +407,43 @@ class TestTeamSpeedTiers:
                 re.compile(r"^134metagross$"),
             ]
         )
+
+    def test_update_the_team_from_the_preview(self, page: Page):
+        assert self.updated_team.id is not None
+        self.team_page.navigate(self.updated_team.id)
+        self.team_page.speed_tiers_tab.click()
+        for side in ("your team", "others"):
+            x2_checkbox = self.team_page.speed_group_checkbox("×2", side)
+            x2_checkbox.click()
+            expect(x2_checkbox).not_to_be_checked()
+        expect(self.team_page.speed_tier_rows).to_have_count(3, timeout=15_000)
+        self.team_page.preview_toggle.click()
+        expect(self.team_page.update_team_button).to_be_disabled()
+
+        self.team_page.preview_select("garchomp item").click()
+        self.team_page.preview_option("No item").click()
+        self.team_page.update_team_button.click()
+        self.team_page.confirm_update_button.click()
+
+        # The team has the change, so the preview has none left
+        expect(page.get_by_text("Team updated to v2")).to_be_visible()
+        expect(self.team_page.speed_tier_rows).to_have_text(
+            [
+                re.compile(r"^178metagrossMega$"),
+                re.compile(r"^169garchomp$"),
+                re.compile(r"^134metagross$"),
+            ]
+        )
+        expect(self.team_page.update_team_button).to_be_disabled()
+
+        self.team_page.versions_tab.click()
+        expect(self.team_page.version_header(2)).to_contain_text("Current")
+        expect(self.team_page.version(2)).to_contain_text("Choice Scarf → none")
+        self.team_page.version_header(2).click()
+        self.team_page.show_paste_button(2).click()
+        paste = self.team_page.version(2).locator("pre")
+        expect(paste).to_contain_text("Garchomp\nAbility: Rough Skin")
+        expect(paste).to_contain_text("Metagross @ Metagrossite")
 
     def test_compare_with_top_50_of_another_format(self, page: Page):
         for side in ("your team", "others"):
