@@ -96,6 +96,26 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
   - Terapagos battles in its Terastal Form, and Zacian and Zamazenta holding
     their Rusted item are Crowned. Forms that change mid-battle, such as
     Minior's, keep the form the set names.
+- A preview, "Try changes to your team", changes the team's sets to see where
+  they would land, without saving them (`TeamSpeedEditor`):
+  - For each Pokémon: its Speed EVs (0 to 252, in steps of 4 on the slider)
+    or stat points (0 to 32), its Speed IV with EVs, its nature, grouped as
+    raising, keeping or lowering Speed, its item and its ability. The other
+    stats keep the paste's values, which still decide whether Protosynthesis
+    and Quark Drive boost Speed.
+  - Items offer no item, the set's own, the ones that change Speed as held,
+    then PokéAPI's list, loaded once the preview opens. A Mega Stone adds its
+    Mega, a Rusted item its Crowned form, and an ability its modifiers.
+    Abilities offer the set's own and the ones PokéAPI gives the Pokémon.
+  - Each Pokémon shows its Speed with its held item, and its Mega's, with
+    what they were, and how much the set invests in all its stats, warning
+    above 510 EVs or 66 SP. Too much is allowed, as a preview.
+  - Edited Pokémon are tagged "Edited" on the ladder. A Pokémon or the whole
+    team can be reset. The set as the team has it is still looked up, off the
+    ladder, for the Speed it had.
+  - Changes are kept by the set's place and species, so they don't carry
+    over to another Pokémon when the team changes. They last until the page
+    is left.
 - Base stats come from PokéAPI through the cached Pokémon queries, with
   `toPokeApiName` translating Showdown's names. No dependency was added: a
   damage calculator such as `@smogon/calc` would bring a second Pokédex.
@@ -111,5 +131,8 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
   needs a schema change.
 - The top 50 all get the chosen spread, as tournaments don't publish theirs.
 - Two modifiers at once, such as Tailwind and +1, are not shown.
+- The preview doesn't save: to keep a change, the player edits the paste.
+  Only what changes Speed can be previewed; other stats, which only matter
+  to Protosynthesis and Quark Drive, keep the paste's values.
 - A Pokémon PokéAPI doesn't know, such as a CAP, is listed as failed to load.
 - The end-to-end test reads PokéAPI, like the sprites in the other tests.
