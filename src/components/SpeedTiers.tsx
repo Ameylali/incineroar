@@ -28,11 +28,14 @@ import SpeedService, {
   hasSpeedItem,
   needsItemToLose,
   SPEED_GROUPS,
+  SpeedChanges,
   SpeedPokemon,
   SpeedTier,
   SpreadPreset,
   StatID,
   Stats,
+  toId,
+  withSpeedChanges,
 } from '../services/pokemon/speed';
 import { formatKey } from '../services/pokemon/tournament-format';
 import { SpeedBuild, StatSystem } from '../types/api';
@@ -44,6 +47,7 @@ import {
 } from '../utils/pokeapi-names';
 import PokemonSprite from './PokemonSprite';
 import TableEmpty from './TableEmpty';
+import TeamSpeedEditor, { SpeedReadout, TeamMember } from './TeamSpeedEditor';
 
 const POKEAPI_STATS: Record<StatID, string> = {
   atk: 'attack',
@@ -122,6 +126,8 @@ interface Entry {
   labels: Label[];
   /** It's the Mega of the Pokémon it's a form of */
   mega?: boolean;
+  /** A team set as it was before the preview changed it, not on the ladder */
+  original?: boolean;
 }
 
 const entryOf = (
@@ -142,7 +148,7 @@ const entryOf = (
   };
 };
 
-type Row = SpeedPokemon & Pick<Entry, 'side' | 'form' | 'labels'>;
+type Row = SpeedPokemon & Pick<Entry, 'side' | 'form' | 'labels' | 'original'>;
 
 const percent = (share: number) =>
   share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`;
@@ -157,6 +163,8 @@ const buildLabels = ({ item, ability }: SpeedBuild): Label[] => [
   // Unlike its builds with an item, it never gets Unburden's boost
   ...(!item && needsItemToLose({ ability }) ? [{ text: 'No item' }] : []),
 ];
+
+const EDITED: Label = { text: 'Edited', color: 'blue' };
 
 const DEFAULT_GROUPS: Record<Side, string[]> = {
   team: ['x2'],
@@ -232,6 +240,8 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
   const [species, setSpecies] = useState<string>();
   const [preset, setPreset] = useState<SpreadPreset>('fastest');
   const [otherFormat, setOtherFormat] = useState<string>();
+  // The preview's changes to each team set, by its place and species
+  const [changes, setChanges] = useState<Record<string, SpeedChanges>>({});
   const { data: allPokemon, isLoading: loadingPokedex } = useAllPokemonQuery();
   // In the order they were added
   const topFormats = [...new Set(tops.map((top) => top.format))];
@@ -254,10 +264,36 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
     [allPokemon],
   );
 
+  const members = team.flatMap((set, index) =>
+    set.species
+      ? [
+          {
+            index,
+            key: `${index}-${toId(set.species)}`,
+            species: set.species,
+            set,
+          },
+        ]
+      : [],
+  );
   const baseEntries = [
-    ...team.flatMap((set, index) =>
-      set.species ? [entryOf('team', `team-${index}`, set.species, set)] : [],
-    ),
+    ...members.flatMap(({ index, key, species, set }): Entry[] => {
+      const edited = changes[key];
+      if (!edited) return [entryOf('team', `team-${index}`, species, set)];
+      return [
+        entryOf(
+          'team',
+          `team-${index}`,
+          species,
+          withSpeedChanges(set, edited),
+          [EDITED],
+        ),
+        {
+          ...entryOf('team', `original-${index}`, species, set),
+          original: true,
+        },
+      ];
+    }),
     ...comparisons.map(({ key, species, preset }) =>
       entryOf('others', key, species, service.preset(preset), [
         { text: PRESETS[preset].label },
@@ -316,7 +352,8 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
   const found = entries.flatMap((entry, index): Row[] => {
     const { data } = queries[index];
     if (!data) return [];
-    const { key, side, formOf, mega, name, form, set, labels } = entry;
+    const { key, side, formOf, mega, name, form, set, labels, original } =
+      entry;
     return [
       {
         key,
@@ -325,6 +362,7 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
         name,
         form,
         labels,
+        original,
         baseStats: baseStatsOf(data),
         types: data.types.map(({ type }) => type.name),
         // A Mega has its own ability
@@ -333,20 +371,59 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
     ];
   });
   const highlight = found.some(({ side }) => side === 'others');
-  const failed = entries.filter((_, index) => queries[index].isError);
+  const failed = entries.filter(
+    ({ original }, index) => !original && queries[index].isError,
+  );
   // The top 50 whose builds are all too rare to list
   const unlistedOf = (topFormat: string) =>
     (usageOf(topFormat)?.data?.pokemon ?? [])
       .filter(({ builds }) => builds.length === 0)
       .map(({ species }) => species);
-  const loading = queries.filter((query) => query.isLoading).length;
+  const loading = entries.filter(
+    ({ original }, index) => !original && queries[index].isLoading,
+  ).length;
   const groupsOf = (side: Side) =>
     SPEED_GROUPS.filter(({ id }) => groupIds[side].includes(id));
   const groups = { team: groupsOf('team'), others: groupsOf('others') };
-  const ladder = service.ladder(found, {
-    groups: ({ side }) => groups[side],
-    trickRoom,
-  });
+  const ladder = service.ladder(
+    found.filter(({ original }) => !original),
+    {
+      groups: ({ side }) => groups[side],
+      trickRoom,
+    },
+  );
+
+  const speedOf = (key: string) => {
+    const row = found.find((each) => each.key === key);
+    return row && service.speed(row);
+  };
+  const teamMembers = members.map(
+    ({ index, key, species, set }): TeamMember => {
+      // Before the changes, or now if there are none
+      const before = changes[key] ? 'original' : 'team';
+      const readout = (label: string, suffix: string): SpeedReadout => ({
+        label,
+        now: speedOf(`team-${index}${suffix}`),
+        was: speedOf(`${before}-${index}${suffix}`),
+      });
+      const at = entries.findIndex((entry) => entry.key === `team-${index}`);
+      const hasMega = entries.some(({ key: each }) =>
+        [`team-${index}-mega`, `${before}-${index}-mega`].includes(each),
+      );
+      return {
+        key,
+        name: species,
+        form: entries[at].form,
+        set,
+        abilities:
+          queries[at].data?.abilities.map(({ ability }) => ability.name) ?? [],
+        speeds: [
+          readout('Speed', ''),
+          ...(hasMega ? [readout('Mega', '-mega')] : []),
+        ],
+      };
+    },
+  );
 
   const toggleGroup = (side: Side, id: string, checked: boolean) =>
     setGroupIds({
@@ -422,6 +499,13 @@ const SpeedTiers = ({ team, statSystem, format }: SpeedTiersProps) => {
         />
         <label htmlFor="trick-room">Trick Room: slowest first</label>
       </Flex>
+      <TeamSpeedEditor
+        members={teamMembers}
+        changes={changes}
+        service={service}
+        statSystem={statSystem}
+        onChange={setChanges}
+      />
       <Flex gap="small" wrap>
         <Select
           showSearch

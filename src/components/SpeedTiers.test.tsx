@@ -41,7 +41,11 @@ const POKEDEX: Record<string, MockPokemon> = {
     stats: [145, 90, 105, 80, 91],
     types: ['ground', 'flying'],
   },
-  hawlucha: { stats: [92, 75, 74, 63, 118], types: ['fighting', 'flying'] },
+  hawlucha: {
+    stats: [92, 75, 74, 63, 118],
+    types: ['fighting', 'flying'],
+    ability: 'unburden',
+  },
 };
 const STAT_NAMES = [
   'attack',
@@ -88,6 +92,7 @@ jest.mock('../hooks/pokemon-queries', () => ({
       'venusaur-mega',
     ],
   }),
+  useAllItemsQuery: () => ({ data: ['sitrus-berry', 'venusaurite'] }),
 }));
 
 interface MockUsage {
@@ -150,8 +155,10 @@ const rows = (container: HTMLElement) =>
   );
 
 // The hidden accessibility list repeats option values, so pick the visible one
-const choose = (select: string, option: string) => {
-  fireEvent.mouseDown(screen.getByLabelText(select, { selector: 'input' }));
+const choose = (select: string, option: string, search?: string) => {
+  const input = screen.getByLabelText(select, { selector: 'input' });
+  fireEvent.mouseDown(input);
+  if (search) fireEvent.change(input, { target: { value: search } });
   const item = [
     ...document.querySelectorAll('.ant-select-item-option-content'),
   ].find((each) => each.textContent === option);
@@ -642,5 +649,88 @@ describe('SpeedTiers', () => {
     renderTiers([{ name: 'a set without species' }]);
 
     expect(screen.getByText('No Pokémon to compare')).toBeInTheDocument();
+  });
+
+  describe('previewing changes to the team', () => {
+    const openPreview = () =>
+      fireEvent.click(screen.getByText('Try changes to your team'));
+
+    it('moves an edited Pokémon on the ladder, with what it was', () => {
+      const { container } = renderTiers([
+        { species: 'flutter mane', ...fastest },
+        { species: 'incineroar' },
+      ]);
+      withoutModifiers();
+      openPreview();
+      fireEvent.change(
+        screen.getByLabelText('flutter mane Speed EVs', { selector: 'input' }),
+        { target: { value: '0' } },
+      );
+
+      expect(rows(container)).toEqual([
+        '170flutter maneEdited',
+        '80incineroar',
+      ]);
+      expect(screen.getByText('(was 205)')).toBeInTheDocument();
+      expect(screen.getByText('1 edited')).toBeInTheDocument();
+    });
+
+    it('adds the Mega of a Mega Stone it is given', () => {
+      const { container } = renderTiers([{ species: 'venusaur' }]);
+      withoutModifiers();
+      openPreview();
+      choose('venusaur item', 'Venusaurite', 'venusaurite');
+
+      expect(rows(container)).toEqual([
+        '100venusaurEdited',
+        '100venusaurMegaEdited',
+      ]);
+      expect(screen.getByText('(was —)')).toBeInTheDocument();
+    });
+
+    it('gives it the modifiers of the ability it is given', () => {
+      const { container } = renderTiers([
+        { species: 'hawlucha', item: 'Sitrus Berry', ability: 'Limber' },
+      ]);
+      expect(rows(container)[0]).toBe('276hawlucha×2: Tailwind, +2');
+      openPreview();
+      choose('hawlucha ability', 'Unburden');
+
+      expect(rows(container)[0]).toBe(
+        '276hawluchaEdited×2: Tailwind, +2, Unburden',
+      );
+    });
+
+    it('resets the team', () => {
+      const { container } = renderTiers([
+        { species: 'flutter mane', ...fastest },
+      ]);
+      withoutModifiers();
+      openPreview();
+      choose('flutter mane nature', 'Brave (+Atk, −Spe)', 'brave');
+      expect(rows(container)).toEqual(['168flutter maneEdited']);
+
+      fireEvent.click(screen.getByText('Reset all'));
+      expect(rows(container)).toEqual(['205flutter mane']);
+    });
+
+    it('drops the changes to a set the team no longer has', () => {
+      const { container, rerender } = renderTiers([
+        { species: 'flutter mane', ...fastest },
+      ]);
+      withoutModifiers();
+      openPreview();
+      choose('flutter mane item', 'No item');
+      rerender(
+        <SpeedTiers
+          team={[{ species: 'incineroar' }]}
+          statSystem="evs"
+          format="reg m-d"
+        />,
+      );
+
+      expect(rows(container)).toEqual(['80incineroar']);
+      expect(screen.queryByText('1 edited')).toBeNull();
+    });
   });
 });
