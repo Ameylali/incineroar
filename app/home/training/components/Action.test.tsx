@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { ConfigProvider } from 'antd';
 
 import { type Action as ActionData } from '@/src/types/api';
@@ -107,5 +107,32 @@ describe('Turn', () => {
     expect(screen.getByText('Turn 5')).toBeInTheDocument();
     expect(container).toHaveTextContent('1.p1:IncineroarMoveFake Out');
     expect(container).toHaveTextContent('2.p2:AmoongussMoveSpore');
+  });
+
+  it('calcs each move from its position, and nothing else', () => {
+    const onCalc = jest.fn();
+    renderThemed(
+      <Turn
+        turn={{
+          index: 0,
+          actions: [
+            action({ type: 'switch', name: '' }),
+            action({ index: 1, user: 'p2:Amoonguss', name: 'Spore' }),
+          ],
+        }}
+        onCalc={onCalc}
+      />,
+    );
+
+    expect(screen.getAllByLabelText(/^Calc /)).toHaveLength(1);
+    fireEvent.click(screen.getByLabelText('Calc Spore from Amoonguss'));
+
+    expect(onCalc).toHaveBeenCalledWith(1);
+  });
+
+  it('offers no calc without a calculator', () => {
+    renderThemed(<Turn turn={{ index: 0, actions: [action()] }} />);
+
+    expect(screen.queryByLabelText(/^Calc /)).toBeNull();
   });
 });

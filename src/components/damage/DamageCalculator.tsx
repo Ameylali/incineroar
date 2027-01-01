@@ -166,9 +166,11 @@ const DamageCalculator = ({
     return [
       ...moves,
       ...(highlighted && !names.includes(highlighted) ? [highlighted] : []),
-    ].flatMap((move) => {
+    ].flatMap((move): MoveResult[] => {
       const name = service.names.move(move);
-      if (name && service.moveCategory(name) === 'Status') return [];
+      if (name && service.moveCategory(name) === 'Status') {
+        return name === highlighted ? [{ move: name, status: true }] : [];
+      }
       return [
         {
           move,

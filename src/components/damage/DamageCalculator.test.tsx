@@ -283,6 +283,29 @@ describe('DamageCalculator', () => {
     ).toBeInTheDocument();
   });
 
+  it('lists a status move only when it is the move opened', () => {
+    renderCalculator({
+      scenario: {
+        id: 'turn-1',
+        attackerSide: 'mine',
+        attacker: 'incineroar',
+        defender: 'flutter',
+        move: 'partingshot',
+      },
+    });
+
+    const mine = results('Incineroar → Flutter Mane');
+    expect(within(mine).getByText('Parting Shot')).toBeInTheDocument();
+    expect(within(mine).getByText('This move')).toBeInTheDocument();
+    expect(
+      within(mine).getByText('A status move: it does no damage'),
+    ).toBeInTheDocument();
+    expect(within(mine).queryByLabelText('Parting Shot crits')).toBeNull();
+    expect(
+      within(results('Flutter Mane → Incineroar')).queryByText('Protect'),
+    ).toBeNull();
+  });
+
   it('applies the field to both directions', () => {
     renderCalculator();
     fireEvent.click(screen.getByText('Field'));

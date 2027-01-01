@@ -7,16 +7,21 @@ import Text from 'antd/es/typography/Text';
 import Title from 'antd/es/typography/Title';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { use, useEffect, useState } from 'react';
+import { use, useEffect, useMemo, useState } from 'react';
 
 import MarkdownText from '@/src/components/MarkdownText';
 import TeamPreview from '@/src/components/TeamPreview';
 import { useBattleQuery } from '@/src/hooks/training-queries';
 import useUserQuery from '@/src/hooks/useUserQuery';
 import { Battle } from '@/src/types/api';
-import { pickedTeams } from '@/src/utils/battle-knowledge';
+import { battleKnowledge } from '@/src/utils/battle-knowledge';
 import { battleResultLabel } from '@/src/utils/battle-result';
 
+import {
+  BattleCalculatorPanel,
+  useCalcPanel,
+} from '../../components/BattleCalculator';
+import BattleTeams from '../../components/BattleTeams';
 import EditBattle from '../../components/EditBattle';
 import Turn from '../../components/Turn';
 
@@ -42,6 +47,8 @@ const Page = ({
   const pathname = usePathname();
   const router = useRouter();
   const { battle } = data;
+  const knowledge = useMemo(() => battleKnowledge(battle), [battle]);
+  const { open, setOpen, scenario, calcMove, ref } = useCalcPanel(battle);
 
   useEffect(() => {
     const params = new URLSearchParams([
@@ -52,8 +59,6 @@ const Page = ({
       `/home/training/${trainingId}/${battleId}?${params.toString()}`,
     );
   }, [isEdit, pathname, router, trainingId, battleId, isQuickEdit]);
-  const { teamP1, teamP2 } = pickedTeams(battle);
-
   if (isEdit) {
     return (
       <EditBattle
@@ -102,20 +107,24 @@ const Page = ({
           </Flex>
         )}
       </Flex>
-      <Flex className="mb-3" align="center" wrap gap="small">
-        <Text>My picked team:</Text>
-        <TeamPreview team={teamP1} />
-      </Flex>
-      <Flex className="mb-3" align="center" wrap gap="small">
-        <Text>Rival picked team:</Text>
-        <TeamPreview team={teamP2} />
-      </Flex>
       <Flex vertical gap="small">
+        <BattleTeams knowledge={knowledge} />
+        <BattleCalculatorPanel
+          ref={ref}
+          open={open}
+          onOpenChange={setOpen}
+          battle={battle}
+          scenario={scenario}
+        />
         <Card title="Notes">
           <MarkdownText>{battle.notes}</MarkdownText>
         </Card>
-        {battle.turns.map((turn, index) => (
-          <Turn key={index} turn={turn} />
+        {battle.turns.map((turn, turnPosition) => (
+          <Turn
+            key={turnPosition}
+            turn={turn}
+            onCalc={(actionPosition) => calcMove(turnPosition, actionPosition)}
+          />
         ))}
       </Flex>
     </>

@@ -37,6 +37,8 @@ export interface MoveResult {
   move: string;
   /** Undefined when the calculator doesn't know the move */
   result?: DamageResult;
+  /** A status move, listed only when "Calc this move" opened it */
+  status?: boolean;
 }
 
 interface ResultRowProps extends MoveResult {
@@ -51,6 +53,7 @@ interface ResultRowProps extends MoveResult {
 const ResultRow = ({
   move,
   result,
+  status,
   highlighted,
   crit,
   onCrit,
@@ -82,7 +85,9 @@ const ResultRow = ({
             <Text strong>{percentText(result.percent)}</Text>
           )}
         </Flex>
-        {!result ? (
+        {status ? (
+          <Text type="secondary">A status move: it does no damage</Text>
+        ) : !result ? (
           <Text type="secondary">{`The calculator doesn't know ${move}`}</Text>
         ) : result.zero ? (
           <Text type="secondary">No damage</Text>
@@ -158,11 +163,12 @@ export const ResultList = ({
       <Text type="secondary">{empty}</Text>
     ) : (
       <ul className="m-0 flex flex-col gap-1 p-0">
-        {results.map(({ move, result }) => (
+        {results.map(({ move, result, status }) => (
           <ResultRow
             key={move}
             move={move}
             result={result}
+            status={status}
             highlighted={!!highlight && (result?.move ?? move) === highlight}
             crit={crits.has(result?.move ?? move)}
             onCrit={(crit) => onCrit(result?.move ?? move, crit)}

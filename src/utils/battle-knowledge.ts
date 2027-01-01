@@ -1,4 +1,3 @@
-import { type PokemonSet } from '@/src/services/pokemon';
 import { ActionKeyWords } from '@/src/services/pokemon/battle';
 import {
   Action,
@@ -91,27 +90,6 @@ export const actorOf = (actor: string, player: Action['player']) => {
     ? actor.split(':')
     : [player, actor];
   return { side, species };
-};
-
-/** Each side's Pokémon, in the order the turns name them */
-export const pickedTeams = (battle: Battle) => {
-  const teams: Record<Side, Set<string>> = {
-    p1: new Set(),
-    p2: new Set(),
-  };
-  battle.turns.forEach((turn) => {
-    turn.actions.forEach((action) => {
-      [action.user, ...action.targets].forEach((actor) => {
-        const { side, species } = actorOf(actor, action.player);
-        if (side === 'p1' || side === 'p2') teams[side].add(species);
-      });
-    });
-  });
-  const team = (side: Side) =>
-    Array.from(teams[side])
-      .filter((species) => species && species.length > 0)
-      .map((species) => ({ species })) as PokemonSet[];
-  return { teamP1: team('p1'), teamP2: team('p2') };
 };
 
 class KnownSide {
