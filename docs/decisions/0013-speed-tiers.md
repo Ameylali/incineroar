@@ -97,7 +97,7 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
     their Rusted item are Crowned. Forms that change mid-battle, such as
     Minior's, keep the form the set names.
 - A preview, "Try changes to your team", changes the team's sets to see where
-  they would land, without saving them (`TeamSpeedEditor`):
+  they would land, and saves them to the team when asked (`TeamSpeedEditor`):
   - For each Pokémon: its Speed EVs (0 to 252, in steps of 4 on the slider)
     or stat points (0 to 32), its Speed IV with EVs, its nature, grouped as
     raising, keeping or lowering Speed, its item and its ability. The other
@@ -115,7 +115,15 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
     ladder, for the Speed it had.
   - Changes are kept by the set's place and species, so they don't carry
     over to another Pokémon when the team changes. They last until the page
-    is left.
+    is left, or until they are saved.
+  - "Update team", once confirmed, saves the changes as the team's new
+    version, through `POST /api/user/team/[id]/versions`
+    ([decision 14](0014-team-versions.md)); the paste it replaces stays in
+    Versions. Only the edited sets are rewritten, as Showdown exports them
+    and spelled as the paste has them (`TeamService.editSets`); the other
+    sets, the blank lines between them and the line endings keep their text.
+  - Once the team is refetched with the new paste, the changes are dropped,
+    unless they changed while it saved.
 - Base stats come from PokéAPI through the cached Pokémon queries, with
   `toPokeApiName` translating Showdown's names. No dependency was added: a
   damage calculator such as `@smogon/calc` would bring a second Pokédex.
@@ -131,8 +139,9 @@ their opponents' by hand. Pokémon Champions uses stat points instead of EVs
   needs a schema change.
 - The top 50 all get the chosen spread, as tournaments don't publish theirs.
 - Two modifiers at once, such as Tailwind and +1, are not shown.
-- The preview doesn't save: to keep a change, the player edits the paste.
-  Only what changes Speed can be previewed; other stats, which only matter
-  to Protosynthesis and Quark Drive, keep the paste's values.
+- Only what changes Speed can be previewed or saved from it; other stats,
+  which only matter to Protosynthesis and Quark Drive, keep the paste's
+  values. An edited set loses what Showdown's export doesn't write, such as a
+  comment in it or trailing spaces.
 - A Pokémon PokéAPI doesn't know, such as a CAP, is listed as failed to load.
 - The end-to-end test reads PokéAPI, like the sprites in the other tests.
