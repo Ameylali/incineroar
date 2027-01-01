@@ -20,11 +20,11 @@ import SpeedService, {
   natureEffect,
   SpeedChanges,
   StatID,
-  toId,
   withSpeedChanges,
 } from '../services/pokemon/speed';
 import { StatSystem } from '../types/api';
 import { fromPokeApiName } from '../utils/pokeapi-names';
+import { toId } from '../utils/string';
 import PokemonSprite from './PokemonSprite';
 
 const STAT_NAMES: Record<StatID, string> = {

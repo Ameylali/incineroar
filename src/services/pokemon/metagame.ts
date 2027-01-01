@@ -6,8 +6,9 @@ import {
   isMegaStone,
   toPokeApiName,
 } from '@/src/utils/pokeapi-names';
+import { toId } from '@/src/utils/string';
 
-import { hasSpeedAbility, hasSpeedItem, needsItemToLose, toId } from './speed';
+import { hasSpeedAbility, hasSpeedItem, needsItemToLose } from './speed';
 
 /** The share of a Pokémon's sets that a build needs to be listed */
 export const MIN_BUILD_SHARE = 0.25;

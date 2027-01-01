@@ -34,7 +34,6 @@ import SpeedService, {
   SpreadPreset,
   StatID,
   Stats,
-  toId,
   withSpeedChanges,
 } from '../services/pokemon/speed';
 import { formatKey } from '../services/pokemon/tournament-format';
@@ -45,6 +44,7 @@ import {
   megaFormNames,
   toPokeApiName,
 } from '../utils/pokeapi-names';
+import { toId } from '../utils/string';
 import PokemonSprite from './PokemonSprite';
 import TableEmpty from './TableEmpty';
 import TeamSpeedEditor, { SpeedReadout, TeamMember } from './TeamSpeedEditor';

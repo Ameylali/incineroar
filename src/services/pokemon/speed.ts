@@ -1,7 +1,7 @@
 import { type PokemonSet } from '@pkmn/sets';
 
 import { StatSystem } from '@/src/types/api';
-import { capitalize } from '@/src/utils/string';
+import { capitalize, toId } from '@/src/utils/string';
 
 import { STAT_POINT_LIMITS } from './team';
 
@@ -70,10 +70,6 @@ const table = (value: number): StatsTable => ({
   spd: value,
   spe: value,
 });
-
-/** "Swift Swim", "swift-swim" and "swiftswim" are the same ability */
-export const toId = (name?: string) =>
-  (name ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** A set's stats before stat stages and modifiers */
 export abstract class StatCalculator {
