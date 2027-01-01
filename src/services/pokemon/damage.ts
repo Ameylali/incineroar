@@ -147,6 +147,15 @@ export interface CombinedResult {
   sitrus: boolean;
 }
 
+/** What the calculator knows, to choose from: each list sorted by name */
+export interface CalcCatalog {
+  species: string[];
+  moves: string[];
+  items: string[];
+  abilities: string[];
+  types: string[];
+}
+
 const koText = (chance: number) => {
   // floating point sums of 1/16ths
   if (chance >= 1 - 1e-9) return 'guaranteed KO';
@@ -192,6 +201,7 @@ const rollsOf = (damage: Result['damage']): number[] => {
 export class DamageService {
   readonly names: CalcNames;
   protected readonly stats: StatCalculator;
+  protected cachedCatalog?: CalcCatalog;
 
   constructor(readonly statSystem: StatSystem) {
     this.names = CalcNamesFactory.forStatSystem(statSystem);
@@ -228,6 +238,31 @@ export class DamageService {
     if (!species || !item) return undefined;
     const forme = Pokemon.getForme(this.gen, species, item as never);
     return forme !== species ? forme : undefined;
+  }
+
+  /** The Mega Stone that turns the species into this Mega forme */
+  megaStone(species: string, forme: string) {
+    const base = this.names.species(species);
+    const mega = this.names.species(forme);
+    if (!base || !mega) return undefined;
+    for (const item of this.gen.items) {
+      if (item.megaStone?.[base as never] === mega) return item.name;
+    }
+    return undefined;
+  }
+
+  get catalog(): CalcCatalog {
+    const names = (list: Iterable<{ name: string }>) =>
+      [...list].map(({ name }) => name).sort((a, b) => a.localeCompare(b));
+    this.cachedCatalog ??= {
+      species: names(this.gen.species),
+      moves: names(this.gen.moves),
+      items: names(this.gen.items),
+      abilities: names(this.gen.abilities),
+      // ??? is the typeless type
+      types: names(this.gen.types).filter((type) => type !== '???'),
+    };
+    return this.cachedCatalog;
   }
 
   moveCategory(move: string): MoveCategory | undefined {

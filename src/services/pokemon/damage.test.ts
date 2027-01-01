@@ -361,6 +361,33 @@ describe('DamageService', () => {
     expect(gen9.baseStats('nope')).toBeUndefined();
   });
 
+  it('finds the Mega Stone for a Mega forme', () => {
+    expect(gen9.megaStone('charizard', 'charizard-mega-y')).toBe(
+      'Charizardite Y',
+    );
+    expect(champions.megaStone('Floette-Eternal', 'floette-mega')).toBe(
+      'Floettite',
+    );
+    expect(gen9.megaStone('charizard', 'charizard')).toBeUndefined();
+    expect(gen9.megaStone('nope', 'charizard-mega-y')).toBeUndefined();
+  });
+
+  it('lists what it knows, sorted, once', () => {
+    const { catalog } = champions;
+
+    expect(catalog.species).toContain('Charizard-Mega-Y');
+    expect(catalog.species).not.toContain('Amoonguss');
+    expect(catalog.moves).toContain('Fake Out');
+    expect(catalog.items).toContain('Sitrus Berry');
+    expect(catalog.abilities).toContain('Intimidate');
+    expect(catalog.types).not.toContain('???');
+    expect(catalog.types).toContain('Fairy');
+    expect(catalog.moves).toEqual(
+      [...catalog.moves].sort((a, b) => a.localeCompare(b)),
+    );
+    expect(champions.catalog).toBe(catalog);
+  });
+
   it('builds one service per stat system', () => {
     expect(DamageServiceFactory.forStatSystem('evs')).toBe(gen9);
     expect(DamageServiceFactory.forStatSystem('sp')).toBe(champions);

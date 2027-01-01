@@ -20,30 +20,15 @@ import SpeedService, {
   NATURE_NAMES,
   natureEffect,
   SpeedChanges,
-  StatID,
   withSpeedChanges,
 } from '../services/pokemon/speed';
 import { StatSystem } from '../types/api';
 import { fromPokeApiName } from '../utils/pokeapi-names';
+import { natureLabel } from '../utils/stat-labels';
 import { toId } from '../utils/string';
 import PokemonSprite from './PokemonSprite';
 
-const STAT_NAMES: Record<StatID, string> = {
-  atk: 'Atk',
-  def: 'Def',
-  spa: 'SpA',
-  spd: 'SpD',
-  spe: 'Spe',
-};
-
 const UNITS: Record<StatSystem, string> = { evs: 'EVs', sp: 'SP' };
-
-const natureLabel = (nature: string) => {
-  const effect = natureEffect(nature);
-  return effect
-    ? `${nature} (+${STAT_NAMES[effect.raised]}, −${STAT_NAMES[effect.lowered]})`
-    : `${nature} (neutral)`;
-};
 
 const speedEffect = (nature: string) => {
   const effect = natureEffect(nature);
