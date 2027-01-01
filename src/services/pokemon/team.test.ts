@@ -82,3 +82,79 @@ describe('TeamService.samePaste', () => {
     );
   });
 });
+
+describe('TeamService.editSets', () => {
+  const paste = `Incineroar @ Sitrus Berry  
+Ability: Intimidate  
+Level: 50  
+Tera Type: Grass  
+EVs: 252 HP / 4 Atk / 252 SpD  
+Careful Nature  
+IVs: 0 Spe  
+- Fake Out  
+- Knock Off
+
+Chompy (Garchomp) (F) @ Choice Scarf
+Ability: Rough Skin
+Shiny: Yes
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Earthquake`;
+
+  it('rewrites the sets it edits, as the paste spells them, and keeps the others', () => {
+    const indexes: number[] = [];
+
+    const edited = service.editSets(paste, (set, index) => {
+      indexes.push(index);
+      return index === 1
+        ? { ...set, item: undefined, nature: 'Adamant' }
+        : undefined;
+    });
+
+    expect(indexes).toEqual([0, 1]);
+    expect(edited).toBe(`${paste.split('\n\n')[0]}
+
+Chompy (Garchomp) (F)
+Ability: Rough Skin
+Shiny: Yes
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Earthquake`);
+  });
+
+  it('keeps the breaks and line endings of the paste', () => {
+    const windows = `${paste.replaceAll('\n', '\r\n')}\r\n\r\n\r\njust a note`;
+
+    const edited = service.editSets(windows, (set, index) =>
+      index === 0 ? { ...set, ivs: { ...set.ivs!, spe: 31 } } : undefined,
+    );
+
+    expect(edited).toBe(
+      windows.replace(
+        /^[^]*?- Knock Off/,
+        [
+          'Incineroar @ Sitrus Berry',
+          'Ability: Intimidate',
+          'Level: 50',
+          'Tera Type: Grass',
+          'EVs: 252 HP / 4 Atk / 252 SpD',
+          'Careful Nature',
+          '- Fake Out',
+          '- Knock Off',
+        ].join('\r\n'),
+      ),
+    );
+    expect(edited.replaceAll('\r\n', '')).not.toMatch(/\r|\n/);
+  });
+
+  it('leaves blocks that are not sets alone', () => {
+    const notes = `\n${paste}\n\n`;
+    const edit = jest.fn((set: object) => ({ ...set, item: 'Leftovers' }));
+
+    const edited = service.editSets(notes, edit);
+
+    // a set that starts with a blank line is not read, as in parseTeam
+    expect(edit).toHaveBeenCalledTimes(1);
+    expect(edited).toBe(notes.replace('Choice Scarf', 'Leftovers'));
+  });
+});
