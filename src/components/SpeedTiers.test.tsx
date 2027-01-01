@@ -383,6 +383,21 @@ describe('SpeedTiers', () => {
     ).toHaveLength(1);
   });
 
+  it('compares once a Pokémon is chosen, then clears the choice', () => {
+    renderTiers([]);
+    const compare = () => screen.getByText('Compare').closest('button');
+    expect(compare()).toBeDisabled();
+
+    choose('Pokémon to compare with', 'landorus-therian');
+    expect(compare()).toBeEnabled();
+    fireEvent.click(screen.getByText('Compare'));
+
+    expect(compare()).toBeDisabled();
+    expect(
+      screen.getByLabelText('Stop comparing with landorus-therian (Fastest)'),
+    ).toBeInTheDocument();
+  });
+
   it('compares with stat point spreads in Champions', () => {
     const { container } = renderTiers([], 'sp');
 
