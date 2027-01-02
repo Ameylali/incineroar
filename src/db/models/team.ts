@@ -135,7 +135,7 @@ export default class TeamRepository implements CRUDRepository<Team> {
             },
           },
         },
-        { new: true },
+        { returnDocument: 'after' },
       );
       if (team) {
         return team.toObject();
@@ -186,7 +186,7 @@ export default class TeamRepository implements CRUDRepository<Team> {
     updateData: Partial<CreateTeamData>,
   ): Promise<Team> {
     const team = await this.model.findByIdAndUpdate(id, updateData, {
-      new: true,
+      returnDocument: 'after',
     });
     if (!team) {
       throw new TeamNotFoundError(id);

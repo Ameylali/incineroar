@@ -155,7 +155,7 @@ export default class UserRepository implements BaseRepository<User> {
       teams: [],
       trainings: [],
     });
-    const userId = createdUser.id as string;
+    const userId = createdUser.id;
     await orUndo(
       async () => {
         const training = await this.addNewTraining(userId, defaultTraining);

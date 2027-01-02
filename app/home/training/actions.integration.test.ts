@@ -238,6 +238,44 @@ describe('editing your own battle', () => {
   });
 });
 
+describe('editing your own training', () => {
+  it('links one of your teams to the training', async () => {
+    const users = new UserRepository();
+    const { id: userId } = await users.create({
+      username: 'coach',
+      password: 'a-test-password',
+    });
+    const { id: teamId } = await users.addNewTeam(userId, {
+      name: 'Sand',
+      season: 2025,
+      format: 'Regulation I',
+      description: '',
+      tags: [],
+      data: 'Tyranitar @ Smooth Rock\nAbility: Sand Stream\n- Rock Slide',
+    });
+    const [{ id: trainingId }] = await users.getTrainings(userId);
+    jest
+      .mocked(cookies)
+      .mockResolvedValue(
+        await cookieStoreFor({ id: userId, username: 'coach', role: 'user' }),
+      );
+    const formData = new FormData();
+    formData.set('id', trainingId);
+    formData.set('name', 'Sand practice');
+    formData.set('description', 'Ladder');
+    formData.set('teamId', teamId);
+
+    expect(await editTraining(initialState, formData)).toEqual({
+      success: true,
+    });
+    expect(await users.getTrainingById(userId, trainingId)).toMatchObject({
+      name: 'Sand practice',
+      description: 'Ladder',
+      team: { id: teamId, name: 'Sand' },
+    });
+  });
+});
+
 describe('importing battles', () => {
   let userId: string;
   let trainingId: string;
