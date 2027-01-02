@@ -8,6 +8,7 @@ import {
 import { SpreadHelperFactory } from '../../services/pokemon/spread-helper';
 import { combinedLine } from './CombinedDamage';
 import DamageCalculator, { prepare } from './DamageCalculator';
+import { percentText } from './DamageResults';
 import { fieldSummary } from './FieldPanel';
 import { CalcOption, CalcScenario, DamageCalculatorProps } from './types';
 
@@ -231,6 +232,101 @@ describe('DamageCalculator', () => {
     ).toBeInTheDocument();
   });
 
+  it('recalculates with the rest of the build edited', () => {
+    renderCalculator();
+    openBuilds();
+
+    choose('Your nature', 'Jolly (+Spe, −SpA)', 'jolly');
+    fireEvent.change(screen.getByLabelText('Your Atk IVs'), {
+      target: { value: '0' },
+    });
+    fireEvent.change(screen.getByLabelText('Your Atk stage'), {
+      target: { value: '1' },
+    });
+    choose('Your ability', 'Blaze', 'blaze');
+    choose('Your Tera type', 'Fire', 'fire');
+    fireEvent.click(screen.getByLabelText('Your Terastallized'));
+    choose('Your status', 'Burned');
+    fireEvent.change(screen.getByLabelText('Your HP percent'), {
+      target: { value: '50' },
+    });
+    choose('Your move 4', 'Flamethrower', 'flamethrower');
+
+    const changes: Partial<CalcPokemon> = {
+      nature: 'Jolly',
+      ivs: { atk: 0 },
+      boosts: { atk: 1 },
+      ability: 'Blaze',
+      teraType: 'Fire',
+      terastallized: true,
+      status: 'brn',
+      hpPercent: 50,
+    };
+    expect(
+      screen.getByText(
+        '· 252 HP / 252 Atk / 4 SpD · Jolly · Safety Goggles · Blaze · Tera Fire · +1 Atk · Burned · 50% HP',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        hit(INCINEROAR, FLUTTER_MANE, 'Flare Blitz', { attacker: changes })
+          .desc,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        hit(INCINEROAR, FLUTTER_MANE, 'Flamethrower', { attacker: changes })
+          .desc,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('edits the nature a sheet showed, keeping the automatic spread', () => {
+    renderCalculator({
+      options: {
+        mine: [INCINEROAR],
+        theirs: [
+          {
+            ...FLUTTER_MANE,
+            set: { ...FLUTTER_MANE.set, nature: 'Timid', natureKnown: true },
+          },
+        ],
+      },
+    });
+    expect(screen.getByText(/^· Worst case · Timid/)).toBeInTheDocument();
+    openBuilds();
+
+    choose('Their nature', 'Modest (+SpA, −Atk)', 'modest');
+
+    expect(screen.getByText(/^· Worst case · Modest/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        hit(FLUTTER_MANE, INCINEROAR, 'Moonblast', {
+          attacker: { nature: 'Modest', natureKnown: true },
+        }).desc,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says when a set has no investment', () => {
+    renderCalculator({
+      options: {
+        mine: [
+          {
+            key: 'amoonguss',
+            name: 'Amoonguss',
+            set: { species: 'Amoonguss', moves: ['Pollen Puff'] },
+          },
+        ],
+        theirs: [FLUTTER_MANE],
+      },
+    });
+    openBuilds();
+
+    expect(screen.getByText(/^· No investment/)).toBeInTheDocument();
+    expect(screen.getByText('0 of 510 EVs')).toBeInTheDocument();
+  });
+
   it('edits a preset into a custom spread', () => {
     renderCalculator();
     openBuilds();
@@ -363,6 +459,36 @@ describe('DamageCalculator', () => {
     ).toBeInTheDocument();
   });
 
+  it('plays singles, on a terrain, with field effects', () => {
+    renderCalculator();
+    fireEvent.click(screen.getByText('Field'));
+
+    fireEvent.click(screen.getByText('Singles'));
+    choose('Terrain', 'Grassy Terrain');
+    fireEvent.click(screen.getByText('Gravity'));
+
+    expect(
+      screen.getByText('· Singles · Grassy Terrain · Gravity'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        hit(
+          INCINEROAR,
+          FLUTTER_MANE,
+          'Flare Blitz',
+          {},
+          {
+            doubles: false,
+            terrain: 'Grassy',
+            gravity: true,
+            attackerSide: {},
+            defenderSide: {},
+          },
+        ).desc,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('calculates a crit when asked', () => {
     renderCalculator();
 
@@ -475,6 +601,65 @@ describe('DamageCalculator', () => {
     ).toBeInTheDocument();
   });
 
+  it('counts 15 of 16 rolls and 2HKOs in the spread helper, and closes it', () => {
+    renderCalculator();
+    fireEvent.click(screen.getByLabelText('Spread helper for Moonblast'));
+    const drawer = document.querySelector('.ant-drawer') as HTMLElement;
+
+    fireEvent.click(within(drawer).getByText('15 of 16 rolls'));
+    fireEvent.click(within(drawer).getByText('2HKO'));
+
+    const helper = SpreadHelperFactory.forStatSystem('evs');
+    const attacker = prepare(FLUTTER_MANE, service);
+    const defender = prepare(INCINEROAR, service);
+    const [survives] = helper.minToSurvive(attacker, defender, 'Moonblast', {
+      field: DOUBLES,
+      target: 'most',
+    });
+    const [kos] = helper.minToKO(attacker, defender, 'Moonblast', {
+      field: DOUBLES,
+      target: 'most',
+      hits: 2,
+    });
+    expect(
+      within(drawer).getByText(`Takes ${percentText(survives.result.percent)}`),
+    ).toBeInTheDocument();
+    expect(within(drawer).getByText(kos.result.koText)).toBeInTheDocument();
+
+    fireEvent.click(within(drawer).getByLabelText('Close'));
+    expect(screen.queryByText('Spreads for Moonblast')).toBeNull();
+  });
+
+  it('says when no spread survives, in stat points', () => {
+    renderCalculator({
+      statSystem: 'sp',
+      options: {
+        mine: [
+          {
+            key: 'hydreigon',
+            name: 'Hydreigon',
+            set: { species: 'Hydreigon' },
+          },
+        ],
+        theirs: [
+          {
+            key: 'gardevoir',
+            name: 'Gardevoir',
+            set: { species: 'Gardevoir', spread: 'auto', moves: ['Moonblast'] },
+          },
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByLabelText('Spread helper for Moonblast'));
+
+    const drawer = document.querySelector('.ant-drawer') as HTMLElement;
+    expect(
+      within(drawer).getByText('No spread survives this hit'),
+    ).toBeInTheDocument();
+    expect(within(drawer).getAllByText(/ · 0 SP$/).length).toBeGreaterThan(0);
+  });
+
   it('adds two attacks together', () => {
     renderCalculator();
     fireEvent.click(screen.getByText('Combined damage'));
@@ -504,6 +689,30 @@ describe('DamageCalculator', () => {
     );
   });
 
+  it("adds two of the rival's attacks together", () => {
+    renderCalculator();
+    fireEvent.click(screen.getByText('Combined damage'));
+
+    fireEvent.click(screen.getByText('Rival'));
+    choose('First move', 'Moonblast');
+    choose('Second attacker', 'Urshifu');
+    choose('Second move', 'Close Combat');
+
+    const combined = service.combined(
+      [
+        {
+          attacker: prepare(FLUTTER_MANE, service),
+          move: 'Moonblast',
+          options: { crit: false },
+        },
+        { attacker: prepare(URSHIFU, service), move: 'Close Combat' },
+      ],
+      prepare(INCINEROAR, service),
+      DOUBLES,
+    )!;
+    expect(screen.getByText(combined.koText)).toBeInTheDocument();
+  });
+
   it('holds the Mega Stone of the Mega the battle showed', () => {
     const charizard: CalcOption = {
       key: 'charizard',
@@ -523,6 +732,12 @@ describe('DamageCalculator', () => {
       screen.getByText(/ Charizard-Mega-Y Heat Wave vs\. /),
     ).toBeInTheDocument();
     expect(screen.getByText('Charizard → Incineroar')).toBeInTheDocument();
+
+    openBuilds();
+    fireEvent.click(screen.getByLabelText('Their Mega Evolution'));
+
+    expect(screen.queryByText(/ Charizard-Mega-Y Heat Wave vs\. /)).toBeNull();
+    expect(screen.getByText(/ Charizard Heat Wave vs\. /)).toBeInTheDocument();
   });
 });
 
@@ -557,7 +772,9 @@ describe('the lazy calculator', () => {
     const Broken = () => {
       throw new Error('ChunkLoadError');
     };
-    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
 
     render(
       <CalculatorErrorBoundary>
@@ -568,6 +785,11 @@ describe('the lazy calculator', () => {
     expect(
       screen.getByText("Couldn't load the damage calculator"),
     ).toBeInTheDocument();
-    expect(screen.getByText('Reload')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Reload'));
+    // jsdom can't navigate, and says so when the page reloads
+    expect(
+      error.mock.calls.map(([each]) => (each as Error).message),
+    ).toContainEqual(expect.stringMatching(/^Not implemented: navigation/));
   });
 });

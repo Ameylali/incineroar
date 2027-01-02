@@ -45,7 +45,12 @@ describe('knownOptions', () => {
       known({
         species: 'amoonguss',
         appeared: false,
-        sheet: { species: 'Amoonguss', item: 'Rocky Helmet', nature: 'Bold' },
+        sheet: {
+          species: 'Amoonguss',
+          item: 'Rocky Helmet',
+          nature: 'Bold',
+          level: 50,
+        },
       }),
       known({
         species: 'charizard',
@@ -100,7 +105,12 @@ describe('knownOptions', () => {
     });
     expect(charizard.set.natureKnown).toBeUndefined();
     expect(amoonguss).toMatchObject({
-      set: { nature: 'Bold', natureKnown: true, item: 'Rocky Helmet' },
+      set: {
+        nature: 'Bold',
+        natureKnown: true,
+        item: 'Rocky Helmet',
+        level: 50,
+      },
       sources: { spread: 'preset', nature: 'sheet', item: 'sheet' },
     });
     expect(amoonguss.megaForme).toBeUndefined();
@@ -181,6 +191,25 @@ describe('myOptions', () => {
       ['urshifu-rapid-strike', 'farigiraf', 'incineroar'].map(speciesKey),
     );
   });
+
+  it('skips empty slots, and keeps the Tera type and the Mega it showed', () => {
+    const options = myOptions({
+      version: [
+        {},
+        { species: 'Charizard', item: 'Charizardite Y', teraType: 'Fire' },
+      ],
+      side: {
+        pokemon: [known({ species: 'charizard', mega: 'charizard-mega-y' })],
+      },
+    });
+
+    expect(options).toHaveLength(1);
+    expect(options[0]).toMatchObject({
+      set: { species: 'Charizard', teraType: 'Fire' },
+      sources: { teraType: 'team' },
+      megaForme: 'charizard-mega-y',
+    });
+  });
 });
 
 describe('scenarioAt', () => {
@@ -254,6 +283,21 @@ describe('scenarioAt', () => {
     });
     expect(scenario?.defender).toBeUndefined();
     expect(scenario?.defenderState).toBeUndefined();
+  });
+
+  it('opens the move in the forme its ability changed it into', () => {
+    const scenario = scenarioOf(
+      [
+        '|switch|p2b: Minior|Minior-Meteor, L50|100/100',
+        '|turn|2',
+        '|-formechange|p2b: Minior|Minior||[from] ability: Shields Down',
+        '|move|p2b: Minior|Acrobatics|p1a: Zard',
+      ],
+      'Acrobatics',
+    );
+
+    expect(scenario?.attacker).toBe(speciesKey('minior-meteor'));
+    expect(scenario?.attackerState).toMatchObject({ species: 'minior' });
   });
 
   it('is only for moves', () => {

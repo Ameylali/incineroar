@@ -233,6 +233,15 @@ describe('Matchups', () => {
       expect(screen.queryByText('Incineroar vs flutter mane')).toBeNull();
     });
 
+    it('starts loading the damage view when the switch is hovered', async () => {
+      renderMatchups();
+
+      fireEvent.mouseEnter(screen.getByLabelText('Compare').parentElement!);
+      fireEvent.click(screen.getByText('Damage'));
+
+      expect(await screen.findByLabelText('Your Pokémon')).toBeInTheDocument();
+    });
+
     it('asks for Pokémon to compare with', async () => {
       renderMatchups();
       await openDamage();

@@ -42,6 +42,7 @@ const config: Config = {
     '!src/utils/jest{,-ui}.{ts,tsx}',
     // type-only modules have no runtime code to cover
     '!src/types/**',
+    '!src/components/matchups/types.ts',
     // dev-only tooling: proxy.ts blocks /dev outside local development
     '!app/dev/**',
     '!src/services/gameplay-parsing/**',
