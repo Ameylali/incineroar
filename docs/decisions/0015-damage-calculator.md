@@ -24,8 +24,8 @@ spreads or natures, and battle logs show no spreads either.
     the app's sets into the calc's Pokémon and returns each move's rolls,
     percentages, KO chance and Showdown's description.
   - `CalcNames` resolves names spelled as PokéAPI, Showdown or pastes spell
-    them. A species it doesn't know, such as Amoonguss in Champions, is
-    reported as unknown rather than guessed.
+    them. In Champions it falls back to Scarlet/Violet's data (see below). A
+    name neither knows is reported as unknown rather than guessed.
   - The calc's `desc()` throws on 0 damage, so the service checks the range
     first and reports no damage instead.
   - Megas aren't automatic in the calc: a Pokémon holding its own Mega Stone
@@ -35,6 +35,33 @@ spreads or natures, and battle logs show no spreads either.
 - `SpreadHelper` finds the least investment to survive a hit or to KO with
   one, against every roll or all but one, in steps of 4 EVs or 1 stat point,
   keeping the nature or raising the stat.
+
+### What Champions' data lacks
+
+- The calc's Champions data predates Regulation M-D: 0.12.0 has no Regieleki,
+  Latios, Heatran or Dondozo, among 32 species, and its mechanics lack
+  Transistor, Dragon's Maw and Choice Band/Specs, among others. The calc's
+  repository adds them, but no release has them yet. Gen 9's data has all of
+  them.
+- When a calc's species, item, ability or move is missing from Champions'
+  data but in Scarlet/Violet's, that calc uses Scarlet/Violet's data and rules
+  (`DamageService.fromScarletViolet`), with the same stats:
+  - stat points become EVs as `8 × points − 4` (0 stays 0), at level 50 with
+    31 IVs, which gives the same stats as stat points;
+  - a move Champions' data has keeps its Champions base power and flags;
+  - the description turns the EVs back into stat points;
+  - no Tera, which Champions doesn't have.
+- Over 8,320 calcs between Pokémon both generations know, these rules gave
+  the same ranges as Champions' in 97%. The rest were moves Champions' rules
+  zero, such as Hyper Drill. Champions' rules would instead ignore what they
+  don't know: Regieleki's Transistor Thunderbolt would be about a quarter too
+  low.
+- Such a result, a panel with such a Pokémon, and a Matchups row that used
+  them are tagged "Scarlet/Violet rules", naming what is missing.
+- The Champions catalog lists Scarlet/Violet's species as well, so any
+  Pokémon can be calced, including ones Champions doesn't have.
+- Bumping `@smogon/calc` to a release with Champions M-D, which needs
+  approval as a dependency change, makes this fallback rarely apply.
 
 ### Loading
 
@@ -136,3 +163,5 @@ spreads or natures, and battle logs show no spreads either.
 - The rival's real spread is unknown, so the calculator shows the worst case
   by default, and the user can pick another preset or type one in.
 - Common builds have no spreads, because tournament sheets don't publish them.
+- A Champions calc that uses Scarlet/Violet's rules skips Champions-only
+  mechanics, and says so.

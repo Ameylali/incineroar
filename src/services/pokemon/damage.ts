@@ -12,7 +12,7 @@ import {
 import { StatSystem } from '@/src/types/api';
 import { capitalize, toId } from '@/src/utils/string';
 
-import { CalcNames, CalcNamesFactory } from './calc-names';
+import { CalcGeneration, CalcNames, CalcNamesFactory } from './calc-names';
 import {
   NATURE_NAMES,
   natureEffect,
@@ -123,6 +123,11 @@ export interface DamageResult {
   desc: string;
   /** No damage: a status move, or an immunity */
   zero: boolean;
+  /**
+   * What Champions' data doesn't have yet, so the calculation used Scarlet
+   * and Violet's data and rules, with the same stats
+   */
+  fromScarletViolet?: string[];
 }
 
 export interface CombinedAttack {
@@ -181,6 +186,18 @@ const natureFor = (raised: StatID, lowered: StatID) =>
     return effect?.raised === raised && effect.lowered === lowered;
   });
 
+/** The EVs that give a stat point's stat at level 50, with 31 IVs */
+const evsForStatPoints = (points: number) => Math.max(0, points * 8 - 4);
+
+/** Its description gives the stat points that Scarlet/Violet's EVs stand for */
+const describeStatPoints = ({ rawDesc }: Result) => {
+  for (const key of ['HPEVs', 'attackEVs', 'defenseEVs'] as const) {
+    rawDesc[key] = rawDesc[key]?.replace(/^\d+/, (evs) =>
+      String(evs === '0' ? 0 : (Number(evs) + 4) / 8),
+    );
+  }
+};
+
 const percentOf = (damage: number, maxHP: number) =>
   Math.floor((damage * 1000) / maxHP) / 10;
 
@@ -224,10 +241,24 @@ export class DamageService {
     };
   }
 
+  /** Its generation's data, then its fallback's */
+  protected get gens(): CalcGeneration[] {
+    return this.names.fallback
+      ? [this.gen, this.names.fallback.gen]
+      : [this.gen];
+  }
+
+  /** The generation whose data has the species: Scarlet/Violet's when Champions' lacks it */
+  protected genOfSpecies(name: string): CalcGeneration {
+    return this.names.owns('species', name) || !this.names.fallback
+      ? this.gen
+      : this.names.fallback.gen;
+  }
+
   baseStats(species: string): BaseStats | undefined {
     const name = this.names.species(species);
     return name
-      ? { ...this.gen.species.get(toID(name))!.baseStats }
+      ? { ...this.genOfSpecies(name).species.get(toID(name))!.baseStats }
       : undefined;
   }
 
@@ -242,7 +273,11 @@ export class DamageService {
     const species = this.names.species(set.species);
     const item = this.names.item(set.item);
     if (!species || !item) return undefined;
-    const forme = Pokemon.getForme(this.gen, species, item as never);
+    const forme = Pokemon.getForme(
+      this.genOfSpecies(species),
+      species,
+      item as never,
+    );
     return forme !== species ? forme : undefined;
   }
 
@@ -251,24 +286,74 @@ export class DamageService {
     const base = this.names.species(species);
     const mega = this.names.species(forme);
     if (!base || !mega) return undefined;
-    for (const item of this.gen.items) {
-      if (item.megaStone?.[base as never] === mega) return item.name;
+    for (const gen of this.gens) {
+      for (const item of gen.items) {
+        if (item.megaStone?.[base as never] === mega) return item.name;
+      }
     }
     return undefined;
   }
 
+  /** Champions' names, and the Scarlet/Violet ones its data lacks */
   get catalog(): CalcCatalog {
-    const names = (list: Iterable<{ name: string }>) =>
-      [...list].map(({ name }) => name).sort((a, b) => a.localeCompare(b));
+    const names = (list: (gen: CalcGeneration) => Iterable<{ name: string }>) =>
+      [
+        ...new Set(
+          this.gens.flatMap((gen) => [...list(gen)].map(({ name }) => name)),
+        ),
+      ].sort((a, b) => a.localeCompare(b));
     this.cachedCatalog ??= {
-      species: names(this.gen.species),
-      moves: names(this.gen.moves),
-      items: names(this.gen.items),
-      abilities: names(this.gen.abilities),
+      species: names((gen) => gen.species),
+      moves: names((gen) => gen.moves),
+      items: names((gen) => gen.items),
+      abilities: names((gen) => gen.abilities),
       // ??? is the typeless type
-      types: names(this.gen.types).filter((type) => type !== '???'),
+      types: names((gen) => gen.types).filter((type) => type !== '???'),
     };
     return this.cachedCatalog;
+  }
+
+  /**
+   * What Champions' data lacks and Scarlet/Violet's has, in these sets and
+   * moves. Its calculations run with Scarlet/Violet's rules, which know them.
+   */
+  fromScarletViolet(sets: CalcPokemon[], moves: string[] = []): string[] {
+    if (!this.names.fallback) return [];
+    const missing = new Set<string>();
+    const check = (
+      kind: 'species' | 'moves' | 'items' | 'abilities',
+      name?: string,
+    ) => {
+      if (name && !this.names.owns(kind, name)) missing.add(name);
+    };
+    for (const set of sets) {
+      const mega = set.mega ? this.megaForme(set) : undefined;
+      check('species', mega ?? this.names.species(set.species));
+      check('items', this.names.item(set.item));
+      if (!mega) check('abilities', this.names.ability(set.ability));
+    }
+    for (const move of moves) check('moves', this.names.move(move));
+    return [...missing];
+  }
+
+  /** The rules to calculate with: Champions', unless its data lacks part of it */
+  protected rulesFor(missing: string[]): CalcGeneration {
+    return missing.length && this.names.fallback
+      ? this.names.fallback.gen
+      : this.gen;
+  }
+
+  /** On Scarlet/Violet's rules, a move keeps Champions' data where it has it */
+  protected calcMove(
+    gen: CalcGeneration,
+    name: string,
+    options: ConstructorParameters<typeof Move>[2] = {},
+  ) {
+    const own = gen === this.gen ? undefined : this.gen.moves.get(toID(name));
+    return new Move(gen, name, {
+      ...options,
+      ...(own && { overrides: own as never }),
+    });
   }
 
   moveCategory(move: string): MoveCategory | undefined {
@@ -287,7 +372,10 @@ export class DamageService {
     | undefined {
     const name = this.names.move(move);
     if (!name) return undefined;
-    const calcMove = new Move(this.gen, name);
+    const calcMove = this.calcMove(
+      this.rulesFor(this.fromScarletViolet([], [name])),
+      name,
+    );
     const special = calcMove.category === 'Special';
     return {
       category: calcMove.category as MoveCategory,
@@ -346,11 +434,15 @@ export class DamageService {
     return this.presetSpread(preset, set);
   }
 
-  /** The calculator's Pokémon, undefined for a species it doesn't know */
+  /**
+   * The calculator's Pokémon, undefined for a species it doesn't know. It
+   * follows Champions' rules unless the rules are Scarlet/Violet's
+   */
   pokemon(
     set: CalcPokemon,
     role: Role = 'attacker',
     category: MoveCategory = 'Physical',
+    gen: CalcGeneration = this.rulesFor(this.fromScarletViolet([set])),
   ): Pokemon | undefined {
     const name = this.names.species(set.species);
     if (!name) return undefined;
@@ -360,13 +452,20 @@ export class DamageService {
       role,
       category,
     );
-    const pokemon = new Pokemon(this.gen, mega ?? name, {
+    // Scarlet/Violet's rules read EVs, which give the same stats
+    const points = this.statSystem === 'sp' && gen !== this.gen;
+    const spread = this.fill(evs, 0);
+    const pokemon = new Pokemon(gen, mega ?? name, {
       level: Math.min(set.level ?? 50, 50),
       nature: this.names.nature(nature),
       // a Mega has its own ability
       ability: mega ? undefined : this.names.ability(set.ability),
       item: this.names.item(set.item),
-      evs: this.fill(evs, 0),
+      evs: points
+        ? (Object.fromEntries(
+            STATS.map((stat) => [stat, evsForStatPoints(spread[stat])]),
+          ) as StatsTable)
+        : spread,
       ...(this.statSystem === 'evs' && { ivs: this.fill(set.ivs, 31) }),
       teraType:
         this.hasTera && set.terastallized && set.teraType
@@ -395,21 +494,19 @@ export class DamageService {
   ): DamageResult | undefined {
     const name = this.names.move(moveName);
     if (!name) return undefined;
-    const move = new Move(this.gen, name, {
+    const missing = this.fromScarletViolet([attackerSet, defenderSet], [name]);
+    const gen = this.rulesFor(missing);
+    const move = this.calcMove(gen, name, {
       isCrit: options.crit,
       hits: options.hits,
     });
     const category = move.category as MoveCategory;
-    const attacker = this.pokemon(attackerSet, 'attacker', category);
-    const defender = this.pokemon(defenderSet, 'defender', category);
+    const attacker = this.pokemon(attackerSet, 'attacker', category, gen);
+    const defender = this.pokemon(defenderSet, 'defender', category, gen);
     if (!attacker || !defender) return undefined;
-    const result = calculate(
-      this.gen,
-      attacker,
-      defender,
-      move,
-      this.field(field),
-    );
+    const result = calculate(gen, attacker, defender, move, this.field(field));
+    if (this.statSystem === 'sp' && gen !== this.gen)
+      describeStatPoints(result);
     const range = result.range();
     const maxHP = defender.maxHP();
     const zero = range[1] === 0;
@@ -428,6 +525,7 @@ export class DamageService {
         ? `${attacker.name} ${name} vs. ${defender.name}: no damage`
         : result.desc(),
       zero,
+      ...(missing.length && { fromScarletViolet: missing }),
     };
   }
 

@@ -391,7 +391,9 @@ describe('DamageService', () => {
     const { catalog } = champions;
 
     expect(catalog.species).toContain('Charizard-Mega-Y');
-    expect(catalog.species).not.toContain('Amoonguss');
+    // Scarlet/Violet's, which Champions' data lacks
+    expect(catalog.species).toContain('Amoonguss');
+    expect(new Set(catalog.species).size).toBe(catalog.species.length);
     expect(catalog.moves).toContain('Fake Out');
     expect(catalog.items).toContain('Sitrus Berry');
     expect(catalog.abilities).toContain('Intimidate');
@@ -401,6 +403,101 @@ describe('DamageService', () => {
       [...catalog.moves].sort((a, b) => a.localeCompare(b)),
     );
     expect(champions.catalog).toBe(catalog);
+  });
+
+  describe("what Champions' data lacks", () => {
+    const regieleki: CalcPokemon = {
+      species: 'regieleki',
+      nature: 'Timid',
+      ability: 'Transistor',
+      evs: { hp: 2, spa: 32, spe: 32 },
+    };
+    const bulkyIncineroar: CalcPokemon = {
+      species: 'incineroar',
+      nature: 'Careful',
+      evs: { hp: 32, spd: 32 },
+    };
+    // the EVs that give the same stats
+    const asEvs = (set: CalcPokemon, evs: CalcPokemon['evs']) => ({
+      ...set,
+      evs,
+    });
+
+    it("calculates with Scarlet/Violet's rules and the same stats", () => {
+      const result = champions.calculate(
+        regieleki,
+        bulkyIncineroar,
+        'Thunderbolt',
+      );
+      const sameStats = gen9.calculate(
+        asEvs(regieleki, { hp: 12, spa: 252, spe: 252 }),
+        asEvs(bulkyIncineroar, { hp: 252, spd: 252 }),
+        'Thunderbolt',
+      );
+
+      // Transistor, which Champions' rules don't know yet
+      expect(result?.range).toEqual([66, 78]);
+      expect(result?.range).toEqual(sameStats?.range);
+      expect(result?.fromScarletViolet).toEqual(['Regieleki', 'Transistor']);
+      expect(result?.desc).toBe(
+        '32 SpA Transistor Regieleki Thunderbolt vs. 32 HP / 32+ SpD Incineroar: 66-78 (32.6 - 38.6%) -- 97.9% chance to 3HKO',
+      );
+      expect(sameStats?.fromScarletViolet).toBeUndefined();
+      expect(champions.statsOf(regieleki)).toEqual({
+        hp: 157,
+        atk: 108,
+        def: 70,
+        spa: 152,
+        spd: 70,
+        spe: 277,
+      });
+    });
+
+    it("keeps Champions' rules when its data has everything", () => {
+      const result = champions.calculate(
+        bulkyIncineroar,
+        { species: 'garchomp' },
+        'Flare Blitz',
+      );
+
+      expect(result?.range).toBeDefined();
+      expect(result?.fromScarletViolet).toBeUndefined();
+    });
+
+    it("keeps Champions' data for a move it has", () => {
+      const attacker = { species: 'incineroar', nature: 'Modest' };
+
+      // Apple Acid has 90 power in Champions, 80 in Scarlet/Violet
+      expect(
+        champions.calculate(
+          { ...attacker, evs: { spa: 32 } },
+          regieleki,
+          'Apple Acid',
+        )?.range,
+      ).toEqual([71, 84]);
+      expect(
+        gen9.calculate(
+          { ...attacker, evs: { spa: 252 } },
+          asEvs(regieleki, { hp: 12, spa: 252, spe: 252 }),
+          'Apple Acid',
+        )?.range,
+      ).toEqual([62, 74]);
+    });
+
+    it('names what it lacks, and Mega Evolves with it', () => {
+      expect(
+        champions.fromScarletViolet(
+          [{ species: 'incineroar', item: 'Choice Specs' }],
+          ['Thunder Cage', 'Flare Blitz'],
+        ),
+      ).toEqual(['Choice Specs', 'Thunder Cage']);
+      expect(champions.moveStats('Thunder Cage')?.category).toBe('Special');
+      expect(
+        champions.megaForme({ species: 'heatran', item: 'Heatranite' }),
+      ).toBe('Heatran-Mega');
+      expect(champions.megaStone('heatran', 'Heatran-Mega')).toBe('Heatranite');
+      expect(gen9.fromScarletViolet([regieleki])).toEqual([]);
+    });
   });
 
   it('builds one service per stat system', () => {

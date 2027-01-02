@@ -25,6 +25,7 @@ import { natureLabel, STAT_NAMES } from '@/src/utils/stat-labels';
 import { toId } from '@/src/utils/string';
 
 import PokemonSprite from '../PokemonSprite';
+import { scarletVioletNote } from './DamageResults';
 import {
   BuildPart,
   CalcOption,
@@ -304,6 +305,7 @@ const PokemonPanel = ({
   };
   const mega = service.megaForme(set);
   const moves = [0, 1, 2, 3].map((slot) => set.moves?.[slot]);
+  const lacking = service.fromScarletViolet([set]);
 
   const editor = (
     <Flex vertical gap="small">
@@ -564,6 +566,9 @@ const PokemonPanel = ({
     <Card size="small" title={header} extra={reset}>
       <Flex vertical gap="small">
         {option?.note && <Text type="secondary">{option.note}</Text>}
+        {lacking.length > 0 && (
+          <Alert type="info" showIcon message={scarletVioletNote(lacking)} />
+        )}
         <Collapse
           ghost
           size="small"

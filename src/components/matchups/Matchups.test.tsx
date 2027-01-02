@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import { PokemonSet } from '../../services/pokemon';
-import { CommonSet } from '../../types/api';
+import { CommonSet, StatSystem } from '../../types/api';
 import { GET_COMMON_SETS, GET_FORMAT_USAGE } from '../../types/endpoints';
 import Matchups from './Matchups';
 
@@ -121,13 +121,13 @@ const names = (container: HTMLElement) =>
     (row) => row.querySelector('strong')?.textContent,
   );
 
-const renderMatchups = (team = TEAM) =>
+const renderMatchups = (team = TEAM, statSystem: StatSystem = 'evs') =>
   render(
     <Matchups
       teamId="team-1"
       paste=""
       team={team}
-      statSystem="evs"
+      statSystem={statSystem}
       format="reg m-d"
     />,
   );
@@ -302,6 +302,32 @@ describe('Matchups', () => {
       expect(rows(container)).toHaveLength(10);
       fireEvent.click(screen.getByTitle('2'));
       expect(rows(container)).toHaveLength(2);
+    });
+
+    it("marks what it calculates with Scarlet/Violet's rules in Champions", async () => {
+      const { container } = renderMatchups(
+        [
+          {
+            species: 'Incineroar',
+            nature: 'Adamant',
+            evs: { hp: 32, atk: 32, def: 0, spa: 0, spd: 2, spe: 0 },
+            moves: ['Flare Blitz'],
+          },
+        ],
+        'sp',
+      );
+      await openDamage();
+      addTop();
+
+      // Amoonguss isn't in the calculator's Champions data
+      const amoonguss = rows(container).find((row) =>
+        row?.startsWith('amoonguss'),
+      );
+      expect(amoonguss).toContain('Scarlet/Violet rules');
+      expect(amoonguss).toContain('You hit: Flare Blitz');
+      expect(
+        rows(container).find((row) => row?.startsWith('fakemon')),
+      ).toContain("The calculator doesn't know this Pokémon");
     });
 
     it('starts loading the damage view when its tab is hovered', async () => {

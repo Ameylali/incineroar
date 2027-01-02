@@ -38,6 +38,7 @@ import { speciesKey } from '../../utils/battle-knowledge';
 import { isDoublesFormat } from '../../utils/battle-state';
 import { battleForm, toPokeApiName } from '../../utils/pokeapi-names';
 import DamageCalculator, { prepare } from '../damage/DamageCalculator';
+import { ScarletVioletTag } from '../damage/DamageResults';
 import { knownOptions, teamOptions } from '../damage/options';
 import { CalcOption } from '../damage/types';
 import PokemonSprite from '../PokemonSprite';
@@ -514,6 +515,14 @@ const DamageMatchups = ({
                       {rival.usage !== undefined && (
                         <Tag>{`${percent(rival.usage)} of teams`}</Tag>
                       )}
+                      <ScarletVioletTag
+                        names={[
+                          ...new Set([
+                            ...(matchup?.mine?.fromScarletViolet ?? []),
+                            ...(matchup?.theirs?.fromScarletViolet ?? []),
+                          ]),
+                        ]}
+                      />
                     </Flex>
                     {unknown ? (
                       <Text type="secondary">

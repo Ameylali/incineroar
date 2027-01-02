@@ -33,6 +33,23 @@ export const HpBar = ({ percent }: { percent: [number, number] }) => {
 export const percentText = ([low, high]: [number, number]) =>
   `${low} – ${high}%`;
 
+const andList = (names: string[]) =>
+  names.length > 1
+    ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+    : names[0];
+
+/** Why a calculation used Scarlet/Violet's rules */
+export const scarletVioletNote = (names: string[]) =>
+  `The calculator's Champions data doesn't have ${andList(names)} yet, so it uses Scarlet/Violet's data and rules, with the same stats`;
+
+/** Marks a calculation that used Scarlet/Violet's rules */
+export const ScarletVioletTag = ({ names }: { names?: string[] }) =>
+  names?.length ? (
+    <Tag bordered={false} title={scarletVioletNote(names)}>
+      Scarlet/Violet rules
+    </Tag>
+  ) : null;
+
 export interface MoveResult {
   move: string;
   /** Undefined when the calculator doesn't know the move */
@@ -79,6 +96,7 @@ const ResultRow = ({
           <Flex gap={4} align="center" wrap>
             <Text strong>{name}</Text>
             {result && <Tag bordered={false}>{result.category}</Tag>}
+            <ScarletVioletTag names={result?.fromScarletViolet} />
             {highlighted && <Tag color="gold">This move</Tag>}
           </Flex>
           {result && !result.zero && (

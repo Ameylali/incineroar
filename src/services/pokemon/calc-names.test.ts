@@ -31,11 +31,24 @@ describe('CalcNames', () => {
     expect(gen9.species(name)).toBe(species);
   });
 
-  it('knows only the Champions roster in generation 0', () => {
+  it('takes what the Champions roster lacks from Scarlet/Violet', () => {
     expect(champions.species('dragonite-mega')).toBe('Dragonite-Mega');
-    expect(champions.species('incineroar')).toBe('Incineroar');
-    expect(champions.species('amoonguss')).toBeUndefined();
-    expect(gen9.species('amoonguss')).toBe('Amoonguss');
+    expect(champions.owns('species', 'Dragonite-Mega')).toBe(true);
+    // Regulation M-D's, which the calculator's Champions data predates
+    expect(champions.species('regieleki')).toBe('Regieleki');
+    expect(champions.owns('species', 'Regieleki')).toBe(false);
+    expect(champions.move('thunder-cage')).toBe('Thunder Cage');
+    expect(champions.ability('transistor')).toBe('Transistor');
+    expect(champions.item('choice-specs')).toBe('Choice Specs');
+    expect(champions.species('not-a-pokemon')).toBeUndefined();
+    expect(gen9.fallback).toBeUndefined();
+  });
+
+  it("prefers Scarlet/Violet's forme to the Champions species it starts with", () => {
+    expect(champions.species('tatsugiri-curly-mega')).toBe(
+      'Tatsugiri-Curly-Mega',
+    );
+    expect(champions.species('tatsugiri')).toBe('Tatsugiri');
   });
 
   it('leaves unknown or missing species undefined', () => {

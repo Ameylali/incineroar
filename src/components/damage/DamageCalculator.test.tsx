@@ -570,6 +570,45 @@ describe('DamageCalculator', () => {
     ).toBeInTheDocument();
   });
 
+  it("uses Scarlet/Violet's rules for what Champions' data lacks", () => {
+    renderCalculator({
+      statSystem: 'sp',
+      options: {
+        mine: [
+          {
+            key: 'incineroar',
+            name: 'Incineroar',
+            set: {
+              species: 'Incineroar',
+              nature: 'Careful',
+              evs: { hp: 32, spd: 32 },
+              moves: ['Flare Blitz'],
+            },
+          },
+        ],
+        theirs: [
+          {
+            key: 'regieleki',
+            name: 'Regieleki',
+            set: {
+              species: 'Regieleki',
+              spread: 'auto',
+              moves: ['Thunderbolt', 'Electroweb'],
+            },
+          },
+        ],
+      },
+    });
+
+    const note =
+      "The calculator's Champions data doesn't have Regieleki yet, so it uses Scarlet/Violet's data and rules, with the same stats";
+    expect(screen.getByText(note)).toBeInTheDocument();
+    // Flare Blitz, and both of its moves
+    expect(screen.getAllByTitle(note)).toHaveLength(3);
+    expect(screen.getAllByText('Scarlet/Violet rules')).toHaveLength(3);
+    expect(screen.queryByText(/doesn't know/)).not.toBeInTheDocument();
+  });
+
   it('starts empty when it knows no Pokémon', () => {
     renderCalculator({ options: { mine: [], theirs: [] } });
 
