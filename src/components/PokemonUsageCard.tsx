@@ -4,12 +4,13 @@ import Text from 'antd/es/typography/Text';
 
 import { PokemonSet } from '@/src/services/pokemon';
 
-import { EvUsage, PokemonAnalytics, Usage } from '../types/api';
+import { EvUsage, PokemonAnalytics, StatSystem, Usage } from '../types/api';
 import PokemonSprite from './PokemonSprite';
 import TypeBadge from './TypeBadge';
 
 interface PokemonUsageCardProps {
   pokemon: PokemonAnalytics;
+  statSystem?: StatSystem;
 }
 
 const EvsUsage = ({ usages }: { usages: EvUsage[] }) => {
@@ -44,7 +45,7 @@ const PropertyUsage = ({
     | keyof PokemonSet['evs'];
   usages: Usage<number | string>[];
 }) => {
-  const values = usages
+  const values = [...usages]
     .sort((a, b) => b.percentage - a.percentage)
     .map(({ value, percentage }, index) => {
       return (
@@ -65,8 +66,15 @@ const PropertyUsage = ({
   return <List>{values}</List>;
 };
 
-const PokemonUsageCard = ({ pokemon }: PokemonUsageCardProps) => {
-  const properties = ['items', 'teraTypes', 'moves'] as const;
+const PokemonUsageCard = ({
+  pokemon,
+  statSystem = 'evs',
+}: PokemonUsageCardProps) => {
+  // Pokémon Champions has no Terastallization
+  const properties =
+    statSystem === 'sp'
+      ? (['items', 'moves'] as const)
+      : (['items', 'teraTypes', 'moves'] as const);
   const bottomCollapseItems = properties.map((key) => ({
     key,
     label: key,
@@ -108,7 +116,7 @@ const PokemonUsageCard = ({ pokemon }: PokemonUsageCardProps) => {
         items={[
           {
             key: 'evs',
-            label: 'Evs',
+            label: statSystem === 'sp' ? 'SP' : 'Evs',
             children: <EvsUsage usages={pokemon.evs} />,
           },
         ]}

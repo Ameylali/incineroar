@@ -9,9 +9,23 @@ import {
   PositionLetter,
   Protocol,
 } from '@pkmn/protocol';
+import { type PokemonSet, Teams } from '@pkmn/sets';
 
-import { Action, Battle, CreateBattleData, Turn } from '@/src/types/api';
+import {
+  MAX_BATTLE_FORMAT_LENGTH,
+  MAX_TEAM_SHEET_MEMBERS,
+  MAX_TEAM_SHEET_MOVES,
+} from '@/src/constants/training-limits';
+import {
+  Action,
+  Battle,
+  CreateBattleData,
+  TeamSheetMember,
+  TeamSheets,
+  Turn,
+} from '@/src/types/api';
 import { BattleDataSource } from '@/src/types/form';
+import { normalizeSpeciesName, toId } from '@/src/utils/string';
 
 interface ActionWithContext extends Action {
   flags?: {
@@ -28,6 +42,17 @@ export type ParserType = BattleDataSource;
 export interface BattleParser<T> {
   parserType: ParserType;
   parse(battle: BattleMetadata, rawData: T): CreateBattleData;
+}
+
+/**
+ * Canonical names for those open team sheets pack without punctuation, which
+ * unpack as "Uturn" or "Will O Wisp". The calculator's names are, on the
+ * server: its data is too big for the browser.
+ */
+export interface SetNames {
+  move(name?: string): string | undefined;
+  item(name?: string): string | undefined;
+  ability(name?: string): string | undefined;
 }
 
 export const ActionKeyWords = {
@@ -55,6 +80,16 @@ export const ActionKeyWords = {
   ABILITY_CHANGED: 'ability changed',
   HEAL: 'heal',
   ACTIVATED: 'activated',
+  ITEM: 'item',
+  DYNAMAX: 'dynamaxed',
+  GIGANTAMAX: 'gigantamaxed',
+  BURST: 'ultra burst',
+  TRANSFORMED: 'transformed',
+  SUPPRESSED: 'suppressed',
+  INVERTED: 'inverted',
+  SWAPPED: 'swapped',
+  CLEARED: 'cleared',
+  COPIED: 'copied',
   UNKNOWN: 'unknown',
 };
 
@@ -73,7 +108,13 @@ interface SSPPContext {
   pokemonInPositionMap: {
     [position in Side]: { [position in PositionLetter]?: string };
   };
+  /** Team preview's species, and their ids as the log spells them */
+  preview: { [side in SheetSide]: { id: string; member: TeamSheetMember }[] };
+  openTeamSheets: { [side in SheetSide]?: TeamSheetMember[] };
+  format?: string;
 }
+
+type SheetSide = keyof TeamSheets;
 
 type CommandHandler = (
   lineData: (string | undefined)[],
@@ -97,7 +138,38 @@ export class ShowdownSimProtocolParser
 {
   parserType = 'showdown-sim-protocol' as const;
 
+  constructor(protected names?: SetNames) {}
+
   protected commandHandlers: Record<string, CommandHandler> = {
+    tier: (lineData, ctx) => {
+      const format = lineData[1]?.trim();
+      if (format && format.length <= MAX_BATTLE_FORMAT_LENGTH) {
+        ctx.format = format;
+      }
+    },
+    poke: (lineData, ctx) => {
+      const { args } = this.parseLineData<'|poke|'>(lineData);
+      const [_, rawSide, details] = args;
+      const side = this.sheetSide(rawSide, ctx);
+      if (!side || !details) return;
+      const { speciesForme, level } = Protocol.parseDetails(
+        '',
+        '' as PokemonIdent,
+        details,
+      );
+      ctx.preview[side].push({
+        id: toId(speciesForme),
+        member: { species: normalizeSpeciesName(speciesForme), level },
+      });
+    },
+    showteam: (lineData, ctx) => {
+      // the packed team has | in it
+      const [_, rawSide, ...packed] = lineData;
+      const side = this.sheetSide(rawSide, ctx);
+      const team = Teams.unpackTeam(packed.join('|'));
+      if (!side || !team) return;
+      ctx.openTeamSheets[side] = team.team.map((set) => this.sheetMember(set));
+    },
     turn: (lineData, ctx) => {
       const { args } = this.parseLineData<'|turn|'>(lineData);
       const [_, rawTurnIndex] = args;
@@ -217,7 +289,9 @@ export class ShowdownSimProtocolParser
           player,
           type,
           name: name ?? `changed its ${ActionKeyWords.FORME} to`,
-          targets: [species ?? ActionKeyWords.UNKNOWN],
+          targets: [
+            species ? normalizeSpeciesName(species) : ActionKeyWords.UNKNOWN,
+          ],
           user: pokemon ?? ActionKeyWords.UNKNOWN,
         },
         ctx,
@@ -274,13 +348,15 @@ export class ShowdownSimProtocolParser
       const { args } = this.parseLineData<'|-fail|'>(lineData);
       const [_, rawPokemon, action] = args;
       const { taggedPokemon: target } = this.parsePokemon(rawPokemon, ctx);
-      const { user = ActionKeyWords.UNKNOWN } = ctx.currActions.at(-1) ?? {};
+      const { user = ActionKeyWords.UNKNOWN, player } =
+        ctx.currActions.at(-1) ?? {};
       this.pushAction(
         {
           type: 'effect',
           name: `${ActionKeyWords.FAILED} to ${action} against`,
           targets: [target ?? ActionKeyWords.UNKNOWN],
           user,
+          player,
         },
         ctx,
       );
@@ -525,7 +601,7 @@ export class ShowdownSimProtocolParser
         {
           type,
           name: (fromName ? `${fromName} caused ` : '') + ActionKeyWords.HEAL,
-          targets: fromName ? [taggedPokemon ?? ActionKeyWords.UNKNOWN] : [],
+          targets: [taggedPokemon ?? ActionKeyWords.UNKNOWN],
           user: ofPokemon ?? '',
         },
         ctx,
@@ -549,6 +625,239 @@ export class ShowdownSimProtocolParser
       this.registerFormeChange('|-mega|', ActionKeyWords.MEGA, lineData, ctx, {
         shouldIncludePlayer: true,
       }),
+    '-burst': (lineData, ctx) =>
+      this.registerFormeChange(
+        '|-burst|',
+        `${ActionKeyWords.BURST} into`,
+        lineData,
+        ctx,
+        { shouldIncludePlayer: true },
+      ),
+    '-zbroken': (lineData, ctx) => {
+      const { args } = this.parseLineData<'|-zbroken|'>(lineData);
+      const [_, rawPokemon] = args;
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      this.pushAction(
+        {
+          type: 'effect',
+          name: `${ActionKeyWords.FAILED} to fully protect itself`,
+          targets: [],
+          user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+        },
+        ctx,
+      );
+    },
+    '-cureteam': (lineData, ctx) => {
+      const { args, kwArgs } = this.parseLineData<'|-cureteam|'>(lineData);
+      const [_, rawPokemon] = args;
+      const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      this.pushAction(
+        {
+          type,
+          name: `${ActionKeyWords.CURED} the team` + this.dueTo(from?.fromName),
+          targets: [],
+          user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+        },
+        ctx,
+      );
+    },
+    '-item': (lineData, ctx) => {
+      const { args, kwArgs } = this.parseLineData<'|-item|'>(lineData);
+      const [_, rawPokemon, rawItem] = args;
+      const item = rawItem || ActionKeyWords.UNKNOWN;
+      const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+      const fromName = from?.fromName;
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      const { taggedPokemon: ofPokemon } = this.parsePokemon(kwArgs.of, ctx);
+      const holder = taggedPokemon ?? ActionKeyWords.UNKNOWN;
+      if (kwArgs.identify) {
+        // Frisk and the like: [of] found out what the holder carries
+        this.pushAction(
+          {
+            type,
+            name: `${fromName ?? ActionKeyWords.UNKNOWN} revealed ${ActionKeyWords.ITEM} ${item} of`,
+            targets: [holder],
+            user: ofPokemon ?? '',
+          },
+          ctx,
+        );
+        return;
+      }
+      if (ofPokemon) {
+        // Thief, Magician, Pickpocket: taken from [of]
+        this.pushAction(
+          {
+            type,
+            name: `${fromName ?? ActionKeyWords.UNKNOWN} got ${ActionKeyWords.ITEM} ${item} from`,
+            targets: [ofPokemon],
+            user: holder,
+          },
+          ctx,
+        );
+        return;
+      }
+      this.pushAction(
+        {
+          type,
+          name: fromName
+            ? `got ${ActionKeyWords.ITEM} ${item}` + this.dueTo(fromName)
+            : // Air Balloon announces itself on switch-in
+              `revealed ${ActionKeyWords.ITEM} ${item}`,
+          targets: [],
+          user: holder,
+        },
+        ctx,
+      );
+    },
+    '-enditem': (lineData, ctx) => {
+      const { args, kwArgs } = this.parseLineData<'|-enditem|'>(lineData);
+      // the item changed hands, and the -item line that follows says so
+      if (kwArgs.silent) return;
+      const [_, rawPokemon, rawItem] = args;
+      const item = rawItem || ActionKeyWords.UNKNOWN;
+      const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+      // Bug Bite and Pluck come as [from] stealeat|[move] MOVE
+      const source = kwArgs.move ?? from?.fromName;
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      const { taggedPokemon: ofPokemon } = this.parsePokemon(kwArgs.of, ctx);
+      const holder = taggedPokemon ?? ActionKeyWords.UNKNOWN;
+      if (ofPokemon) {
+        this.pushAction(
+          {
+            type,
+            name: `${source ?? ActionKeyWords.UNKNOWN} removed ${ActionKeyWords.ITEM} ${item} from`,
+            targets: [holder],
+            user: ofPokemon,
+          },
+          ctx,
+        );
+        return;
+      }
+      const verb = kwArgs.eat || kwArgs.weaken ? 'ate' : 'lost';
+      this.pushAction(
+        {
+          type,
+          name: `${verb} ${ActionKeyWords.ITEM} ${item}` + this.dueTo(source),
+          targets: [],
+          user: holder,
+        },
+        ctx,
+      );
+    },
+    '-endability': (lineData, ctx) => {
+      const { args, kwArgs } = this.parseLineData<'|-endability|'>(lineData);
+      const [_, rawPokemon, ability] = args;
+      const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      this.pushAction(
+        {
+          type,
+          name:
+            (ability && ability !== 'none' ? `${ability} ` : '') +
+            `ability ${ActionKeyWords.SUPPRESSED}` +
+            this.dueTo(from?.fromName),
+          targets: [],
+          user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+        },
+        ctx,
+      );
+    },
+    '-transform': (lineData, ctx) => {
+      const { args, kwArgs } = this.parseLineData<'|-transform|'>(lineData);
+      const [_, rawPokemon, rawTarget] = args;
+      const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+      const fromName = from?.fromName;
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      const { taggedPokemon: target } = this.parsePokemon(rawTarget, ctx);
+      this.pushAction(
+        {
+          type,
+          name:
+            (fromName ? `${fromName} ` : '') +
+            `${ActionKeyWords.TRANSFORMED} into`,
+          targets: [target ?? ActionKeyWords.UNKNOWN],
+          user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+        },
+        ctx,
+      );
+    },
+    '-invertboost': (lineData, ctx) =>
+      this.boostReset(
+        '|-invertboost|',
+        `boosts ${ActionKeyWords.INVERTED}`,
+        lineData,
+        ctx,
+      ),
+    '-clearboost': (lineData, ctx) =>
+      this.boostReset(
+        '|-clearboost|',
+        `boosts ${ActionKeyWords.CLEARED}`,
+        lineData,
+        ctx,
+      ),
+    '-clearnegativeboost': (lineData, ctx) =>
+      this.boostReset(
+        '|-clearnegativeboost|',
+        `negative boosts ${ActionKeyWords.CLEARED}`,
+        lineData,
+        ctx,
+      ),
+    '-clearallboost': (lineData, ctx) => {
+      const { kwArgs } = this.parseLineData<'|-clearallboost|'>(lineData);
+      const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+      this.pushAction(
+        {
+          type,
+          name:
+            `all boosts ${ActionKeyWords.CLEARED}` + this.dueTo(from?.fromName),
+          targets: [],
+          user: '',
+        },
+        ctx,
+      );
+    },
+    '-clearpositiveboost': (lineData, ctx) => {
+      const { args } = this.parseLineData<'|-clearpositiveboost|'>(lineData);
+      const [_, rawTarget, rawPokemon, rawEffect] = args;
+      const effect = Protocol.parseEffect(rawEffect);
+      const { taggedPokemon: target } = this.parsePokemon(rawTarget, ctx);
+      const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+      this.pushAction(
+        {
+          type: effect.type === 'ability' ? 'ability' : 'effect',
+          name: `${effect.name} ${ActionKeyWords.CLEARED} positive boosts of`,
+          targets: [target ?? ActionKeyWords.UNKNOWN],
+          user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+        },
+        ctx,
+      );
+    },
+    '-swapboost': (lineData, ctx) =>
+      this.boostTransfer(
+        '|-swapboost|',
+        `${ActionKeyWords.SWAPPED} %s with`,
+        lineData,
+        ctx,
+      ),
+    '-copyboost': (lineData, ctx) =>
+      this.boostTransfer(
+        '|-copyboost|',
+        `${ActionKeyWords.COPIED} %s from`,
+        lineData,
+        ctx,
+      ),
+    '-swapsideconditions': (_lineData, ctx) => {
+      this.pushAction(
+        {
+          type: 'effect',
+          name: `side conditions ${ActionKeyWords.SWAPPED}`,
+          targets: [],
+          user: '',
+        },
+        ctx,
+      );
+    },
     '-primal': (lineData, ctx) => {
       const { args } = this.parseLineData<'|-primal|'>(lineData);
       const [_, rawPokemon] = args;
@@ -567,13 +876,15 @@ export class ShowdownSimProtocolParser
 
   parse(metadata: BattleMetadata, rawData: string[] | string) {
     const data = typeof rawData === 'string' ? rawData.split('\r\n') : rawData;
-    const { turns, result } = this.parseTurns(data, {
+    const { turns, result, teamSheets, format } = this.parseTurns(data, {
       invertSides: metadata.playerTag === 'p2',
     });
     const battle: CreateBattleData = {
       ...metadata,
       turns,
       result,
+      ...(teamSheets && { teamSheets }),
+      ...(format && { format }),
     };
     return battle;
   }
@@ -600,6 +911,8 @@ export class ShowdownSimProtocolParser
         p3: {},
         p4: {},
       },
+      preview: { p1: [], p2: [] },
+      openTeamSheets: {},
     };
     for (const line of data) {
       const [_, ...lineData] = line.split('|');
@@ -615,7 +928,84 @@ export class ShowdownSimProtocolParser
     if (ctx.currActions.length) {
       console.warn('Some actions were not assigned');
     }
-    return { turns: ctx.turns, result: ctx.result };
+    return {
+      turns: ctx.turns,
+      result: ctx.result,
+      teamSheets: this.teamSheets(ctx),
+      format: ctx.format,
+    };
+  }
+
+  /** Each side's open team sheet, or else its team preview */
+  protected teamSheets(ctx: SSPPContext): TeamSheets | undefined {
+    const sheets: TeamSheets = {};
+    for (const side of ['p1', 'p2'] as const) {
+      const preview = ctx.preview[side].map(({ id, member }) => ({
+        id,
+        member: {
+          ...member,
+          species: this.revealedForme(member.species, side, ctx),
+        },
+      }));
+      const open = ctx.openTeamSheets[side];
+      if (open?.length) {
+        sheets[side] = {
+          source: 'open-team-sheet',
+          members: open.slice(0, MAX_TEAM_SHEET_MEMBERS).map((member) => ({
+            ...member,
+            // nicknamed sets pack their species without punctuation
+            species:
+              preview.find(({ id }) => id === toId(member.species))?.member
+                .species ?? normalizeSpeciesName(member.species),
+          })),
+        };
+      } else if (preview.length) {
+        sheets[side] = {
+          source: 'team-preview',
+          members: preview
+            .slice(0, MAX_TEAM_SHEET_MEMBERS)
+            .map(({ member }) => member),
+        };
+      }
+    }
+    return sheets.p1 || sheets.p2 ? sheets : undefined;
+  }
+
+  /** Team preview hides some formes, as Urshifu-*: the one that switched in */
+  protected revealedForme(species: string, side: SheetSide, ctx: SSPPContext) {
+    if (!species.endsWith('-*')) return species;
+    const base = species.slice(0, -2);
+    return (
+      Object.values(ctx.nicknameToPokemonMap[side]).find(
+        (seen) => seen === base || seen?.startsWith(`${base}-`),
+      ) ?? base
+    );
+  }
+
+  protected sheetMember(set: PokemonSet): TeamSheetMember {
+    const moves = set.moves
+      .slice(0, MAX_TEAM_SHEET_MOVES)
+      .map((move) => this.names?.move(move) ?? move);
+    return {
+      species: set.species,
+      ...(set.item && { item: this.names?.item(set.item) ?? set.item }),
+      ...(set.ability && {
+        ability: this.names?.ability(set.ability) ?? set.ability,
+      }),
+      ...(moves.length && { moves }),
+      ...(set.nature && { nature: set.nature }),
+      ...(set.teraType && { teraType: set.teraType }),
+      ...(set.level && { level: set.level }),
+    };
+  }
+
+  /** p1 or p2, swapped when the user is p2; team sheets have no other sides */
+  protected sheetSide(
+    rawSide: string | undefined,
+    ctx: SSPPContext,
+  ): SheetSide | undefined {
+    if (rawSide !== 'p1' && rawSide !== 'p2') return undefined;
+    return ctx.invertSides ? this.oppositeSide(rawSide) : rawSide;
   }
 
   protected parseLineData<command extends BattleArgName>(
@@ -712,7 +1102,8 @@ export class ShowdownSimProtocolParser
       | '|-formechange|'
       | '|detailschange|'
       | '|replace|'
-      | '|-mega|',
+      | '|-mega|'
+      | '|-burst|',
   >(_command: command, lineData: (string | undefined)[], ctx: SSPPContext) {
     const { args } = this.parseLineData<command>(lineData);
     const [_, rawPokemon, detailsOrSpecies] = args;
@@ -739,15 +1130,16 @@ export class ShowdownSimProtocolParser
       species = speciesForme;
     }
     if (player && nameOrNickname) {
-      ctx.nicknameToPokemonMap[player][nameOrNickname] =
-        species ?? nameOrNickname;
+      ctx.nicknameToPokemonMap[player][nameOrNickname] = species
+        ? normalizeSpeciesName(species)
+        : nameOrNickname;
     } else {
       console.warn('Failed to register pokemon', lineData);
     }
   }
 
   protected registerFormeChange<
-    command extends '|detailschange|' | '|replace|' | '|-mega|',
+    command extends '|detailschange|' | '|replace|' | '|-mega|' | '|-burst|',
   >(
     _command: command,
     reason: string,
@@ -780,7 +1172,7 @@ export class ShowdownSimProtocolParser
         player: options.shouldIncludePlayer ? player : undefined,
         type: 'effect',
         name: reason,
-        targets: [species],
+        targets: [species ? normalizeSpeciesName(species) : species],
         user:
           (options.shouldIncludePlayer ? pokemon : taggedPokemon) ??
           ActionKeyWords.UNKNOWN,
@@ -832,6 +1224,24 @@ export class ShowdownSimProtocolParser
     const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
     const { taggedPokemon: ofPokemon } = this.parsePokemon(kwArgs.of, ctx);
     const effect = Protocol.parseEffect(rawEffect);
+    if (effect.name === 'Dynamax') {
+      const started = label === ActionKeyWords.STARTED;
+      const gigantamax = lineData[3] === 'Gmax';
+      this.pushAction(
+        {
+          type: 'effect',
+          name: started
+            ? gigantamax
+              ? ActionKeyWords.GIGANTAMAX
+              : ActionKeyWords.DYNAMAX
+            : `dynamax ${ActionKeyWords.ENDED}`,
+          targets: [],
+          user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+        },
+        ctx,
+      );
+      return;
+    }
     this.pushAction(
       {
         type: effect.type === 'ability' ? 'ability' : inferredActionType,
@@ -874,7 +1284,11 @@ export class ShowdownSimProtocolParser
     ctx: SSPPContext,
   ) {
     const { args } = this.parseLineData<command>(lineData);
-    const [_, side, condition] = args;
+    const [_, rawSide, condition] = args;
+    const [player, ...username] = rawSide.split(': ');
+    const side = ctx.invertSides
+      ? [this.oppositeSide(player as Side), ...username].join(': ')
+      : rawSide;
     this.pushAction(
       {
         type: 'effect',
@@ -884,6 +1298,60 @@ export class ShowdownSimProtocolParser
       },
       ctx,
     );
+  }
+
+  /** Boosts of one Pokémon changed as a whole: inverted or cleared. */
+  protected boostReset<
+    command extends
+      | '|-invertboost|'
+      | '|-clearboost|'
+      | '|-clearnegativeboost|',
+  >(
+    _command: command,
+    label: string,
+    lineData: (string | undefined)[],
+    ctx: SSPPContext,
+  ) {
+    const { args, kwArgs } = this.parseLineData<command>(lineData);
+    const [_, rawPokemon] = args;
+    const { from, inferredActionType: type } = this.parseFrom(kwArgs.from);
+    const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+    this.pushAction(
+      {
+        type,
+        name: label + this.dueTo(from?.fromName),
+        targets: [],
+        user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+      },
+      ctx,
+    );
+  }
+
+  /** The first Pokémon swapped or copied boosts with the second one. */
+  protected boostTransfer<command extends '|-swapboost|' | '|-copyboost|'>(
+    _command: command,
+    label: string,
+    lineData: (string | undefined)[],
+    ctx: SSPPContext,
+  ) {
+    const { args, kwArgs } = this.parseLineData<command>(lineData);
+    const [_, rawPokemon, rawTarget, stats] = args;
+    const { inferredActionType: type } = this.parseFrom(kwArgs.from);
+    const { taggedPokemon } = this.parsePokemon(rawPokemon, ctx);
+    const { taggedPokemon: target } = this.parsePokemon(rawTarget, ctx);
+    this.pushAction(
+      {
+        type,
+        name: label.replace('%s', stats ? `${stats} boosts` : 'boosts'),
+        targets: [target ?? ActionKeyWords.UNKNOWN],
+        user: taggedPokemon ?? ActionKeyWords.UNKNOWN,
+      },
+      ctx,
+    );
+  }
+
+  protected dueTo(source: string | undefined) {
+    return source ? ` due to ${source}` : '';
   }
 
   protected getTypeFrom(data: FromData): Action['type'] {
@@ -942,11 +1410,15 @@ export class CommandHandlerError extends Error {
 }
 
 export default class BattleParserFactory {
-  static parsers: Record<ParserType, BattleParser<string[] | string>> = {
-    'showdown-sim-protocol': new ShowdownSimProtocolParser(),
+  protected static parsers: Record<
+    ParserType,
+    (names?: SetNames) => BattleParser<string[] | string>
+  > = {
+    'showdown-sim-protocol': (names) => new ShowdownSimProtocolParser(names),
   };
 
-  static getParser(parserType: ParserType) {
-    return BattleParserFactory.parsers[parserType];
+  /** With `names`, team sheets get canonical move, item and ability names */
+  static getParser(parserType: ParserType, names?: SetNames) {
+    return BattleParserFactory.parsers[parserType](names);
   }
 }

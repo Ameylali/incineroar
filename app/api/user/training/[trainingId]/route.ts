@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyUserAuth } from '@/src/actions/auth';
 import { baseErrorHandler } from '@/src/actions/error-handlers';
 import DBConnection from '@/src/db/DBConnection';
-import { TrainingNotFoundError } from '@/src/db/models/training';
 import UserRepository from '@/src/db/models/user';
 import { ErrorResponse } from '@/src/types/api';
 import { DELETE_TRAINING, GET_TRAINING } from '@/src/types/endpoints';
@@ -22,12 +21,6 @@ export const GET = async (
     return NextResponse.json({ training });
   } catch (error) {
     console.error('Failed to get training', error);
-    if (error instanceof TrainingNotFoundError) {
-      return NextResponse.json(
-        { message: 'Training not found' },
-        { status: 404 },
-      );
-    }
     return baseErrorHandler(error, req);
   }
 };

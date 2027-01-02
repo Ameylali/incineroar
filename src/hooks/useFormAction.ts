@@ -5,10 +5,12 @@ import {
   TransitionStartFunction,
   useActionState,
   useEffect,
+  useRef,
   useTransition,
 } from 'react';
 
 import { FormActionState } from '../types/form';
+import { OptimisticUpdate } from '../utils/optimistic-update';
 
 type FormDataObject = { [key: string]: unknown };
 
@@ -17,10 +19,10 @@ export const getValidateStatus = <T>(
   key: keyof T,
   isPending: boolean,
 ): FormItemProps['validateStatus'] => {
-  if (state.success) return 'success';
-  if (state.errors?.[key]?.errors) return 'error';
+  if (!state.success && state.errors?.[key]?.errors) return 'error';
   if (isPending) return 'validating';
-  return '';
+  // any other value, even '', hides the errors of the field's own rules
+  return undefined;
 };
 
 export const actionToOnFinishAdapter = <T extends FormDataObject>(
@@ -40,16 +42,33 @@ const useFormAction = <T extends FormDataObject>(
     state: Awaited<FormActionState<T>>,
     payload: FormData,
   ) => FormActionState<T> | Promise<FormActionState<T>>,
+  optimistic?: (values: T) => Promise<OptimisticUpdate>,
 ) => {
+  const submissions = useRef(new WeakMap<FormData, T>());
   const [state, formAction, isFormPending] = useActionState<
     FormActionState<T>,
     FormData
-  >(action, initial);
+  >(async (previous, payload) => {
+    const values = submissions.current.get(payload);
+    const update = values && optimistic ? await optimistic(values) : undefined;
+    let result: FormActionState<T>;
+    try {
+      result = await action(previous, payload);
+    } catch (error) {
+      await update?.settle(false);
+      throw error;
+    }
+    await update?.settle(result.success);
+    return result;
+  }, initial);
   const [isTransitionPending, startTransition] = useTransition();
   const [form] = useForm<T>();
 
-  const onFinish = (data: T) =>
-    actionToOnFinishAdapter<T>(data, formAction, startTransition);
+  const onFinish = (data: T) => {
+    const payload = encode(data);
+    submissions.current.set(payload, data);
+    startTransition(() => formAction(payload));
+  };
 
   useEffect(() => {
     if (!state.success) {

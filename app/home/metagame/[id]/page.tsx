@@ -9,9 +9,11 @@ import { use, useState } from 'react';
 import PokemonUsageCard from '@/src/components/PokemonUsageCard';
 import TeamPreview from '@/src/components/TeamPreview';
 import { useTournamentQuery } from '@/src/hooks/tournament-queries';
+import useIsMobile from '@/src/hooks/useIsMobile';
 import {
   AnalyticsResponse,
   type PokemonAnalytics,
+  StatSystem,
   TeamAnalytics,
   TournamentTeam,
 } from '@/src/types/api';
@@ -23,6 +25,7 @@ const CoreAnalyticsTable = Table<TeamAnalytics>;
 
 interface PokemonUsageModalProps {
   pokemon: PokemonAnalytics;
+  statSystem: StatSystem;
   isOpen: boolean;
   closeModal: () => void;
 }
@@ -31,11 +34,12 @@ const PokemonUsageModal = ({
   isOpen,
   closeModal,
   pokemon,
+  statSystem,
 }: PokemonUsageModalProps) => {
   return (
     <Modal open={isOpen} onCancel={closeModal} title={pokemon.species}>
       <div className="max-h-[70vh] overflow-y-scroll">
-        <PokemonUsageCard pokemon={pokemon} />
+        <PokemonUsageCard pokemon={pokemon} statSystem={statSystem} />
       </div>
     </Modal>
   );
@@ -69,18 +73,25 @@ interface PokemonAnalyticsTableActionsProps {
 }
 
 const PokemonAnalyticsTableActions = ({
+  pokemon,
   showModal,
 }: PokemonAnalyticsTableActionsProps) => {
   return (
-    <Button shape="circle" icon={<ExpandAltOutlined />} onClick={showModal} />
+    <Button
+      shape="circle"
+      icon={<ExpandAltOutlined />}
+      aria-label={`Show details for ${pokemon.species}`}
+      onClick={showModal}
+    />
   );
 };
 
 interface PokemonAnalyticsProps {
   analysis: AnalyticsResponse;
+  statSystem: StatSystem;
 }
 
-const PokemonAnalytics = ({ analysis }: PokemonAnalyticsProps) => {
+const PokemonAnalytics = ({ analysis, statSystem }: PokemonAnalyticsProps) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPokemon, setSelectedPokemon] =
     useState<PokemonAnalytics | null>(null);
@@ -129,6 +140,7 @@ const PokemonAnalytics = ({ analysis }: PokemonAnalyticsProps) => {
           isOpen={isModalOpen}
           closeModal={() => setIsModalOpen(false)}
           pokemon={selectedPokemon}
+          statSystem={statSystem}
         />
       )}
     </>
@@ -169,9 +181,11 @@ const CoreAnalytics = ({ analysis, coreSize }: CoreAnalyticsProps) => {
 
 interface AnalyticsTabProps {
   analysis?: AnalyticsResponse;
+  statSystem: StatSystem;
 }
 
-const AnalyticsTab = ({ analysis }: AnalyticsTabProps) => {
+const AnalyticsTab = ({ analysis, statSystem }: AnalyticsTabProps) => {
+  const isMobile = useIsMobile();
   if (!analysis) {
     return <h3>No analysis data</h3>;
   }
@@ -180,7 +194,9 @@ const AnalyticsTab = ({ analysis }: AnalyticsTabProps) => {
     {
       key: 'pokemon',
       label: 'Pokemon',
-      children: <PokemonAnalytics analysis={analysis} />,
+      children: (
+        <PokemonAnalytics analysis={analysis} statSystem={statSystem} />
+      ),
     },
     ...[2, 3, 4, 5, 6].map((size) => ({
       key: `core-${size}`,
@@ -189,7 +205,13 @@ const AnalyticsTab = ({ analysis }: AnalyticsTabProps) => {
     })),
   ];
 
-  return <Tabs tabPosition="left" defaultActiveKey="pokemon" items={items} />;
+  return (
+    <Tabs
+      tabPosition={isMobile ? 'top' : 'left'}
+      defaultActiveKey="pokemon"
+      items={items}
+    />
+  );
 };
 
 const Page = ({ params }: PageProps<'/home/metagame/[id]'>) => {
@@ -207,7 +229,9 @@ const Page = ({ params }: PageProps<'/home/metagame/[id]'>) => {
     {
       key: 'analytics',
       label: 'Analytics',
-      children: <AnalyticsTab analysis={analysis} />,
+      children: (
+        <AnalyticsTab analysis={analysis} statSystem={tournament.statSystem} />
+      ),
     },
   ];
 

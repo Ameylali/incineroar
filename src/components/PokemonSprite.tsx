@@ -1,8 +1,5 @@
-import { FileImageOutlined } from '@ant-design/icons';
-import { Tooltip } from 'antd';
-import Image from 'next/image';
-
 import usePokemonQuery from '../hooks/usePokemonQuery';
+import SpriteImage from './SpriteImage';
 
 interface PokemonSpriteProps {
   pokemon?: string;
@@ -15,28 +12,15 @@ const PokemonSprite = ({
   width = 'auto',
   height = 'auto',
 }: PokemonSpriteProps) => {
-  const { isLoading, isSuccess, data } = usePokemonQuery(pokemon);
-  const title = pokemon || 'unknown';
+  const { data } = usePokemonQuery(pokemon);
 
-  if (isLoading || !isSuccess || !data.sprites.front_default) {
-    return (
-      <Tooltip title={title}>
-        <FileImageOutlined style={{ fontSize: width }} />
-      </Tooltip>
-    );
-  }
   return (
-    <div style={{ width, height, position: 'relative' }}>
-      <Image
-        src={data.sprites.front_default}
-        alt={title}
-        title={title}
-        sizes={`${width}px`}
-        quality={100}
-        fill
-        style={{ objectFit: 'contain' }}
-      />
-    </div>
+    <SpriteImage
+      src={data?.sprites.front_default}
+      title={pokemon || 'unknown'}
+      width={width}
+      height={height}
+    />
   );
 };
 

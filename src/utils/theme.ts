@@ -36,6 +36,7 @@ export const theme = {
     colorTextSecondary: '#b7aec2',
     colorTextTertiary: '#8f8798',
     colorTextQuaternary: '#6f6876',
+    colorTextPlaceholder: '#8f8798',
 
     /* =========================
        Backgrounds
@@ -58,6 +59,16 @@ export const theme = {
     colorWarning: '#d7ac61',
     colorError: '#d94a4a',
     colorInfo: '#4077d1',
+    // colorInfo is too dark for link text on the app background
+    colorLink: '#5b8fe0',
+
+    /* =========================
+       Focus rings
+    ========================= */
+    // antd derives these from its light palette, a white ring on this theme
+    controlOutline: 'rgba(168, 69, 204, 0.35)',
+    colorErrorOutline: 'rgba(217, 74, 74, 0.35)',
+    colorWarningOutline: 'rgba(215, 172, 97, 0.35)',
 
     /* =========================
        Chart & Results
@@ -71,7 +82,7 @@ export const theme = {
        Other Elements
     ========================= */
     colorPlayerP1: '#1890ff',
-    colorPlayerP2: '#f5222d',
+    colorPlayerP2: '#ff4d4f',
     colorKeyword: '#d4b106',
     colorWhite: '#ffffff',
 
@@ -117,6 +128,9 @@ export const theme = {
     ========================= */
     Layout: {
       siderBg: '#0c0c14',
+      headerBg: '#0c0c14',
+      headerHeight: 56,
+      headerPadding: '0 12px',
       triggerBg: '#161022',
       triggerColor: '#cfc8d8',
     },
@@ -153,7 +167,9 @@ export const theme = {
       defaultBorderColor: '#2a1f3d',
       defaultColor: '#e6e1ea',
 
+      // antd derives these from its light palette, a white line on this theme
       primaryShadow: '0 0 0 2px rgba(168, 69, 204, 0.35)',
+      dangerShadow: '0 0 0 2px rgba(217, 74, 74, 0.35)',
     },
 
     /* =========================
@@ -173,6 +189,14 @@ export const theme = {
       optionSelectedBg: '#2d1457',
       optionActiveBg: '#24133a',
       optionSelectedColor: '#ffffff',
+    },
+
+    /* =========================
+       Checkbox
+    ========================= */
+    Checkbox: {
+      // An unchecked box's colorBorder is 1.2:1 on the background; this is 3.5:1
+      colorBorder: '#6f6876',
     },
 
     /* =========================
@@ -215,6 +239,23 @@ export const theme = {
     Tooltip: {
       colorBgSpotlight: '#2d1457',
       colorTextLightSolid: '#ffffff',
+    },
+
+    /* =========================
+       Tabs / Tag
+    ========================= */
+    Tabs: {
+      // colorPrimary is too dark for tab labels on the app background
+      itemSelectedColor: '#c36ee0',
+      itemHoverColor: '#c36ee0',
+      itemActiveColor: '#c36ee0',
+    },
+
+    Tag: {
+      // Preset tags have light backgrounds; their default text fails 4.5:1.
+      // The "win" tag's green and the speed tiers' "Tie" gold
+      green7: '#237804',
+      gold7: '#874d00',
     },
   },
 } satisfies ThemeConfig;

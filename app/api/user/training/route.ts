@@ -7,10 +7,10 @@ import {
   validateCreateTrainingData,
 } from '@/src/actions/training';
 import DBConnection from '@/src/db/DBConnection';
-import { TeamNotFoundError } from '@/src/db/models/team';
 import UserRepository from '@/src/db/models/user';
 import { ErrorResponse } from '@/src/types/api';
 import { GET_TRAININGS, POST_TRAINING } from '@/src/types/endpoints';
+import { readJsonBody } from '@/src/utils/request';
 
 export const GET = async (
   req: NextRequest,
@@ -35,7 +35,7 @@ export const POST = async (
 ): Promise<NextResponse<POST_TRAINING | ErrorResponse>> => {
   try {
     const { id: userId } = await verifyUserAuth(req);
-    const body: unknown = await req.json();
+    const body = await readJsonBody(req);
     const validatedFields = validateCreateTrainingData(body);
 
     if (!validatedFields.success) {
@@ -51,9 +51,6 @@ export const POST = async (
     return NextResponse.json({ training }, { status: 201 });
   } catch (error) {
     console.error('Failed to create training', error);
-    if (error instanceof TeamNotFoundError) {
-      return NextResponse.json({ message: 'Team not found' }, { status: 404 });
-    }
     return baseErrorHandler(error, req);
   }
 };

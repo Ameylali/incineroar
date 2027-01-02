@@ -1,11 +1,14 @@
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
+  CalculatorOutlined,
   MinusCircleOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
+  App,
   AutoComplete,
   AutoCompleteProps,
   Button,
@@ -35,7 +38,7 @@ import {
   useTransition,
 } from 'react';
 
-import { TrainingKeys } from '@/src/constants/query-keys';
+import { optimisticBattles } from '@/src/hooks/optimistic-mutations';
 import {
   useAllAbilitiesQuery,
   useAllItemsQuery,
@@ -48,10 +51,16 @@ import { ActionKeyWords } from '@/src/services/pokemon/battle';
 import { Action, Battle, Team, Turn } from '@/src/types/api';
 import { EditBattleFormData } from '@/src/types/form';
 import { toOptions } from '@/src/utils/antd-adapters';
-import { queryClient } from '@/src/utils/query-clients';
+import { battleResultLabel } from '@/src/utils/battle-result';
+import { isOptimisticRecord } from '@/src/utils/optimistic-update';
 
 import FormatInput from '../../components/FormatInput';
 import { editBattle } from '../actions';
+import {
+  BattleCalculatorPanel,
+  CalcBattle,
+  useCalcPanel,
+} from './BattleCalculator';
 
 const BattleForm = Form<EditBattleFormData>;
 const BattleFormItem = FormItem<EditBattleFormData>;
@@ -72,6 +81,8 @@ interface IEditBattleFormContext {
   form?: FormInstance<EditBattleFormData>;
   baseP1Pokemon?: string[];
   baseP2Pokemon?: string[];
+  /** Opens the damage calculator at a move of the turns */
+  onCalc?: (turnPosition: number, actionPosition: number) => void;
 }
 
 const EditBattleFormContext = createContext<IEditBattleFormContext>({});
@@ -384,6 +395,47 @@ const playerOptions: SelectProps['options'] = [
   },
 ];
 
+interface ReorderControlsProps {
+  label: string;
+  index: number;
+  remove: () => void;
+  move: (from: number, to: number) => void;
+}
+
+const ReorderControls = ({
+  label,
+  index,
+  remove,
+  move,
+}: ReorderControlsProps) => {
+  const itemName = `${label} ${index + 1}`;
+  return (
+    <Flex gap={2}>
+      <Button
+        type="text"
+        size="small"
+        icon={<ArrowUpOutlined />}
+        aria-label={`Move ${itemName} up`}
+        onClick={() => move(index, index - 1)}
+      />
+      <Button
+        type="text"
+        size="small"
+        icon={<ArrowDownOutlined />}
+        aria-label={`Move ${itemName} down`}
+        onClick={() => move(index, index + 1)}
+      />
+      <Button
+        type="text"
+        size="small"
+        icon={<MinusCircleOutlined />}
+        aria-label={`Remove ${itemName}`}
+        onClick={remove}
+      />
+    </Flex>
+  );
+};
+
 const ActionFormFields = ({
   namePrefix,
   name: baseName,
@@ -391,7 +443,7 @@ const ActionFormFields = ({
   move,
   index,
 }: ActionFormFieldsProps) => {
-  const { form } = useContext(EditBattleFormContext);
+  const { form, onCalc } = useContext(EditBattleFormContext);
   const player = useWatch(
     [...(namePrefix ?? []), baseName, 'player'],
     form,
@@ -400,6 +452,14 @@ const ActionFormFields = ({
     [...(namePrefix ?? []), baseName, 'type'],
     form,
   ) as Action['type'];
+  const user = useWatch([...(namePrefix ?? []), baseName, 'user'], form) as
+    | string
+    | undefined;
+  const moveName = useWatch([...(namePrefix ?? []), baseName, 'name'], form) as
+    | string
+    | undefined;
+  // the turns' list field, whose name is the turn's position
+  const turnPosition = namePrefix?.[1];
 
   return (
     <Flex justify="space-between" wrap="wrap">
@@ -427,9 +487,26 @@ const ActionFormFields = ({
       </ActionFormItem>
       <FormItem>
         <Flex gap={2}>
-          <ArrowUpOutlined onClick={() => move(index, index - 1)} />
-          <ArrowDownOutlined onClick={() => move(index, index + 1)} />
-          <MinusCircleOutlined onClick={() => remove()} />
+          {onCalc &&
+            type === 'move' &&
+            user &&
+            moveName &&
+            typeof turnPosition === 'number' && (
+              <Button
+                type="text"
+                size="small"
+                icon={<CalculatorOutlined />}
+                aria-label={`Calc ${moveName} from ${user.split(':').pop()}`}
+                title="Calc this move"
+                onClick={() => onCalc(turnPosition, baseName)}
+              />
+            )}
+          <ReorderControls
+            label="action"
+            index={index}
+            remove={remove}
+            move={move}
+          />
         </Flex>
       </FormItem>
     </Flex>
@@ -495,11 +572,8 @@ const TurnsTabs = ({
     targetKey: React.MouseEvent | React.KeyboardEvent | string,
     action: 'add' | 'remove',
   ) => {
-    if (action === 'add') {
-      handleAddTurn();
-    } else if (action === 'remove' && typeof targetKey === 'string') {
-      const index = parseInt(targetKey);
-      handleRemoveTurn(index);
+    if (action === 'remove' && typeof targetKey === 'string') {
+      handleRemoveTurn(parseInt(targetKey));
     }
   };
 
@@ -517,7 +591,18 @@ const TurnsTabs = ({
       onChange={setActiveTabKey}
       onEdit={onEdit}
       items={tabItems}
-      addIcon={<PlusOutlined />}
+      hideAdd
+      // antd's add button sits inside the tab list, where only tabs belong
+      renderTabBar={(props, DefaultTabBar) => (
+        <div className="mb-4 flex items-center gap-2">
+          <DefaultTabBar {...props} className="mb-0 min-w-0 flex-1" />
+          <Button
+            icon={<PlusOutlined />}
+            aria-label="Add turn"
+            onClick={handleAddTurn}
+          />
+        </div>
+      )}
     />
   );
 };
@@ -544,11 +629,12 @@ const TurnFormFields = ({
       <Flex className="mb-3" justify="space-between">
         <Text>{`Turn ${index + 1}`}</Text>
         {showMoveButtons && (
-          <Flex gap={3}>
-            <ArrowUpOutlined onClick={() => move(index, index - 1)} />
-            <ArrowDownOutlined onClick={() => move(index, index + 1)} />
-            <MinusCircleOutlined onClick={() => remove()} />
-          </Flex>
+          <ReorderControls
+            label="turn"
+            index={index}
+            remove={remove}
+            move={move}
+          />
         )}
       </Flex>
       <FormItem name={[baseName, 'index']} hidden>
@@ -594,6 +680,7 @@ const resultOptions = [
   },
   {
     value: 'loose',
+    label: battleResultLabel('loose'),
   },
   {
     value: 'tie',
@@ -603,6 +690,27 @@ const resultOptions = [
 const defaultTurn: Turn = {
   index: 0,
   actions: [defaultAction],
+};
+
+/** The form's turns, with what an action being typed may still lack */
+const completeTurns = (turns: Turn[] | undefined): Turn[] =>
+  (turns ?? []).map((turn, index) => ({
+    index: turn?.index ?? index,
+    actions: (turn?.actions ?? []).map((action, actionIndex) => ({
+      ...action,
+      index: action?.index ?? actionIndex,
+      type: action?.type ?? 'effect',
+      user: action?.user ?? '',
+      name: action?.name ?? '',
+      targets: action?.targets ?? [],
+    })),
+  }));
+
+/** Enter in the calculator's inputs would submit the battle's form */
+const keepEnterInCalculator = (event: React.KeyboardEvent) => {
+  if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+    event.preventDefault();
+  }
 };
 
 const useActionNameAutocomplete = (): AutocompleteService => {
@@ -620,6 +728,23 @@ const useActionNameAutocomplete = (): AutocompleteService => {
       ActionKeyWords.Z_MOVE,
       ActionKeyWords.MEGA,
       ActionKeyWords.FORME,
+      ActionKeyWords.DYNAMAX,
+      ActionKeyWords.GIGANTAMAX,
+      `dynamax ${ActionKeyWords.ENDED}`,
+      `${ActionKeyWords.BURST} into`,
+      `${ActionKeyWords.TRANSFORMED} into`,
+      `${ActionKeyWords.CURED} the team`,
+      `revealed ${ActionKeyWords.ITEM}`,
+      `ate ${ActionKeyWords.ITEM}`,
+      `lost ${ActionKeyWords.ITEM}`,
+      `ability ${ActionKeyWords.SUPPRESSED}`,
+      `boosts ${ActionKeyWords.INVERTED}`,
+      `boosts ${ActionKeyWords.CLEARED}`,
+      `all boosts ${ActionKeyWords.CLEARED}`,
+      `negative boosts ${ActionKeyWords.CLEARED}`,
+      `${ActionKeyWords.SWAPPED} boosts with`,
+      `${ActionKeyWords.COPIED} boosts from`,
+      `side conditions ${ActionKeyWords.SWAPPED}`,
     ];
     data.push(...keyWords);
     const STATUSES = ['slp', 'par', 'frz', 'brn', 'psn', 'tox', 'confusion'];
@@ -795,6 +920,7 @@ const EditBattle = ({
   onSuccess,
   isQuickEdit = false,
 }: EditBattleProps) => {
+  const queryClient = useQueryClient();
   const [activeTabKey, setActiveTabKey] = useState('0');
   const { team: _, ...battleData } = battle;
   const quickEditBattleData = {
@@ -816,12 +942,26 @@ const EditBattle = ({
   const initialData: EditBattleFormData = {
     ...(isQuickEdit ? quickEditBattleData : battleData),
     teamId: battle.team?.id,
+    // battles saved before team versions were played with the first one
+    teamVersion: battle.team ? (battle.teamVersion ?? 1) : undefined,
     trainingId,
   };
   const { state, form, isPending, onFinish } =
     useFormAction<EditBattleFormData>(
       { success: false, data: initialData },
       editBattle,
+      (values) =>
+        optimisticBattles(queryClient, trainingId, [
+          {
+            id: battle.id,
+            battle: {
+              ...battle,
+              ...values,
+              season: values.season ? Number(values.season) : undefined,
+              team: teams.find((team) => team.id === values.teamId),
+            },
+          },
+        ]),
     );
   const { data: allPokemon } = useAllPokemonQuery();
   const { data: allMoves } = useAllMovesQuery();
@@ -839,10 +979,54 @@ const EditBattle = ({
     [allAbilities],
   );
   const actionNameAutocomplete = useActionNameAutocomplete();
-  const teamsItems: SelectProps['options'] = teams.map(({ name, id }) => ({
-    label: name,
-    value: id,
-  }));
+  const teamsItems: SelectProps['options'] = teams
+    .filter((team) => !isOptimisticRecord(team))
+    .map(({ name, id }) => ({
+      label: name,
+      value: id,
+    }));
+  const selectedTeamId = useWatch('teamId', form);
+  const selectedTeam = teams.find((team) => team.id === selectedTeamId);
+  const { message } = App.useApp();
+  const turns = useWatch('turns', form);
+  const format = useWatch('format', form);
+  const teamVersion = useWatch('teamVersion', form);
+  const calcBattle = useMemo<CalcBattle>(
+    () => ({
+      turns: completeTurns(turns),
+      format: format ?? undefined,
+      teamSheets: battle.teamSheets,
+      team: selectedTeam,
+      teamVersion: teamVersion ?? undefined,
+    }),
+    [turns, format, battle.teamSheets, selectedTeam, teamVersion],
+  );
+  const {
+    open: calcOpen,
+    setOpen: setCalcOpen,
+    scenario,
+    calcMove,
+    ref: calcRef,
+  } = useCalcPanel(calcBattle);
+
+  const addToNotes = (line: string) => {
+    const notes = (
+      (form.getFieldValue('notes') as string | undefined) ?? ''
+    ).trimEnd();
+    // a list item, as Markdown joins lines of a paragraph
+    form.setFieldValue('notes', `${notes}${notes ? '\n' : ''}- ${line}`);
+    void message.success('Added to notes');
+  };
+  const versionItems: SelectProps['options'] = Array.from(
+    { length: selectedTeam?.version ?? 0 },
+    (_, index) => {
+      const version = selectedTeam!.version - index;
+      return {
+        label: index === 0 ? `v${version} (current)` : `v${version}`,
+        value: version,
+      };
+    },
+  );
   const battleTeamPokemon: string[] =
     battle.team?.parsedTeam
       .map(({ species }) => species)
@@ -873,15 +1057,6 @@ const EditBattle = ({
 
   useEffect(() => {
     if (state.success) {
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: TrainingKeys.trainings() }),
-        queryClient.invalidateQueries({
-          queryKey: TrainingKeys.training(trainingId),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: TrainingKeys.battle(trainingId, battle.id),
-        }),
-      ]).catch((reason) => console.warn('Failed to invalidate query', reason));
       onSuccess?.();
     }
   }, [state.success, form, onSuccess, trainingId, battle]);
@@ -909,6 +1084,7 @@ const EditBattle = ({
           form,
           pokemonAutocomplete,
         }),
+        onCalc: calcMove,
       }}
     >
       <BattleForm
@@ -946,22 +1122,52 @@ const EditBattle = ({
             aria-label="result input"
           />
         </BattleFormItem>
-        <Flex justify="space-between">
+        <Flex justify="space-between" wrap gap="small">
           <BattleFormItem
             name="format"
             validateStatus={getValidateStatus(state, 'format', isPending)}
           >
             <FormatInput additionalYearOptions={[{ value: null }]} />
           </BattleFormItem>
-          <BattleFormItem name="teamId" label="Team">
-            <Select
-              placeholder="Team"
-              className="min-w-[200px]"
-              options={[{ value: null }, ...teamsItems]}
-              aria-label="teams select"
-            />
-          </BattleFormItem>
+          <Flex wrap gap="small">
+            <BattleFormItem name="teamId" label="Team">
+              <Select
+                placeholder="Team"
+                className="min-w-[200px]"
+                options={[{ value: null }, ...teamsItems]}
+                aria-label="teams select"
+                // a battle moved to another team was played with its current version
+                onChange={(id?: string | null) =>
+                  form.setFieldValue(
+                    'teamVersion',
+                    teams.find((team) => team.id === id)?.version,
+                  )
+                }
+              />
+            </BattleFormItem>
+            <BattleFormItem
+              name="teamVersion"
+              label="Version"
+              hidden={!selectedTeam}
+            >
+              <Select
+                className="min-w-[130px]"
+                options={versionItems}
+                aria-label="team version select"
+              />
+            </BattleFormItem>
+          </Flex>
         </Flex>
+        <div className="mb-6" onKeyDown={keepEnterInCalculator}>
+          <BattleCalculatorPanel
+            ref={calcRef}
+            open={calcOpen}
+            onOpenChange={setCalcOpen}
+            battle={calcBattle}
+            scenario={scenario}
+            onAddToNotes={addToNotes}
+          />
+        </div>
         <BattleFormItem
           name="notes"
           validateStatus={getValidateStatus(state, 'notes', isPending)}

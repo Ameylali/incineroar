@@ -14,3 +14,21 @@ export class MissingDBConnectionError extends Error {
     super('Not connected to DB, did you call DBConnection.connect()?');
   }
 }
+
+export class EmailSendError extends Error {
+  constructor(error: unknown) {
+    super('Failed to send email', { cause: error });
+  }
+}
+
+export class DisallowedUrlError extends Error {
+  constructor() {
+    super('Only https URLs from pokedata.ovh or www.pokedata.ovh can be used');
+  }
+}
+
+export class InvalidJsonError extends Error {
+  constructor() {
+    super('Invalid JSON data');
+  }
+}

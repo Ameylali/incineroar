@@ -1,16 +1,18 @@
 'use client';
 
 import { PlusCircleOutlined } from '@ant-design/icons';
+import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Form, Input, Modal, Select } from 'antd';
 import { useWatch } from 'antd/es/form/Form';
 import FormItem from 'antd/es/form/FormItem';
 import TextArea from 'antd/es/input/TextArea';
 import { useEffect, useMemo, useState } from 'react';
 
-import { MetagameKeys } from '@/src/constants/query-keys';
+import { optimisticTournament } from '@/src/hooks/optimistic-mutations';
 import useFormAction, { getValidateStatus } from '@/src/hooks/useFormAction';
+import TeamService from '@/src/services/pokemon/team';
 import { AddTournamentFormData } from '@/src/types/form';
-import { queryClient } from '@/src/utils/query-clients';
+import { optimisticId } from '@/src/utils/optimistic-update';
 
 import FormatInput from '../../components/FormatInput';
 import { createTournament, type CreateTournamentActionState } from '../actions';
@@ -38,8 +40,24 @@ export const AddTournamentModal = ({
   isOpen,
   closeModal,
 }: AddTournamentModalProps) => {
+  const queryClient = useQueryClient();
   const { state, form, onFinish, isPending } =
-    useFormAction<AddTournamentFormData>(INITIAL_STATE, createTournament);
+    useFormAction<AddTournamentFormData>(
+      INITIAL_STATE,
+      createTournament,
+      (values) => {
+        const id = optimisticId();
+        return optimisticTournament(queryClient, id, {
+          id,
+          name: values.name,
+          season: Number(values.season),
+          format: values.format,
+          teams: [],
+          statSystem: new TeamService().statSystem([], values.format),
+          createdAt: new Date().toISOString(),
+        });
+      },
+    );
   const sources = [
     { value: 'pokedata', label: 'Pokedata' },
     { value: 'pokedata_url', label: 'Pokedata URL' },
@@ -60,9 +78,6 @@ export const AddTournamentModal = ({
     if (state.success) {
       closeModal();
       form.resetFields();
-      queryClient
-        .invalidateQueries({ queryKey: MetagameKeys.tournaments() })
-        .catch((reason) => console.warn('Failed to invalidate query', reason));
     }
   }, [state.success, closeModal, form]);
 

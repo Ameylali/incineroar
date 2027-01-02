@@ -22,13 +22,26 @@ mongoose.set('toJSON', {
 
 export default class DBConnection {
   protected static connection?: Mongoose;
+  protected static connecting?: Promise<Mongoose>;
 
   static async connect() {
     const uri = process.env.MONGODB_URI;
     if (!uri) {
       throw new MissingConfigError('MONGODB_URI');
     }
-    return (DBConnection.connection = await connect(uri));
+    if (
+      DBConnection.connection?.connection.readyState ===
+      mongoose.STATES.connected
+    ) {
+      return DBConnection.connection;
+    }
+    // every serverless instance has its own pool, so keep each one small
+    DBConnection.connecting ??= connect(uri, { maxPoolSize: 10 });
+    try {
+      return (DBConnection.connection = await DBConnection.connecting);
+    } finally {
+      DBConnection.connecting = undefined;
+    }
   }
 
   static getConnection() {

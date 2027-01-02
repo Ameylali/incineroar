@@ -1,4 +1,10 @@
-import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
+import {
+  queryOptions,
+  useMutation,
+  useQueryClient,
+  useSuspenseQuery,
+} from '@tanstack/react-query';
+import { App } from 'antd';
 import axios from 'axios';
 
 import { TrainingKeys } from '../constants/query-keys';
@@ -9,7 +15,8 @@ import {
   GET_TRAINING_ANALYSIS,
   GET_TRAININGS,
 } from '../types/endpoints';
-import { queryClient } from '../utils/query-clients';
+import { ignoreNotFound } from '../utils/http-errors';
+import { optimisticBattles, optimisticTraining } from './optimistic-mutations';
 
 const getAllTrainings = async () => {
   const result = await axios.get<GET_TRAININGS>('/api/user/training');
@@ -17,7 +24,7 @@ const getAllTrainings = async () => {
 };
 
 const deleteTraining = async (id: string) => {
-  return await axios.delete(`/api/user/training/${id}`);
+  await axios.delete(`/api/user/training/${id}`).catch(ignoreNotFound);
 };
 
 const getTraining = async (id: string) => {
@@ -33,9 +40,11 @@ const getBattle = async (trainingId: string, battleId: string) => {
 };
 
 const deleteBattle = async (trainingId: string, battleId: string) => {
-  return await axios.delete<DELETE_BATTLE>(
-    `/api/user/training/${trainingId}/battle/${battleId}`,
-  );
+  await axios
+    .delete<DELETE_BATTLE>(
+      `/api/user/training/${trainingId}/battle/${battleId}`,
+    )
+    .catch(ignoreNotFound);
 };
 
 const getTrainingAnalysis = async (trainingId: string) => {
@@ -89,49 +98,53 @@ export const useDeleteBattleMutation = (
   trainingId: string,
   battleId: string,
 ) => {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
   return useMutation({
     mutationFn: () => deleteBattle(trainingId, battleId),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: TrainingKeys.trainings(),
-      });
-      await queryClient.invalidateQueries({
-        queryKey: TrainingKeys.training(trainingId),
-      });
-      await queryClient.invalidateQueries({
-        queryKey: TrainingKeys.battle(trainingId, battleId),
-      });
+    onMutate: () =>
+      optimisticBattles(queryClient, trainingId, [{ id: battleId }]),
+    onError: (error) => {
+      console.error('Failed to delete battle', error);
+      void message.error('Could not delete battle. Try again');
     },
+    onSettled: (_data, error, _variables, update) => update?.settle(!error),
   });
 };
 
-export const useBattleQuery = (trainingId: string, battleId: string) => {
-  return useSuspenseQuery({
+export const battleQueryOptions = (trainingId: string, battleId: string) =>
+  queryOptions({
     queryKey: TrainingKeys.battle(trainingId, battleId),
     queryFn: () => getBattle(trainingId, battleId),
     staleTime: Infinity,
   });
+
+export const useBattleQuery = (trainingId: string, battleId: string) => {
+  return useSuspenseQuery(battleQueryOptions(trainingId, battleId));
 };
 
-export const useTrainingQuery = (id: string) => {
-  return useSuspenseQuery({
+export const trainingQueryOptions = (id: string) =>
+  queryOptions({
     queryKey: TrainingKeys.training(id),
     queryFn: () => getTraining(id),
     staleTime: Infinity,
   });
+
+export const useTrainingQuery = (id: string) => {
+  return useSuspenseQuery(trainingQueryOptions(id));
 };
 
 export const useDeleteTrainingMutation = (id: string) => {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
   return useMutation({
     mutationFn: () => deleteTraining(id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: TrainingKeys.trainings(),
-      });
-      await queryClient.invalidateQueries({
-        queryKey: TrainingKeys.training(id),
-      });
+    onMutate: () => optimisticTraining(queryClient, id),
+    onError: (error) => {
+      console.error('Failed to delete training', error);
+      void message.error('Could not delete training. Try again');
     },
+    onSettled: (_data, error, _variables, update) => update?.settle(!error),
   });
 };
 

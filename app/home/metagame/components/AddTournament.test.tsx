@@ -1,5 +1,6 @@
 import { AddTournamentFormData } from '@/src/types/form';
 import { itShouldContainFormItems } from '@/src/utils/jest';
+import { QueryClientWrap } from '@/src/utils/jest-ui';
 
 import { AddTournamentModal } from './AddTournament';
 
@@ -12,7 +13,11 @@ jest.mock('../actions', () => ({
 }));
 
 const Component = () => {
-  return <AddTournamentModal isOpen={true} closeModal={() => {}} />;
+  return (
+    <QueryClientWrap>
+      <AddTournamentModal isOpen={true} closeModal={() => {}} />
+    </QueryClientWrap>
+  );
 };
 
 describe('SignInForm', () => {

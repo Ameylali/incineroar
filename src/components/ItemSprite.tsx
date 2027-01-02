@@ -1,8 +1,5 @@
-import { FileImageOutlined } from '@ant-design/icons';
-import { Tooltip } from 'antd';
-import Image from 'next/image';
-
 import useItemQuery from '../hooks/useItemQuery';
+import SpriteImage from './SpriteImage';
 
 interface ItemSpriteProps {
   item?: string;
@@ -15,28 +12,15 @@ const ItemSprite = ({
   width = 'auto',
   height = 'auto',
 }: ItemSpriteProps) => {
-  const { isSuccess, isLoading, data } = useItemQuery(item);
-  const title = item || 'unknown';
+  const { data } = useItemQuery(item);
 
-  if (isLoading || !isSuccess || !data.sprites.default) {
-    return (
-      <Tooltip title={title}>
-        <FileImageOutlined style={{ fontSize: width }} />
-      </Tooltip>
-    );
-  }
   return (
-    <div style={{ width, height, position: 'relative' }}>
-      <Image
-        src={data.sprites.default}
-        title={title}
-        alt={title}
-        sizes={`${width}px`}
-        quality={100}
-        fill
-        style={{ objectFit: 'contain' }}
-      />
-    </div>
+    <SpriteImage
+      src={data?.sprites.default}
+      title={item || 'unknown'}
+      width={width}
+      height={height}
+    />
   );
 };
 

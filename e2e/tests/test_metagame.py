@@ -302,6 +302,7 @@ class TestAdminMetagame(TestBaseMetagame):
 
         self.metagame_page.navigate_admin()
         self.metagame_page.delete_button(add_raw_name).click()
+        self.metagame_page.confirm_delete()
 
         expect(page.locator("tbody")).not_to_contain_text(add_raw_name)
 
@@ -326,12 +327,20 @@ class TestAdminMetagame(TestBaseMetagame):
 
         self.metagame_page.navigate_admin()
         self.metagame_page.delete_button(add_url_name).click()
+        self.metagame_page.confirm_delete()
 
         expect(page.locator("tbody")).not_to_contain_text(add_url_name)
 
     def test_delete_tournament(self, page: Page):
-        expect(page.locator("tbody")).to_contain_text(self.tournaments[1].name)
+        name = self.tournaments[1].name
+        expect(page.locator("tbody")).to_contain_text(name)
 
-        self.metagame_page.delete_button(self.tournaments[1].name).click()
+        self.metagame_page.delete_button(name).click()
+        self.metagame_page.cancel_delete()
+        expect(page.get_by_role("dialog")).not_to_be_visible()
+        expect(page.locator("tbody")).to_contain_text(name)
 
-        expect(page.locator("tbody")).not_to_contain_text(self.tournaments[1].name)
+        self.metagame_page.delete_button(name).click()
+        self.metagame_page.confirm_delete()
+
+        expect(page.locator("tbody")).not_to_contain_text(name)

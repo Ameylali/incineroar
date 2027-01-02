@@ -1,8 +1,10 @@
-import { Model, models, Schema } from 'mongoose';
+import { isValidObjectId, Model, models, Schema } from 'mongoose';
 
 import TeamService from '@/src/services/pokemon/team';
+import { formatKey } from '@/src/services/pokemon/tournament-format';
 import {
   CreateTournamentData,
+  FormatSummary,
   Tournament,
   TournamentTeam,
 } from '@/src/types/api';
@@ -33,7 +35,7 @@ const TournamentTeamSchema = new Schema<TournamentTeam>(
 
 export const TournamentSchema = new Schema<Tournament>(
   {
-    name: { type: String, requried: true },
+    name: { type: String },
     season: { type: Number, required: true },
     format: { type: String, required: true },
     teams: [{ type: TournamentTeamSchema, required: true }],
@@ -41,6 +43,18 @@ export const TournamentSchema = new Schema<Tournament>(
   {
     id: true,
     timestamps: true,
+    virtuals: {
+      statSystem: {
+        get: function (this: Tournament) {
+          return (
+            teamsService.statSystemOfFormat(this.format) ??
+            teamsService.statSystemOfSets(
+              this.teams.flatMap(({ team }) => team),
+            )
+          );
+        },
+      },
+    },
   },
 );
 
@@ -61,7 +75,9 @@ export default class TournamentRepository
   }
 
   async getById(id: string): Promise<Tournament> {
-    const tournament = await this.model.findById(id);
+    const tournament = isValidObjectId(id)
+      ? await this.model.findById(id)
+      : null;
     if (!tournament) {
       throw new TournamentNotFoundError(id);
     }
@@ -73,7 +89,20 @@ export default class TournamentRepository
   }
 
   async deleteById(id: string) {
-    await this.model.findByIdAndDelete(id);
+    const deleted = isValidObjectId(id)
+      ? await this.model.findByIdAndDelete(id)
+      : null;
+    if (!deleted) {
+      throw new TournamentNotFoundError(id);
+    }
+  }
+
+  async updateUnknownFormat(id: string, format: string): Promise<void> {
+    await this.model.updateOne(
+      { _id: id, format: 'unknown' },
+      { $set: { format } },
+      { runValidators: true },
+    );
   }
 
   async getAll(
@@ -103,6 +132,74 @@ export default class TournamentRepository
     const tournament = await this.model.findOne({ name });
     if (!tournament) return null;
     return tournament.toObject();
+  }
+
+  /** The teams of the tournaments in a format, however it was typed */
+  async getTeamsOfFormat(
+    format: string,
+  ): Promise<{ tournaments: number; teams: string[] }> {
+    const key = formatKey(format);
+    const formats =
+      key && key !== 'unknown'
+        ? (await this.model.distinct('format')).filter(
+            (each) => formatKey(each) === key,
+          )
+        : [];
+    if (!formats.length) return { tournaments: 0, teams: [] };
+    const tournaments = await this.model
+      .find({ format: { $in: formats } }, { 'teams.data': 1 })
+      .lean();
+    return {
+      tournaments: tournaments.length,
+      teams: tournaments.flatMap(({ teams }) => teams.map(({ data }) => data)),
+    };
+  }
+
+  /** The formats tournaments were played in, as `getTeamsOfFormat` matches them */
+  async getFormats(): Promise<FormatSummary[]> {
+    const spellings = await this.model.aggregate<{
+      _id: string | null;
+      tournaments: number;
+      season: number;
+    }>([
+      {
+        $group: {
+          _id: '$format',
+          tournaments: { $sum: 1 },
+          season: { $max: '$season' },
+        },
+      },
+      // $group returns them in any order
+      { $sort: { _id: 1 } },
+    ]);
+    const formats = new Map<
+      string,
+      FormatSummary & { season: number; spelled: number }
+    >();
+    for (const { _id: format, tournaments, season } of spellings) {
+      const key = formatKey(format ?? '');
+      if (!format || !key || key === 'unknown') continue;
+      const known = formats.get(key);
+      if (!known) {
+        formats.set(key, { format, tournaments, season, spelled: tournaments });
+        continue;
+      }
+      known.tournaments += tournaments;
+      known.season = Math.max(known.season, season);
+      // The most common spelling names it, and the first one on a tie
+      if (tournaments > known.spelled) {
+        known.format = format;
+        known.spelled = tournaments;
+      }
+    }
+    return [...formats.values()]
+      .sort(
+        (a, b) =>
+          b.season - a.season ||
+          b.tournaments - a.tournaments ||
+          a.format.localeCompare(b.format),
+      )
+      .map(({ format, tournaments }) => ({ format, tournaments }));
   }
 }
 

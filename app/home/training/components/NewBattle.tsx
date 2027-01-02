@@ -1,8 +1,9 @@
 import { PlusCircleOutlined } from '@ant-design/icons';
-import { Button, ButtonProps } from 'antd';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { App, Button, ButtonProps } from 'antd';
 
-import { TrainingKeys } from '@/src/constants/query-keys';
-import { queryClient } from '@/src/utils/query-clients';
+import { optimisticBattles } from '@/src/hooks/optimistic-mutations';
+import { optimisticId } from '@/src/utils/optimistic-update';
 
 import { createBattle } from '../actions';
 
@@ -13,20 +14,42 @@ interface NewBattleProps {
 }
 
 const NewBattle = ({ trainingId, onError, ...props }: NewBattleProps) => {
-  const onNewBattle = async () => {
-    if (!trainingId) return;
-    const { battle, message } = await createBattle(trainingId);
-    if (!battle) {
-      onError?.(message ?? 'Could not create new battle. Try again');
-      return;
-    }
-    await queryClient.invalidateQueries({
-      queryKey: TrainingKeys.training(trainingId),
-    });
-    await queryClient.invalidateQueries({
-      queryKey: TrainingKeys.trainings(),
-    });
-  };
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
+  const { mutate, isPending } = useMutation({
+    mutationFn: async () => {
+      if (!trainingId) throw new Error('Missing training ID');
+      const result = await createBattle(trainingId);
+      if (!result.battle) {
+        throw new Error(
+          result.message ?? 'Could not create new battle. Try again',
+        );
+      }
+      return result.battle;
+    },
+    onMutate: () => {
+      if (!trainingId) throw new Error('Missing training ID');
+      const id = optimisticId();
+      return optimisticBattles(queryClient, trainingId, [
+        {
+          id,
+          battle: {
+            id,
+            name: `Battle on ${new Date().toLocaleDateString()}`,
+            notes: '',
+            turns: [],
+            createdAt: new Date().toISOString(),
+          },
+        },
+      ]);
+    },
+    onError: (error) => {
+      console.error('Failed to create battle', error);
+      if (onError) onError(error.message);
+      else void message.error(error.message);
+    },
+    onSettled: (_data, error, _variables, update) => update?.settle(!error),
+  });
 
   if (!trainingId) {
     return null;
@@ -36,7 +59,8 @@ const NewBattle = ({ trainingId, onError, ...props }: NewBattleProps) => {
     <Button
       type={props.type ?? 'primary'}
       icon={<PlusCircleOutlined />}
-      onClick={() => void onNewBattle()}
+      onClick={() => mutate()}
+      loading={isPending}
     >
       New battle
     </Button>

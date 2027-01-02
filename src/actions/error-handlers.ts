@@ -1,24 +1,66 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { TrainingStorageExceededError } from '../db/models/training';
+import { TeamNotFoundError, TeamVersionNotFoundError } from '../db/models/team';
+import { TournamentNotFoundError } from '../db/models/tournament';
 import {
+  BattleNotFoundError,
+  TrainingNotFoundError,
+  TrainingStorageExceededError,
+} from '../db/models/training';
+import {
+  IncorrectPasswordError,
   UserNotFoundError,
   UserStorageLimitExceededError,
 } from '../db/models/user';
 import { ErrorResponse } from '../types/api';
-import { MissingDBConnectionError } from '../utils/errors';
+import {
+  DisallowedUrlError,
+  InvalidJsonError,
+  MissingDBConnectionError,
+} from '../utils/errors';
 import { UnauthenticatedError, UnauthorizedError } from './auth';
+
+const notFoundMessage = (error: unknown) => {
+  if (error instanceof TeamNotFoundError) return 'Team not found';
+  if (error instanceof TeamVersionNotFoundError)
+    return 'Team version not found';
+  if (error instanceof TrainingNotFoundError) return 'Training not found';
+  if (error instanceof BattleNotFoundError) return 'Battle not found';
+  if (error instanceof TournamentNotFoundError) return 'Tournament not found';
+};
 
 export const baseErrorHandler = (
   error: unknown,
   _req: NextRequest,
 ): NextResponse<ErrorResponse> => {
+  if (
+    error instanceof DisallowedUrlError ||
+    error instanceof InvalidJsonError
+  ) {
+    return NextResponse.json<ErrorResponse>(
+      { message: error.message },
+      { status: 400 },
+    );
+  }
+  const notFound = notFoundMessage(error);
+  if (notFound) {
+    return NextResponse.json<ErrorResponse>(
+      { message: notFound },
+      { status: 404 },
+    );
+  }
   if (error instanceof UnauthenticatedError) {
     return NextResponse.json<ErrorResponse>(
       { message: 'User not authenticaded' },
       {
         status: 401,
       },
+    );
+  }
+  if (error instanceof IncorrectPasswordError) {
+    return NextResponse.json<ErrorResponse>(
+      { message: error.message },
+      { status: 403 },
     );
   }
   if (error instanceof UnauthorizedError) {
@@ -74,6 +116,21 @@ export const baseFormActionErrorHandler = <T>(
       success: false,
       data: data,
       error: 'User not found',
+    };
+  }
+  if (error instanceof DisallowedUrlError) {
+    return {
+      success: false,
+      data,
+      error: error.message,
+    };
+  }
+  const notFound = notFoundMessage(error);
+  if (notFound) {
+    return {
+      success: false,
+      data,
+      error: notFound,
     };
   }
   if (error instanceof MissingDBConnectionError) {

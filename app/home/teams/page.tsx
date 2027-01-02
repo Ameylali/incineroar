@@ -1,15 +1,18 @@
 'use client';
 
 import { MoreOutlined } from '@ant-design/icons';
-import { Button, Col, Dropdown, Row, Table, TableProps } from 'antd';
+import { App, Button, Col, Dropdown, Row, Table, TableProps } from 'antd';
 import Link from 'next/link';
 import { useState } from 'react';
 
+import TableEmpty from '@/src/components/TableEmpty';
 import TeamPreview from '@/src/components/TeamPreview';
 import { useDeleteTeamMutation } from '@/src/hooks/team-queries';
+import useCopyToClipboard from '@/src/hooks/useCopyToClipboard';
 import useUserQuery from '@/src/hooks/useUserQuery';
 import { Team } from '@/src/types/api';
 import { withKeys } from '@/src/utils/antd-adapters';
+import { isOptimisticRecord } from '@/src/utils/optimistic-update';
 
 import { EditTeamModal, ImportTeamModal } from './components/TeamModals';
 
@@ -21,17 +24,40 @@ interface ActionsMenuProps {
 }
 
 const ActionsMenu = ({ team, onEdit }: ActionsMenuProps) => {
-  const { mutate } = useDeleteTeamMutation(team.id);
+  const { mutate, isPending } = useDeleteTeamMutation(team.id);
+  const { modal } = App.useApp();
+  const copy = useCopyToClipboard();
+  if (isOptimisticRecord(team)) return <span>Saving...</span>;
+  const confirmDelete = () => {
+    void modal.confirm({
+      title: `Delete ${team.name}?`,
+      content: 'This cannot be undone.',
+      okText: 'Delete',
+      okButtonProps: { danger: true },
+      onOk: () => mutate(),
+    });
+  };
   return (
     <Dropdown
       menu={{
         items: [
           { label: 'Edit', key: 'edit', onClick: () => onEdit(team) },
-          { label: 'Delete', key: 'delete', onClick: () => mutate() },
+          {
+            label: 'Copy Showdown paste',
+            key: 'copy',
+            onClick: () =>
+              void copy(team.data.trim(), 'Team copied as a Showdown paste'),
+          },
+          { label: 'Delete', key: 'delete', onClick: confirmDelete },
         ],
       }}
     >
-      <Button shape="circle" icon={<MoreOutlined />} />
+      <Button
+        shape="circle"
+        icon={<MoreOutlined />}
+        aria-label={`Actions for ${team.name}`}
+        disabled={isPending}
+      />
     </Dropdown>
   );
 };
@@ -55,17 +81,24 @@ const Page = () => {
       title: 'Name',
       dataIndex: 'name',
       key: 'name',
-      render: (name, { id }) => <Link href={`/home/teams/${id}`}>{name}</Link>,
+      render: (name, team) =>
+        isOptimisticRecord(team) ? (
+          <span>{team.name} (Saving...)</span>
+        ) : (
+          <Link href={`/home/teams/${team.id}`}>{name}</Link>
+        ),
     },
     {
       title: 'Season',
       dataIndex: 'season',
       key: 'season',
+      responsive: ['md'],
     },
     {
       title: 'Format',
       dataIndex: 'format',
       key: 'format',
+      responsive: ['md'],
     },
     {
       title: 'Preview',
@@ -93,8 +126,15 @@ const Page = () => {
             loading={isLoading}
             columns={COLUMNS}
             dataSource={withKeys(
-              data.teams.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+              [...data.teams].sort((a, b) =>
+                b.createdAt.localeCompare(a.createdAt),
+              ),
             )}
+            locale={{
+              emptyText: (
+                <TableEmpty description='No teams yet. Use "Import team" to add one.' />
+              ),
+            }}
           />
         </Col>
       </Row>

@@ -3,6 +3,7 @@ import { PaginationParams } from '../types/endpoints';
 export const UserKeys = {
   me: () => ['me'] as const,
   team: (id: string) => ['team', id] as const,
+  teamVersions: (id: string) => ['team', id, 'versions'] as const,
 };
 
 export const PokemonKeys = {
@@ -18,6 +19,9 @@ export const MetagameKeys = {
   tournaments: (params?: PaginationParams) =>
     params ? (['tournaments', params] as const) : (['tournaments'] as const),
   tournament: (id: string) => ['tournament', id] as const,
+  usage: (format: string) => ['format-usage', format] as const,
+  commonSets: (format: string) => ['format-common-sets', format] as const,
+  formats: () => ['tournament-formats'] as const,
 };
 
 export const TrainingKeys = {

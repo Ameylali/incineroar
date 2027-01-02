@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import z from 'zod';
 
 import { UnauthorizedError, verifyUserAuth } from '@/src/actions/auth';
 import { baseErrorHandler } from '@/src/actions/error-handlers';
@@ -10,6 +11,13 @@ import DBConnection from '@/src/db/DBConnection';
 import TournamentRepository from '@/src/db/models/tournament';
 import { ErrorResponse } from '@/src/types/api';
 import { GET_TOURNAMENTS, POST_TOURNAMENT } from '@/src/types/endpoints';
+import { readJsonBody } from '@/src/utils/request';
+import { expireTournamentReads } from '@/src/utils/tournament-cache';
+
+const paginationSchema = z.object({
+  limit: z.coerce.number().int().positive().optional(),
+  offset: z.coerce.number().int().nonnegative().optional(),
+});
 
 export const GET = async (
   req: NextRequest,
@@ -18,16 +26,18 @@ export const GET = async (
     await DBConnection.connect();
     await verifyUserAuth(req);
 
-    const { searchParams } = req.nextUrl;
-    const limit = searchParams.has('limit')
-      ? parseInt(searchParams.get('limit')!)
-      : undefined;
-    const offset = searchParams.has('offset')
-      ? parseInt(searchParams.get('offset')!)
-      : undefined;
+    const pagination = paginationSchema.safeParse(
+      Object.fromEntries(req.nextUrl.searchParams),
+    );
+    if (!pagination.success) {
+      return NextResponse.json(
+        { message: 'Invalid limit or offset' },
+        { status: 400 },
+      );
+    }
 
     const tournamentRepo = new TournamentRepository();
-    const result = await tournamentRepo.getAll({ limit, offset });
+    const result = await tournamentRepo.getAll(pagination.data);
 
     return NextResponse.json(result);
   } catch (error) {
@@ -41,7 +51,7 @@ export const POST = async (
 ): Promise<NextResponse<POST_TOURNAMENT | ErrorResponse>> => {
   try {
     const { role: userRole } = await verifyUserAuth(req);
-    const body: unknown = await req.json();
+    const body = await readJsonBody(req);
     const validatedFields = validateCreateTournamentData(body);
 
     if (!validatedFields.success) {
@@ -56,6 +66,7 @@ export const POST = async (
     }
 
     const tournament = await createTournamentWithAuth(validatedFields.data);
+    expireTournamentReads();
     console.log('Tournament created successfully', tournament);
 
     return NextResponse.json({ tournament }, { status: 201 });
@@ -63,12 +74,6 @@ export const POST = async (
     console.error('Failed to create tournament', error);
     if (error instanceof UnauthorizedError) {
       return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
-    }
-    if (error instanceof SyntaxError) {
-      return NextResponse.json(
-        { message: 'Invalid JSON data' },
-        { status: 400 },
-      );
     }
     return baseErrorHandler(error, req);
   }

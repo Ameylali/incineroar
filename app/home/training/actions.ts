@@ -4,25 +4,30 @@ import { decode } from '@razr/formdata';
 import z, { ZodType } from 'zod';
 
 import { verifyUserAuth } from '@/src/actions/auth';
+import { battleSchema } from '@/src/actions/battle';
 import { baseFormActionErrorHandler } from '@/src/actions/error-handlers';
 import {
   addTrainingFormDataSchema,
   createTrainingForUser,
   validateCreateTrainingData,
 } from '@/src/actions/training';
-import DBConnection from '@/src/db/DBConnection';
-import { TeamNotFoundError } from '@/src/db/models/team';
 import {
-  BattleNotFoundError,
-  TrainingNotFoundError,
-  TrainingStorageExceededError,
-} from '@/src/db/models/training';
+  MAX_BATTLE_FORMAT_LENGTH,
+  MAX_BATTLE_LOG_LENGTH,
+  MAX_BATTLE_NAME_LENGTH,
+  MAX_BATTLE_NOTES_LENGTH,
+  MAX_BATTLES_PER_IMPORT,
+} from '@/src/constants/training-limits';
+import DBConnection from '@/src/db/DBConnection';
+import { TeamVersionNotFoundError } from '@/src/db/models/team';
+import { TrainingStorageExceededError } from '@/src/db/models/training';
 import UserRepository from '@/src/db/models/user';
 import BattleParserFactory, {
   BattleMetadata,
 } from '@/src/services/pokemon/battle';
+import { CalcNamesFactory } from '@/src/services/pokemon/calc-names';
 import { TupleUnion } from '@/src/types';
-import { Action, Battle, Team } from '@/src/types/api';
+import { Team } from '@/src/types/api';
 import {
   AddTrainingFormData,
   BattleDataSource,
@@ -61,13 +66,6 @@ export const createTraining = async (
     const training = await createTrainingForUser(userId, validatedFields.data);
     console.log('Training created successfully', training);
   } catch (error) {
-    if (error instanceof TeamNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Team not found',
-      };
-    }
     return baseFormActionErrorHandler<AddTrainingFormData>(
       error,
       validatedFields.data,
@@ -129,13 +127,6 @@ export const editTraining = async (
 
     console.log('Training updated successfully', training);
   } catch (error) {
-    if (error instanceof TeamNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Team not found',
-      };
-    }
     return baseFormActionErrorHandler<EditTrainingFormData>(
       error,
       validatedFields.data,
@@ -148,68 +139,23 @@ export const editTraining = async (
 
 export type EditBattleFormActionState = FormActionState<EditBattleFormData>;
 
-const actionTypes: TupleUnion<Action['type']> = [
-  'move',
-  'switch',
-  'ability',
-  'effect',
-];
-const playerTypes: TupleUnion<
-  Exclude<Action['player'], undefined | 'p3' | 'p4'>
-> = ['p1', 'p2'];
-
-const actionFormDataSchema = z.object({
-  index: z.number(),
-  player: z
-    .union(
-      playerTypes.map((val) => z.literal(val)),
-      'Invalid player',
-    )
-    .optional(),
-  type: z.union(
-    actionTypes.map((val) => z.literal(val)),
-    'Invalid action type',
-  ),
-  name: z.string(),
-  user: z.string(),
-  targets: z
-    .array(z.string().max(50, 'At most 100 characters'))
-    .max(10, 'At most 10 targets'),
-}) satisfies ZodType<Action>;
-
-const turnFormDataSchema = z.object({
-  index: z.number(),
-  actions: z.array(actionFormDataSchema),
-});
-
-const battleResults: TupleUnion<Exclude<Battle['result'], undefined>> = [
-  'win',
-  'loose',
-  'tie',
-];
-
-const battleFormDataSchema = z.object({
+const battleFormDataSchema = battleSchema.extend({
   id: z.string().min(1, 'Invalid id').max(50, 'Invalid id'),
   trainingId: z.string().min(1, 'Invalid id').max(50, 'Invalid id'),
-  name: z
-    .string()
-    .min(1, 'At least one character')
-    .max(100, 'At most 100 characters'),
-  result: z
-    .union(
-      battleResults.map((val) => z.literal(val)),
-      'Invalid result',
-    )
-    .optional(),
   teamId: z.string().min(1, 'Invalid id').max(50, 'Invalid id').optional(),
+  teamVersion: z.number().int().min(1, 'Invalid version').optional(),
   season: z
     .number()
     .min(2008)
     .max(new Date().getFullYear() + 1)
     .optional(),
-  format: z.string().max(50, 'Format must be at most 50 characters').optional(),
-  notes: z.string().max(1000, 'At most 1000 characters'),
-  turns: z.array(turnFormDataSchema),
+  format: z
+    .string()
+    .max(
+      MAX_BATTLE_FORMAT_LENGTH,
+      `Format must be at most ${MAX_BATTLE_FORMAT_LENGTH} characters`,
+    )
+    .optional(),
 }) satisfies ZodType<EditBattleFormData>;
 
 export const editBattle = async (
@@ -218,6 +164,9 @@ export const editBattle = async (
 ): Promise<EditBattleFormActionState> => {
   const rawData = decode(formData) as unknown as EditBattleFormData;
   rawData.season = rawData?.season ? Number(rawData.season) : undefined;
+  rawData.teamVersion = rawData.teamVersion
+    ? Number(rawData.teamVersion)
+    : undefined;
   rawData.turns = rawData.turns ?? [];
   rawData?.turns.forEach((turn) => {
     if (!turn) return;
@@ -249,11 +198,15 @@ export const editBattle = async (
       id: battleId,
       trainingId,
       teamId,
+      teamVersion,
       ...updateData
     } = validatedFields.data;
     let team: Team | null = null;
     if (teamId) {
       team = await userRepo.getTeamById(userId, teamId);
+      if (teamVersion !== undefined && teamVersion > team.version) {
+        throw new TeamVersionNotFoundError(teamId, teamVersion);
+      }
     }
 
     const updatedBattle = await userRepo.updateBattle(
@@ -262,33 +215,13 @@ export const editBattle = async (
       battleId,
       {
         team,
+        teamVersion: team ? teamVersion : undefined,
         ...updateData,
       },
     );
     console.log('Updated battle', updatedBattle);
   } catch (error) {
     console.error('Faild to update battle', error);
-    if (error instanceof TeamNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Team not found',
-      };
-    }
-    if (error instanceof TrainingNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Training not found',
-      };
-    }
-    if (error instanceof BattleNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Battle not found',
-      };
-    }
     return baseFormActionErrorHandler<EditBattleFormData>(
       error,
       validatedFields.data,
@@ -338,19 +271,37 @@ const importBattlesFormDataSchema = z.object({
     dataSources.map((val) => z.literal(val)),
     'Invalid source',
   ),
-  battles: z.array(
-    z.object({
-      name: z
-        .string()
-        .min(1, 'At leat 1 character')
-        .max(100, 'At most 100 characters'),
-      data: z
-        .string()
-        .min(1, 'At leat 1 character')
-        .max(20000, 'At most 20000 characters'),
-      playerTag: z.union(playerOptions.map((p) => z.literal(p))).optional(),
-    }),
-  ),
+  battles: z
+    .array(
+      z.object({
+        name: z
+          .string()
+          .min(1, 'At leat 1 character')
+          .max(
+            MAX_BATTLE_NAME_LENGTH,
+            `At most ${MAX_BATTLE_NAME_LENGTH} characters`,
+          ),
+        data: z
+          .string()
+          .min(1, 'At leat 1 character')
+          .max(
+            MAX_BATTLE_LOG_LENGTH,
+            `At most ${MAX_BATTLE_LOG_LENGTH} characters`,
+          ),
+        playerTag: z.union(playerOptions.map((p) => z.literal(p))).optional(),
+        notes: z
+          .string()
+          .max(
+            MAX_BATTLE_NOTES_LENGTH,
+            `At most ${MAX_BATTLE_NOTES_LENGTH} characters`,
+          )
+          .optional(),
+      }),
+    )
+    .max(
+      MAX_BATTLES_PER_IMPORT,
+      `Import at most ${MAX_BATTLES_PER_IMPORT} battles at a time`,
+    ),
 }) satisfies ZodType<ImportBattlesFormData>;
 
 export const importBattles = async (
@@ -373,30 +324,25 @@ export const importBattles = async (
     const { id: userId } = await verifyUserAuth();
 
     const userRepo = new UserRepository();
-    const parser = BattleParserFactory.getParser(validatedFields.data.source);
+    const parser = BattleParserFactory.getParser(
+      validatedFields.data.source,
+      // every Champions move, item and ability is in Gen 9
+      CalcNamesFactory.forGeneration(9),
+    );
     const trainingId = validatedFields.data.trainingId;
-    const promises = validatedFields.data.battles.map((battle) => {
+    const battles = validatedFields.data.battles.map((battle) => {
       console.log('battle playerTag', battle.playerTag);
       const battleMetadata: BattleMetadata = {
         name: battle.name,
-        notes: '',
+        notes: battle.notes ?? '',
         playerTag: battle.playerTag ?? 'p1',
       };
-      const createBattleData = parser.parse(battleMetadata, battle.data);
-      return userRepo.addNewBattle(userId, trainingId, createBattleData);
+      return parser.parse(battleMetadata, battle.data);
     });
-    await Promise.all(promises);
+    await userRepo.addNewBattles(userId, trainingId, battles);
     console.log('Successfully imported battles');
   } catch (error) {
     console.error('Failed to import battles', error);
-    if (error instanceof TrainingNotFoundError) {
-      return {
-        success: false,
-        data: validatedFields.data,
-        error: 'Training not found',
-      };
-    }
-
     return baseFormActionErrorHandler<ImportBattlesFormData>(
       error,
       validatedFields.data,

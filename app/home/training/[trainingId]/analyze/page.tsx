@@ -5,7 +5,10 @@ import { use } from 'react';
 
 import { useTrainingAnalysisQuery } from '@/src/hooks/training-queries';
 
-import { createAnalyticsTabItems } from '../../components/AnalyticsTabs';
+import {
+  createAnalyticsTabItems,
+  NoBattlesAlert,
+} from '../../components/AnalyticsTabs';
 
 const Page = ({ params }: PageProps<'/home/training/[trainingId]/analyze'>) => {
   const { trainingId } = use(params);
@@ -15,6 +18,7 @@ const Page = ({ params }: PageProps<'/home/training/[trainingId]/analyze'>) => {
 
   return (
     <>
+      <NoBattlesAlert analysis={data.analysis} />
       <Tabs items={items} />
     </>
   );

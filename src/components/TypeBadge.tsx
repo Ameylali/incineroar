@@ -1,6 +1,6 @@
 import { Tag } from 'antd';
 
-import { getContrastYIQ } from '../utils/style';
+import { getReadableTextColor } from '../utils/style';
 
 const COLORS = {
   normal: '#9FA19F' as const,
@@ -33,7 +33,7 @@ const TypeBadge = ({ type }: TypeBadgeProps) => {
     ? COLORS[type.toLowerCase() as keyof typeof COLORS]
     : '#68A090';
   return (
-    <Tag color={color} style={{ color: getContrastYIQ(color) }}>
+    <Tag color={color} style={{ color: getReadableTextColor(color) }}>
       {type || 'unknown'}
     </Tag>
   );

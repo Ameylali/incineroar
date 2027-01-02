@@ -55,6 +55,15 @@ class TestLanding:
 
         expect(page).to_have_url(re.compile(route))
 
+    def test_security_headers(self, page: Page):
+        response = page.goto(NEXT_PUBLIC_APP_URL)
+
+        assert response is not None
+        assert response.headers["x-content-type-options"] == "nosniff"
+        csp = response.headers["content-security-policy"]
+        assert "frame-ancestors 'none'" in csp
+        assert "x-powered-by" not in response.headers
+
     @pytest.mark.parametrize("route", disabled_routes_map[ENVIRONMENT])
     def test_dev_routes(self, page: Page, route: str):
         response = page.goto(f"{NEXT_PUBLIC_APP_URL}{route}")

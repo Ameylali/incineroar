@@ -1,96 +1,18 @@
-import { Button, List, Popover, Table, TableProps, theme } from 'antd';
-import { useMemo } from 'react';
+import { Button, List, Popover, Table, TableProps } from 'antd';
 
 import PokemonSprite from '@/src/components/PokemonSprite';
+import ResultsBar from '@/src/components/ResultsBar';
 import TeamPreview from '@/src/components/TeamPreview';
 import TeamService from '@/src/services/pokemon/team';
 import {
   BattleMovesAnalytics,
   BattlePokemonAnalytics,
-  BattleResultAnalytics,
   MatchupAnalytics,
   PokemonKeyActionAnalytics,
   PokemonKoOrFaintAnalytics,
   TurnMap,
 } from '@/src/types/api';
 import { withKeys } from '@/src/utils/antd-adapters';
-import { getContrastYIQ } from '@/src/utils/style';
-
-interface ResultsBarChartProps {
-  results: BattleResultAnalytics[];
-}
-
-const ResultsBarChart = ({ results }: ResultsBarChartProps) => {
-  const { token } = theme.useToken();
-  const totalCount = results.reduce((sum, result) => sum + result.count, 0);
-
-  const order = { win: 0, tie: 1, loose: 2, unknown: 3 };
-
-  // Sort results to ensure consistent ordering (wins first, losses last)
-  const sortedResults = results.sort((a, b) => {
-    return (
-      (order[a.result as keyof typeof order] ?? 4) -
-      (order[b.result as keyof typeof order] ?? 4)
-    );
-  });
-
-  const segments = useMemo(() => {
-    return sortedResults.map((result, index) => {
-      const percentage = (result.count / totalCount) * 100;
-      const cumulativePercent = sortedResults.reduce((sum, r, i) => {
-        if (i < index) {
-          return sum + (r.count / totalCount) * 100;
-        }
-        return sum;
-      }, 0);
-      const color =
-        result.result === 'win'
-          ? token.colorChartWin
-          : result.result === 'loose'
-            ? token.colorChartLose
-            : result.result === 'tie'
-              ? token.colorChartTie
-              : token.colorChartNeutral;
-
-      const segment = (
-        <div
-          key={result.result}
-          style={{
-            position: 'absolute',
-            left: `${cumulativePercent}%`,
-            width: `${percentage}%`,
-            height: '100%',
-            backgroundColor: color,
-            borderRadius:
-              index === 0
-                ? '4px 0 0 4px'
-                : index === sortedResults.length - 1
-                  ? '0 4px 4px 0'
-                  : '0',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '10px',
-            color: getContrastYIQ(color as `#${string}`),
-          }}
-          title={`${result.result}: ${result.count}`}
-        >
-          {percentage > 15 ? `${percentage.toFixed(0)}%` : ''}
-        </div>
-      );
-
-      return segment;
-    });
-  }, [sortedResults, totalCount, token]);
-
-  if (totalCount === 0) return null;
-
-  return (
-    <div style={{ position: 'relative', width: '100px', height: '20px' }}>
-      {segments}
-    </div>
-  );
-};
 
 const MatchupTable = Table<MatchupAnalytics>;
 const teamService = new TeamService();
@@ -124,7 +46,7 @@ export const TrainingMatchupAnalyticsTable = ({
       dataIndex: 'results',
       key: 'results',
       render: (results: MatchupAnalytics['results']) => (
-        <ResultsBarChart results={results} />
+        <ResultsBar results={results} />
       ),
     },
   ];
@@ -402,7 +324,7 @@ export const TrainingPokemonKeyActionsTable = ({
       key: 'pokemonUsage',
       render: (pokemonUsage: PokemonKeyActionAnalytics['pokemonUsage']) => (
         <PokemonOrActionUsageList
-          usage={pokemonUsage.sort((a, b) => b.count - a.count)}
+          usage={[...pokemonUsage].sort((a, b) => b.count - a.count)}
           label="Pokemon"
         />
       ),
@@ -413,7 +335,7 @@ export const TrainingPokemonKeyActionsTable = ({
       key: 'actionUsage',
       render: (actionUsage: PokemonKeyActionAnalytics['actionUsage']) => (
         <PokemonOrActionUsageList
-          usage={actionUsage.sort((a, b) => b.count - a.count)}
+          usage={[...actionUsage].sort((a, b) => b.count - a.count)}
           label="Actions"
         />
       ),

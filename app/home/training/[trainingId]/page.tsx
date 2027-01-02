@@ -24,7 +24,7 @@ interface TrainingTabProps {
 const TrainingTab = ({ training }: TrainingTabProps) => {
   return (
     <>
-      <Flex className="mb-3" justify="space-between">
+      <Flex className="mb-3" justify="space-between" wrap gap="small">
         {training.season && training.format && (
           <Text>{`${training.season} - ${training.format}`}</Text>
         )}
@@ -42,11 +42,12 @@ interface BattlesTabProps {
 const BattlesTab = ({ training }: BattlesTabProps) => {
   return (
     <TrainingsOrBattlesTable
-      trainingsAndBattles={training.battles.sort((a, b) =>
+      trainingsAndBattles={[...training.battles].sort((a, b) =>
         b.createdAt.localeCompare(a.createdAt),
       )}
       onEditTraining={() => {}}
       training={training}
+      emptyDescription='No battles yet. Use "New battle" or "Import battle" to add one.'
     />
   );
 };
@@ -81,7 +82,7 @@ const Page = ({ params }: PageProps<'/home/training/[trainingId]'>) => {
         </Row>
       )}
       <Row className="mb-3">
-        <Flex gap={3}>
+        <Flex gap={3} wrap>
           <NewBattle trainingId={trainingId} onError={setErrorMessage} />
           <ImportBattles training={data.training} />
           <Button icon={<RadarChartOutlined />} onClick={goToAnalyze}>

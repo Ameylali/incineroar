@@ -1,16 +1,18 @@
 import { MoreOutlined } from '@ant-design/icons';
-import { Button, Dropdown, MenuProps, Table, TableProps } from 'antd';
+import { App, Button, Dropdown, MenuProps, Table, TableProps } from 'antd';
 import { Route } from 'next';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Key } from 'react';
 
+import TableEmpty from '@/src/components/TableEmpty';
 import {
   useDeleteBattleMutation,
   useDeleteTrainingMutation,
 } from '@/src/hooks/training-queries';
 import { Battle, Training } from '@/src/types/api';
 import { withKeys } from '@/src/utils/antd-adapters';
+import { isOptimisticRecord } from '@/src/utils/optimistic-update';
 
 const TableComponent = Table<Training | Battle>;
 
@@ -20,7 +22,7 @@ interface BattleActionsMenuProps {
 }
 
 const BattleActionsMenu = ({ training, battle }: BattleActionsMenuProps) => {
-  const { mutate } = useDeleteBattleMutation(training.id, battle.id);
+  const { mutate, isPending } = useDeleteBattleMutation(training.id, battle.id);
   const router = useRouter();
   const ITEMS: MenuProps['items'] = [
     {
@@ -46,7 +48,12 @@ const BattleActionsMenu = ({ training, battle }: BattleActionsMenuProps) => {
 
   return (
     <Dropdown menu={{ items: ITEMS }}>
-      <Button shape="circle" icon={<MoreOutlined />} />
+      <Button
+        shape="circle"
+        icon={<MoreOutlined />}
+        aria-label={`Actions for ${battle.name}`}
+        disabled={isPending || isOptimisticRecord(battle)}
+      />
     </Dropdown>
   );
 };
@@ -60,7 +67,17 @@ const TrainingActionsMenu = ({
   training,
   onEditTraining,
 }: TrainingActionsMenuProps) => {
-  const { mutate } = useDeleteTrainingMutation(training.id);
+  const { mutate, isPending } = useDeleteTrainingMutation(training.id);
+  const { modal } = App.useApp();
+  const confirmDelete = () => {
+    void modal.confirm({
+      title: `Delete ${training.name}?`,
+      content: 'Its battles will be deleted too. This cannot be undone.',
+      okText: 'Delete',
+      okButtonProps: { danger: true },
+      onOk: () => mutate(),
+    });
+  };
   const ITEMS: MenuProps['items'] = [
     {
       label: 'Edit',
@@ -70,13 +87,18 @@ const TrainingActionsMenu = ({
     {
       label: 'Delete',
       key: 'delete',
-      onClick: () => mutate(),
+      onClick: confirmDelete,
     },
   ];
 
   return (
     <Dropdown menu={{ items: ITEMS }}>
-      <Button shape="circle" icon={<MoreOutlined />} />
+      <Button
+        shape="circle"
+        icon={<MoreOutlined />}
+        aria-label={`Actions for ${training.name}`}
+        disabled={isPending || isOptimisticRecord(training)}
+      />
     </Dropdown>
   );
 };
@@ -86,6 +108,7 @@ interface TrainingsOrBattlesTableProps {
   trainingsAndBattles: (Training | Battle)[];
   isLoading?: boolean;
   training: Training;
+  emptyDescription: string;
   enableRowSelection?: boolean;
   selectedRowKeys?: Key[];
   onSelectionChange?: (
@@ -99,6 +122,7 @@ const TrainingsOrBattlesTable = ({
   training,
   trainingsAndBattles,
   isLoading,
+  emptyDescription,
   enableRowSelection = false,
   selectedRowKeys = [],
   onSelectionChange,
@@ -123,19 +147,24 @@ const TrainingsOrBattlesTable = ({
       title: 'Training',
       dataIndex: 'name',
       key: 'name',
-      render: (name, trainingOrBattle) => (
-        <Link href={getTrainingOrBattlePath(trainingOrBattle)}>{name}</Link>
-      ),
+      render: (name, trainingOrBattle) =>
+        isOptimisticRecord(trainingOrBattle) ? (
+          <span>{trainingOrBattle.name} (Saving...)</span>
+        ) : (
+          <Link href={getTrainingOrBattlePath(trainingOrBattle)}>{name}</Link>
+        ),
     },
     {
       title: 'Season',
       dataIndex: 'season',
       key: 'season',
+      responsive: ['md'],
     },
     {
       title: 'Format',
       dataIndex: 'format',
       key: 'format',
+      responsive: ['md'],
     },
     {
       title: 'Actions',
@@ -166,8 +195,15 @@ const TrainingsOrBattlesTable = ({
           },
           getCheckboxProps: (record) => ({
             // Disable selection for battles and default trainings
-            disabled: 'turns' in record || record.isDefault,
+            disabled:
+              'turns' in record ||
+              record.isDefault ||
+              isOptimisticRecord(record),
             name: record.name,
+            'aria-label': `Select ${record.name}`,
+          }),
+          getTitleCheckboxProps: () => ({
+            'aria-label': 'Select all trainings',
           }),
         }
       : undefined;
@@ -178,6 +214,7 @@ const TrainingsOrBattlesTable = ({
       columns={COLUMNS}
       dataSource={withKeys(trainingsAndBattles)}
       rowSelection={rowSelection}
+      locale={{ emptyText: <TableEmpty description={emptyDescription} /> }}
     />
   );
 };

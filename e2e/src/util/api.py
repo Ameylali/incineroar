@@ -143,6 +143,16 @@ class IncineroarAPI:
         except requests.RequestException as e:
             raise APIError(f"Request failed: {str(e)}")
 
+    def _delete(self, endpoint: str) -> bool:
+        """Delete a resource. Returns False if it was already gone."""
+        try:
+            response = self._make_request("DELETE", endpoint)
+        except APIError as error:
+            if error.status_code == 404:
+                return False
+            raise
+        return response.get("success", False)
+
     # Helper methods for model serialization/deserialization
 
     def _dict_to_team(self, data: Dict[str, Any]) -> Team:
@@ -255,6 +265,7 @@ class IncineroarAPI:
         return Battle(
             name=data["name"],
             notes=data["notes"],
+            result=data.get("result"),
             season=data.get("season"),
             format=data.get("format"),
             team=team,
@@ -270,6 +281,8 @@ class IncineroarAPI:
             "notes": battle.notes,
             "turns": [self._turn_to_dict(turn) for turn in battle.turns],
         }
+        if battle.result is not None:
+            result["result"] = battle.result
         if battle.season is not None:
             result["season"] = battle.season
         if battle.format is not None:
@@ -317,7 +330,7 @@ class IncineroarAPI:
         if training.team is not None:
             result["team"] = self._team_to_dict(training.team)
         if training.team_id is not None:
-            result["team_id"] = training.team_id
+            result["teamId"] = training.team_id
         if training.id is not None:
             result["id"] = training.id
         return result
@@ -464,10 +477,9 @@ class IncineroarAPI:
             team_id: Team ID
 
         Returns:
-            True if successful
+            True if successful, False if it was already deleted
         """
-        response = self._make_request("DELETE", f"user/team/{team_id}")
-        return response.get("success", False)
+        return self._delete(f"user/team/{team_id}")
 
     # Training methods
 
@@ -531,10 +543,9 @@ class IncineroarAPI:
             training_id: Training ID
 
         Returns:
-            True if successful
+            True if successful, False if it was already deleted
         """
-        response = self._make_request("DELETE", f"user/training/{training_id}")
-        return response.get("success", False)
+        return self._delete(f"user/training/{training_id}")
 
     def get_training_analysis(self, training_id: str) -> Dict[str, Any]:
         """
@@ -624,12 +635,9 @@ class IncineroarAPI:
             battle_id: Battle ID
 
         Returns:
-            True if successful
+            True if successful, False if it was already deleted
         """
-        response = self._make_request(
-            "DELETE", f"user/training/{training_id}/battle/{battle_id}"
-        )
-        return response.get("success", False)
+        return self._delete(f"user/training/{training_id}/battle/{battle_id}")
 
     # Tournament methods
 
@@ -717,10 +725,9 @@ class IncineroarAPI:
             tournament_id: Tournament ID
 
         Returns:
-            True if successful
+            True if successful, False if it was already deleted
         """
-        response = self._make_request("DELETE", f"tournament/{tournament_id}")
-        return response.get("success", False)
+        return self._delete(f"tournament/{tournament_id}")
 
 
 # Convenience functions for common operations

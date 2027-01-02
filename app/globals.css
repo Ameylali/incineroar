@@ -2,6 +2,13 @@
 
 @import "tailwindcss";
 
+@layer components {
+  /* Wide tables scroll on their own instead of being cut off */
+  .ant-table-content {
+    overflow-x: auto;
+  }
+}
+
 :root {
   --background: #ffffff;
   --foreground: #171717;

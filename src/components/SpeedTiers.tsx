@@ -1,0 +1,438 @@
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Flex,
+  List,
+  Skeleton,
+  Switch,
+  Tag,
+  theme,
+} from 'antd';
+import Item from 'antd/es/list/Item';
+import Text from 'antd/es/typography/Text';
+import { Pokemon } from 'pokenode-ts';
+import { useMemo, useState } from 'react';
+
+import { usePokemonQueries } from '../hooks/usePokemonQuery';
+import { PokemonSet } from '../services/pokemon';
+import { slotsOf, withSetChanges } from '../services/pokemon/set-changes';
+import SpeedService, {
+  hasSpeedItem,
+  needsItemToLose,
+  SPEED_GROUPS,
+  SpeedPokemon,
+  SpeedTier,
+  StatID,
+  Stats,
+} from '../services/pokemon/speed';
+import { SpeedBuild } from '../types/api';
+import {
+  battleForm,
+  isMegaStone,
+  megaFormNames,
+  toPokeApiName,
+} from '../utils/pokeapi-names';
+import OpponentPicker, {
+  percent,
+  SPEED_PRESETS,
+} from './matchups/OpponentPicker';
+import { MatchupViewProps } from './matchups/types';
+import PokemonSprite from './PokemonSprite';
+import TableEmpty from './TableEmpty';
+import TeamSetEditor, { Readout, TeamMember } from './TeamSetEditor';
+
+const POKEAPI_STATS: Record<StatID, string> = {
+  atk: 'attack',
+  def: 'defense',
+  spa: 'special-attack',
+  spd: 'special-defense',
+  spe: 'speed',
+};
+
+const baseStatsOf = ({ stats }: Pokemon) =>
+  Object.fromEntries(
+    Object.entries(POKEAPI_STATS).map(([id, name]) => [
+      id,
+      stats.find(({ stat }) => stat.name === name)?.base_stat ?? 0,
+    ]),
+  ) as Stats;
+
+interface Label {
+  text: string;
+  color?: string;
+  /** Not true of its Mega, like its ability and Mega Stone */
+  beforeMega?: boolean;
+}
+
+type Side = 'team' | 'others';
+
+const SIDES: { side: Side; label: string }[] = [
+  { side: 'team', label: 'Your team' },
+  { side: 'others', label: 'Others' },
+];
+
+interface Entry {
+  key: string;
+  side: Side;
+  /** Shared by the forms and builds of one Pokémon */
+  formOf?: string;
+  /** As the team or the Pokédex names it */
+  name: string;
+  /** The form it battles in, to look up on PokéAPI */
+  form: string;
+  set: Partial<PokemonSet>;
+  labels: Label[];
+  /** It's the Mega of the Pokémon it's a form of */
+  mega?: boolean;
+  /** A team set as it was before the preview changed it, not on the ladder */
+  original?: boolean;
+}
+
+const entryOf = (
+  side: Side,
+  key: string,
+  name: string,
+  set: Partial<PokemonSet>,
+  labels: Label[] = [],
+): Entry => {
+  const form = battleForm(toPokeApiName(name), set.item);
+  return {
+    key,
+    side,
+    name,
+    form: form?.name ?? name,
+    set,
+    labels: form ? [...labels, { text: form.label }] : labels,
+  };
+};
+
+type Row = SpeedPokemon & Pick<Entry, 'side' | 'form' | 'labels' | 'original'>;
+
+// A Speed item shows as held, and a form's item as the form
+const buildLabels = ({ item, ability }: SpeedBuild): Label[] => [
+  ...(ability ? [{ text: ability, beforeMega: true }] : []),
+  ...(item && isMegaStone(item) ? [{ text: item, beforeMega: true }] : []),
+  // Unlike its builds with an item, it never gets Unburden's boost
+  ...(!item && needsItemToLose({ ability }) ? [{ text: 'No item' }] : []),
+];
+
+const EDITED: Label = { text: 'Edited', color: 'blue' };
+
+const DEFAULT_GROUPS: Record<Side, string[]> = {
+  team: ['x2'],
+  others: ['x2'],
+};
+
+interface TierRowProps {
+  tier: SpeedTier<Row>;
+  /** Set the team apart from the others */
+  highlight: boolean;
+}
+
+const TierRow = ({ tier, highlight }: TierRowProps) => {
+  const { token } = theme.useToken();
+  const { side, name, form, set, labels } = tier.pokemon;
+  const ours = highlight && side === 'team';
+  const keepsItem =
+    hasSpeedItem(set) && !tier.modifiers.some((each) => each.withoutItem);
+  return (
+    <Item
+      style={{
+        paddingInline: token.paddingSM,
+        ...(ours && {
+          background: `${token.colorPrimary}26`,
+          boxShadow: `inset 3px 0 0 ${token.colorPrimary}`,
+        }),
+      }}
+    >
+      <Flex gap="middle" align="center" className="w-full">
+        <Text strong className="w-[3rem] shrink-0 text-right text-lg">
+          {tier.speed}
+        </Text>
+        <div className="shrink-0">
+          <PokemonSprite pokemon={form} width={40} height={40} />
+        </div>
+        <Flex vertical className="min-w-0">
+          <Flex gap={4} wrap align="center">
+            <Text strong={ours}>{name}</Text>
+            {ours && <Tag color={token.colorPrimary}>Your team</Tag>}
+            {labels.map(({ text, color }) => (
+              <Tag key={text} color={color}>
+                {text}
+              </Tag>
+            ))}
+            {keepsItem && <Tag>{set.item}</Tag>}
+            {tier.tie && <Tag color="gold">Tie</Tag>}
+          </Flex>
+          {tier.group && (
+            <Text type="secondary">
+              {`${tier.group.label}: ${tier.modifiers.map((each) => each.name).join(', ')}`}
+            </Text>
+          )}
+        </Flex>
+      </Flex>
+    </Item>
+  );
+};
+
+/** The team's Speed against the Pokémon it's compared with */
+const SpeedTiers = ({
+  team,
+  statSystem,
+  format,
+  opponents,
+  preview,
+}: MatchupViewProps) => {
+  const service = useMemo(() => new SpeedService(statSystem), [statSystem]);
+  // The groups that apply to the team, and to the others
+  const [groupIds, setGroupIds] = useState(DEFAULT_GROUPS);
+  const [trickRoom, setTrickRoom] = useState(false);
+  const { changes } = preview;
+  const { pokedex } = opponents;
+
+  const members = slotsOf(team);
+  const baseEntries = [
+    ...members.flatMap(({ index, key, species, set }): Entry[] => {
+      const edited = changes[key];
+      if (!edited) return [entryOf('team', `team-${index}`, species, set)];
+      return [
+        entryOf('team', `team-${index}`, species, withSetChanges(set, edited), [
+          EDITED,
+        ]),
+        {
+          ...entryOf('team', `original-${index}`, species, set),
+          original: true,
+        },
+      ];
+    }),
+    ...opponents.opponents.map((opponent): Entry => {
+      const { key, species, preset, build, usage, formOf } = opponent;
+      const entry = entryOf(
+        'others',
+        key,
+        species,
+        { ...service.preset(preset), ...build },
+        [
+          { text: SPEED_PRESETS[preset].label },
+          ...(opponent.format && opponent.format !== format
+            ? [{ text: opponent.format }]
+            : []),
+          ...(build ? buildLabels(build) : []),
+          ...(usage !== undefined
+            ? [{ text: `${percent(usage)} of teams` }]
+            : []),
+        ],
+      );
+      return formOf ? { ...entry, formOf } : entry;
+    }),
+  ];
+  const baseQueries = usePokemonQueries(baseEntries.map(({ form }) => form));
+  // A Mega Stone holder's Mega is known once its own PokéAPI form is
+  const megaEntries = baseEntries.flatMap((entry, index): Entry[] => {
+    const { data } = baseQueries[index];
+    const mega =
+      data &&
+      megaFormNames(entry.set.item, data.name, data.species.name).find((name) =>
+        pokedex.has(name),
+      );
+    return mega
+      ? [
+          {
+            ...entry,
+            key: `${entry.key}-mega`,
+            formOf: entry.formOf ?? entry.key,
+            form: mega,
+            labels: [
+              { text: 'Mega', color: 'purple' },
+              ...entry.labels.filter((label) => !label.beforeMega),
+            ],
+            mega: true,
+          },
+        ]
+      : [];
+  });
+  const megaQueries = usePokemonQueries(megaEntries.map(({ form }) => form));
+  const entries = [...baseEntries, ...megaEntries];
+  const queries = [...baseQueries, ...megaQueries];
+
+  const found = entries.flatMap((entry, index): Row[] => {
+    const { data } = queries[index];
+    if (!data) return [];
+    const { key, side, formOf, mega, name, form, set, labels, original } =
+      entry;
+    return [
+      {
+        key,
+        side,
+        formOf,
+        name,
+        form,
+        labels,
+        original,
+        baseStats: baseStatsOf(data),
+        types: data.types.map(({ type }) => type.name),
+        // A Mega has its own ability
+        set: mega ? { ...set, ability: data.abilities[0]?.ability.name } : set,
+      },
+    ];
+  });
+  const highlight = found.some(({ side }) => side === 'others');
+  const failed = entries.filter(
+    ({ original }, index) => !original && queries[index].isError,
+  );
+  const loading = entries.filter(
+    ({ original }, index) => !original && queries[index].isLoading,
+  ).length;
+  const groupsOf = (side: Side) =>
+    SPEED_GROUPS.filter(({ id }) => groupIds[side].includes(id));
+  const groups = { team: groupsOf('team'), others: groupsOf('others') };
+  const ladder = service.ladder(
+    found.filter(({ original }) => !original),
+    {
+      groups: ({ side }) => groups[side],
+      trickRoom,
+    },
+  );
+
+  const speedOf = (key: string) => {
+    const row = found.find((each) => each.key === key);
+    return row && service.speed(row);
+  };
+  const teamMembers = members.map(
+    ({ index, key, species, set }): TeamMember => {
+      // Before the changes, or now if there are none
+      const before = changes[key] ? 'original' : 'team';
+      const readout = (label: string, suffix: string): Readout => ({
+        label,
+        now: speedOf(`team-${index}${suffix}`),
+        was: speedOf(`${before}-${index}${suffix}`),
+      });
+      const at = entries.findIndex((entry) => entry.key === `team-${index}`);
+      const hasMega = entries.some(({ key: each }) =>
+        [`team-${index}-mega`, `${before}-${index}-mega`].includes(each),
+      );
+      return {
+        key,
+        name: species,
+        form: entries[at].form,
+        set,
+        abilities:
+          queries[at].data?.abilities.map(({ ability }) => ability.name) ?? [],
+        readouts: [
+          readout('Speed', ''),
+          ...(hasMega ? [readout('Mega', '-mega')] : []),
+        ],
+      };
+    },
+  );
+
+  const toggleGroup = (side: Side, id: string, checked: boolean) =>
+    setGroupIds({
+      ...groupIds,
+      [side]: checked
+        ? [...groupIds[side], id]
+        : groupIds[side].filter((each) => each !== id),
+    });
+
+  return (
+    <Flex vertical gap="middle">
+      <table className="w-full border-collapse md:w-auto md:self-start">
+        <thead>
+          <tr>
+            <th scope="col" className="pb-1 text-left">
+              <Text strong>Speed modifiers</Text>
+            </th>
+            {SIDES.map(({ side, label }) => (
+              <th key={side} scope="col" className="w-[5rem] pb-1">
+                <Text strong>{label}</Text>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {SPEED_GROUPS.map((group) => (
+            <tr key={group.id}>
+              <th scope="row" className="py-1 pr-2 text-left font-normal">
+                <Text strong>{group.label}</Text>{' '}
+                <Text type="secondary">
+                  {group.modifiers.map((each, index) => (
+                    <span key={each.id} title={each.detail}>
+                      {index ? ', ' : ''}
+                      {each.name}
+                    </span>
+                  ))}
+                </Text>
+              </th>
+              {SIDES.map(({ side, label }) => (
+                <td key={side} className="py-1 text-center">
+                  <Checkbox
+                    aria-label={`${group.label} for ${label.toLowerCase()}`}
+                    checked={groupIds[side].includes(group.id)}
+                    onChange={({ target }) =>
+                      toggleGroup(side, group.id, target.checked)
+                    }
+                  />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Flex gap="small" align="center">
+        <Switch
+          id="trick-room"
+          checked={trickRoom}
+          onChange={setTrickRoom}
+          size="small"
+        />
+        <label htmlFor="trick-room">Trick Room: slowest first</label>
+      </Flex>
+      <TeamSetEditor
+        members={teamMembers}
+        service={service}
+        statSystem={statSystem}
+        {...preview}
+      />
+      <OpponentPicker opponents={opponents} statSystem={statSystem} />
+      {failed.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          message={`Couldn't load the base stats of ${failed.map(({ form }) => form).join(', ')}`}
+          action={
+            <Button
+              size="small"
+              onClick={() =>
+                queries.forEach((query) => {
+                  if (query.isError) void query.refetch();
+                })
+              }
+            >
+              Retry
+            </Button>
+          }
+        />
+      )}
+      {loading > 0 && found.length === 0 ? (
+        <Skeleton active />
+      ) : (
+        <List
+          dataSource={ladder}
+          rowKey="key"
+          footer={
+            loading > 0 ? (
+              <Text type="secondary">{`Loading ${loading} more Pokémon…`}</Text>
+            ) : undefined
+          }
+          locale={{
+            emptyText: <TableEmpty description="No Pokémon to compare" />,
+          }}
+          renderItem={(tier) => <TierRow tier={tier} highlight={highlight} />}
+        />
+      )}
+    </Flex>
+  );
+};
+
+export default SpeedTiers;
