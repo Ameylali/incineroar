@@ -1,6 +1,7 @@
 import {
   AnalyticsResponse,
   Battle,
+  CommonSet,
   ExposedUser,
   FormatSummary,
   PokemonUsage,
@@ -41,6 +42,15 @@ export interface GET_FORMAT_USAGE {
   teams: number;
   /** The Pokémon on the most teams, most used first */
   pokemon: PokemonUsage[];
+}
+
+export interface GET_COMMON_SETS {
+  /** How many tournaments were in the format */
+  tournaments: number;
+  /** How many teams they had */
+  teams: number;
+  /** The Pokémon on the most teams, most used first */
+  sets: CommonSet[];
 }
 
 export interface GET_TOURNAMENT_FORMATS {

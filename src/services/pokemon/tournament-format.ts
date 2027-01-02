@@ -91,6 +91,19 @@ export const formatKey = (format: string) =>
     .replace(/regulation(?:\s*set)?/g, 'reg')
     .replace(/[^a-z0-9]/g, '');
 
+// "Reg I", "Regulation Set M-A", "reg ma"
+const REGULATION = /\breg(?:ulation)?(?:\s*set)?[\s-]*([a-z](?:-?[a-z])?)\b/i;
+
+/**
+ * The regulation a format names, as tournaments are filed under it: a
+ * battle's "[Gen 9] VGC 2025 Reg I (Bo3)" is "Reg I". The format itself when
+ * it names none.
+ */
+export const tournamentFormatOf = (format: string) => {
+  const regulation = REGULATION.exec(format)?.[1];
+  return regulation ? `Reg ${regulation.toUpperCase()}` : format;
+};
+
 export type TournamentFormatEvent = { title: string; date: string };
 export type ResolveTournamentFormat = (
   title: string,

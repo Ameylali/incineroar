@@ -42,6 +42,7 @@ const config: Config = {
     '!src/utils/jest{,-ui}.{ts,tsx}',
     // type-only modules have no runtime code to cover
     '!src/types/**',
+    '!src/components/matchups/types.ts',
     // dev-only tooling: proxy.ts blocks /dev outside local development
     '!app/dev/**',
     '!src/services/gameplay-parsing/**',
@@ -75,20 +76,20 @@ const config: Config = {
   // "global" is everything else: pages, API routes and src/db, which the
   // integration suite covers (jest.integration.config.ts).
   coverageThreshold: {
-    global: { statements: 59, branches: 81, functions: 51, lines: 59 },
+    global: { statements: 62, branches: 82, functions: 53, lines: 62 },
     './src/services/': {
-      statements: 96,
-      branches: 90,
+      statements: 97,
+      branches: 93,
       functions: 98,
-      lines: 96,
+      lines: 97,
     },
-    './src/utils/': { statements: 96, branches: 94, functions: 92, lines: 96 },
-    './src/hooks/': { statements: 93, branches: 93, functions: 87, lines: 93 },
+    './src/utils/': { statements: 97, branches: 96, functions: 95, lines: 97 },
+    './src/hooks/': { statements: 94, branches: 94, functions: 88, lines: 94 },
     './src/components/': {
-      statements: 98,
-      branches: 96,
-      functions: 98,
-      lines: 98,
+      statements: 99,
+      branches: 97,
+      functions: 99,
+      lines: 99,
     },
     './src/actions/': {
       statements: 90,

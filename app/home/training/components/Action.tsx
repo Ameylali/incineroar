@@ -1,4 +1,5 @@
-import { Col, Row, theme } from 'antd';
+import { CalculatorOutlined } from '@ant-design/icons';
+import { Button, Col, Row, theme } from 'antd';
 import Text from 'antd/es/typography/Text';
 import React from 'react';
 
@@ -106,9 +107,12 @@ const ActionName = ({ name }: { name: string }) => {
 
 interface ActionProps {
   action: Action;
+  /** Opens the damage calculator at this move */
+  onCalc?: () => void;
 }
 
-const Action = ({ action }: ActionProps) => {
+const Action = ({ action, onCalc }: ActionProps) => {
+  const user = action.user.split(':').pop();
   // On narrow screens the name and targets move to their own lines
   return (
     <Row className="mb-2 md:mb-0">
@@ -123,6 +127,17 @@ const Action = ({ action }: ActionProps) => {
       </Col>
       <Col xs={{ span: 22, offset: 2 }} md={{ span: 10, offset: 0 }}>
         <ActionName name={action.name} />
+        {onCalc && action.type === 'move' && user && (
+          <Button
+            type="text"
+            size="small"
+            className="ml-1"
+            icon={<CalculatorOutlined />}
+            aria-label={`Calc ${action.name} from ${user}`}
+            title="Calc this move"
+            onClick={onCalc}
+          />
+        )}
       </Col>
       <Col xs={{ span: 22, offset: 2 }} md={{ span: 5, offset: 0 }}>
         <ul>

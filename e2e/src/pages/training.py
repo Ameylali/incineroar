@@ -175,6 +175,18 @@ class BattlePage:
         self.add_tab_button = self.page.get_by_role("button", name="Add turn")
         self.add_action_button = self.page.get_by_role("button", name="plus Add action")
 
+        # The teams the battle showed, and the damage calculator with them
+        self.rival_team = self.page.get_by_role("list", name="Rival's team")
+        self.calculator_panel = self.page.get_by_role(
+            "button", name="Damage calculator"
+        )
+        # Edit mode's result cards have Notes buttons, so match the card title
+        self.notes_card = self.page.locator(".ant-card").filter(
+            has=self.page.locator(".ant-card-head-title").get_by_text(
+                "Notes", exact=True
+            )
+        )
+
     def navigate(self, training_id: str, battle_id: str):
         self.page.goto(f"{NEXT_PUBLIC_APP_URL}/home/training/{training_id}/{battle_id}")
 
@@ -200,3 +212,38 @@ class BattlePage:
 
     def get_turn_action_type(self, label_name: str = "Turn"):
         return self.page.get_by_label(label_name).get_by_text("move")
+
+    def turn_tab(self, number: int):
+        """In edit mode, each turn is a tab"""
+        return self.page.get_by_role("tab", name=f"Turn {number}", exact=True)
+
+    def calc_move_button(self, move: str, user: str):
+        return self.page.get_by_role(
+            "button", name=f"Calc {move} from {user}", exact=True
+        )
+
+    def calc_select(self, label: str):
+        # A chosen value covers the search input, so click the whole select
+        return self.page.locator(".ant-select").filter(
+            has=self.page.get_by_role("combobox", name=label, exact=True)
+        )
+
+    def calc_option(self, label: str):
+        # The side's Pokémon come first, then any Pokémon
+        return (
+            self.page.locator(".ant-select-dropdown:visible")
+            .get_by_title(label, exact=True)
+            .first
+        )
+
+    def calc_result(self, attacker: str, defender: str, move: str):
+        """A move's result, in the card of the direction it hits"""
+        direction = self.page.locator(".ant-card").filter(
+            has=self.page.get_by_text(f"{attacker} → {defender}", exact=True)
+        )
+        return direction.get_by_role("listitem").filter(
+            has=self.page.get_by_text(move, exact=True)
+        )
+
+    def add_to_notes_button(self, move: str):
+        return self.page.get_by_role("button", name=f"Add {move} to notes")

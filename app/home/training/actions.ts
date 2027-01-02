@@ -12,6 +12,7 @@ import {
   validateCreateTrainingData,
 } from '@/src/actions/training';
 import {
+  MAX_BATTLE_FORMAT_LENGTH,
   MAX_BATTLE_LOG_LENGTH,
   MAX_BATTLE_NAME_LENGTH,
   MAX_BATTLE_NOTES_LENGTH,
@@ -24,6 +25,7 @@ import UserRepository from '@/src/db/models/user';
 import BattleParserFactory, {
   BattleMetadata,
 } from '@/src/services/pokemon/battle';
+import { CalcNamesFactory } from '@/src/services/pokemon/calc-names';
 import { TupleUnion } from '@/src/types';
 import { Team } from '@/src/types/api';
 import {
@@ -147,7 +149,13 @@ const battleFormDataSchema = battleSchema.extend({
     .min(2008)
     .max(new Date().getFullYear() + 1)
     .optional(),
-  format: z.string().max(50, 'Format must be at most 50 characters').optional(),
+  format: z
+    .string()
+    .max(
+      MAX_BATTLE_FORMAT_LENGTH,
+      `Format must be at most ${MAX_BATTLE_FORMAT_LENGTH} characters`,
+    )
+    .optional(),
 }) satisfies ZodType<EditBattleFormData>;
 
 export const editBattle = async (
@@ -316,7 +324,11 @@ export const importBattles = async (
     const { id: userId } = await verifyUserAuth();
 
     const userRepo = new UserRepository();
-    const parser = BattleParserFactory.getParser(validatedFields.data.source);
+    const parser = BattleParserFactory.getParser(
+      validatedFields.data.source,
+      // every Champions move, item and ability is in Gen 9
+      CalcNamesFactory.forGeneration(9),
+    );
     const trainingId = validatedFields.data.trainingId;
     const battles = validatedFields.data.battles.map((battle) => {
       console.log('battle playerTag', battle.playerTag);

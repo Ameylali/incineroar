@@ -1,4 +1,7 @@
-import TournamentFormatService, { formatKey } from './tournament-format';
+import TournamentFormatService, {
+  formatKey,
+  tournamentFormatOf,
+} from './tournament-format';
 
 describe('deterministic tournament format guessing', () => {
   const onError = jest.fn();
@@ -103,6 +106,24 @@ describe('formatKey', () => {
     expect(formatKey('reg m-d')).not.toBe(formatKey('reg m-c'));
     expect(formatKey('vgc 2024 series 1')).not.toBe(
       formatKey('vgc 2024 series 12'),
+    );
+  });
+});
+
+describe('tournamentFormatOf', () => {
+  it.each([
+    ['[Gen 9] VGC 2025 Reg I (Bo3)', 'reg i'],
+    ['[Gen 9 Champions] VGC 2026 Reg M-A', 'reg m-a'],
+    ['Regulation Set M-D', 'reg m-d'],
+    ['Regulation I', 'reg i'],
+  ])('files %p under %p', (format, tournaments) => {
+    expect(formatKey(tournamentFormatOf(format))).toBe(formatKey(tournaments));
+  });
+
+  it('keeps a format that names no regulation', () => {
+    expect(tournamentFormatOf('VGC 2024 Series 12')).toBe('VGC 2024 Series 12');
+    expect(tournamentFormatOf('[Gen 9] Random Battle')).toBe(
+      '[Gen 9] Random Battle',
     );
   });
 });

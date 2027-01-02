@@ -23,3 +23,10 @@ export const MAX_BATTLE_NOTES_LENGTH = 5000;
 
 /** VGC battle logs are 5,000 to 9,000 characters with CRLF line endings. */
 export const MAX_BATTLE_LOG_LENGTH = 20000;
+
+/** Showdown's formats, as "[Gen 9 Champions] VGC 2026 Reg M-A", fit */
+export const MAX_BATTLE_FORMAT_LENGTH = 50;
+
+/** A team sheet shows a whole team, and no set has more moves */
+export const MAX_TEAM_SHEET_MEMBERS = 6;
+export const MAX_TEAM_SHEET_MOVES = 4;

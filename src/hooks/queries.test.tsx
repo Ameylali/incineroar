@@ -5,6 +5,7 @@ import axios from 'axios';
 import { PropsWithChildren, Suspense } from 'react';
 
 import {
+  useCommonSetsQueries,
   useDeleteTournamentMutation,
   useFormatUsageQueries,
   useTournamentFormatsQuery,
@@ -139,6 +140,27 @@ describe('query hooks', () => {
         params: { format: 'reg m-d' },
       });
       expect(get).toHaveBeenCalledWith('/api/tournament/usage', {
+        params: { format: 'Reg I' },
+      });
+    });
+  });
+
+  describe('useCommonSetsQueries', () => {
+    it('asks for the common sets of each format', async () => {
+      const sets = { tournaments: 1, teams: 1, sets: [] };
+      const get = jest.spyOn(axios, 'get').mockResolvedValue({ data: sets });
+      const { result } = renderHook(
+        () => useCommonSetsQueries(['reg m-d', 'Reg I']),
+        { wrapper: Wrapper },
+      );
+
+      await waitFor(() =>
+        expect(result.current.map(({ data }) => data)).toEqual([sets, sets]),
+      );
+      expect(get).toHaveBeenCalledWith('/api/tournament/common-sets', {
+        params: { format: 'reg m-d' },
+      });
+      expect(get).toHaveBeenCalledWith('/api/tournament/common-sets', {
         params: { format: 'Reg I' },
       });
     });

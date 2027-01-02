@@ -11,6 +11,7 @@ import axios from 'axios';
 
 import { MetagameKeys } from '../constants/query-keys';
 import {
+  GET_COMMON_SETS,
   GET_FORMAT_USAGE,
   GET_TOURNAMENT,
   GET_TOURNAMENT_FORMATS,
@@ -35,6 +36,14 @@ const getFormatUsage = async (format: string) => {
   const result = await axios.get<GET_FORMAT_USAGE>('/api/tournament/usage', {
     params: { format },
   });
+  return result.data;
+};
+
+const getCommonSets = async (format: string) => {
+  const result = await axios.get<GET_COMMON_SETS>(
+    '/api/tournament/common-sets',
+    { params: { format } },
+  );
   return result.data;
 };
 
@@ -95,6 +104,16 @@ export const useFormatUsageQueries = (formats: string[]) =>
     queries: formats.map((format) => ({
       queryKey: MetagameKeys.usage(format),
       queryFn: () => getFormatUsage(format),
+      staleTime: HOUR,
+    })),
+  });
+
+/** The most common items, abilities, Tera types and moves in each format */
+export const useCommonSetsQueries = (formats: string[]) =>
+  useQueries({
+    queries: formats.map((format) => ({
+      queryKey: MetagameKeys.commonSets(format),
+      queryFn: () => getCommonSets(format),
       staleTime: HOUR,
     })),
   });
