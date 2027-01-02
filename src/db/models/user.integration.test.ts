@@ -244,9 +244,11 @@ describe('UserRepository', () => {
   it('returns a training and a battle as they are after an edit', async () => {
     const users = new UserRepository();
     const { id } = await signUp('Clemont');
+    const { id: teamId } = await users.addNewTeam(id, team);
     const training = await users.addNewTraining(id, {
       name: 'Ladder',
       description: '',
+      team: await users.getTeamById(id, teamId),
     });
     const battle = await users.addNewBattle(id, training.id, {
       name: 'Game 1',
@@ -269,6 +271,11 @@ describe('UserRepository', () => {
       id: battle.id,
       name: 'Game 2',
       notes: 'Lost to Trick Room',
+    });
+    // edits that leave the team out keep it
+    expect(await users.getTrainingById(id, training.id)).toMatchObject({
+      team: { id: teamId },
+      battles: [{ team: { id: teamId } }],
     });
   });
 

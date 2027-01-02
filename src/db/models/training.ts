@@ -87,6 +87,13 @@ export type UpdateBattleData = Partial<Omit<Battle, 'team'>> & {
   team?: Team | null;
 };
 
+/**
+ * What a reference to the team stores. Updates are given its id, not the
+ * team: Mongoose 9 casts a populated team through our `toObject` options,
+ * which leave its `_id` out
+ */
+const teamRef = (team: Team | null | undefined) => team && team.id;
+
 export const TrainingSchema = new Schema<Training>(
   {
     name: { type: String, required: true },
@@ -113,10 +120,15 @@ export class BattleRepository implements CRUDRepository<Battle> {
       DBConnection.getConnection().model(BattleModelName, BattleSchema);
   }
 
-  async updateById(id: string, updateData: UpdateBattleData): Promise<Battle> {
-    const battle = await this.model.findByIdAndUpdate(id, updateData, {
-      new: true,
-    });
+  async updateById(
+    id: string,
+    { team, ...updateData }: UpdateBattleData,
+  ): Promise<Battle> {
+    const battle = await this.model.findByIdAndUpdate(
+      id,
+      { ...updateData, team: teamRef(team) },
+      { new: true },
+    );
     if (!battle) {
       throw new BattleNotFoundError(id);
     }
@@ -216,11 +228,13 @@ export default class TrainingRepository implements CRUDRepository<Training> {
 
   async updateById(
     id: string,
-    updateData: Partial<Training>,
+    { team, ...updateData }: Partial<Training>,
   ): Promise<Training> {
-    const training = await this.model.findByIdAndUpdate(id, updateData, {
-      new: true,
-    });
+    const training = await this.model.findByIdAndUpdate(
+      id,
+      { ...updateData, team: teamRef(team) },
+      { new: true },
+    );
     if (!training) {
       throw new TrainingNotFoundError(id);
     }
