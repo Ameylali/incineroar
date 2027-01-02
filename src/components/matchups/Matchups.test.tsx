@@ -31,6 +31,13 @@ const USAGE: GET_FORMAT_USAGE = {
   ],
 };
 
+// Another format's top 50, with a Pokémon on few of its teams
+const OTHER_USAGE: GET_FORMAT_USAGE = {
+  tournaments: 2,
+  teams: 300,
+  pokemon: [{ species: 'amoonguss', usage: 0.004, builds: [{ share: 1 }] }],
+};
+
 const commonSet = (
   species: string,
   item: string,
@@ -71,8 +78,13 @@ let mockCommonSets: {
 } = {};
 jest.mock('../../hooks/tournament-queries', () => ({
   useFormatUsageQueries: (formats: string[]) =>
-    formats.map(() => ({ data: USAGE, refetch: jest.fn() })),
-  useTournamentFormatsQuery: () => ({ data: { formats: [] } }),
+    formats.map((format) => ({
+      data: format === 'Reg I' ? OTHER_USAGE : USAGE,
+      refetch: jest.fn(),
+    })),
+  useTournamentFormatsQuery: () => ({
+    data: { formats: [{ format: 'Reg I', tournaments: 2 }] },
+  }),
   useCommonSetsQueries: (formats: string[]) =>
     formats.map(() => ({ refetch: mockSetsRefetch, ...mockCommonSets })),
 }));
@@ -231,6 +243,65 @@ describe('Matchups', () => {
 
       fireEvent.click(screen.getByLabelText('Close the calculator'));
       expect(screen.queryByText('Incineroar vs flutter mane')).toBeNull();
+    });
+
+    it('compares with one Pokémon, which has no share of teams', async () => {
+      const { container } = renderMatchups();
+      await openDamage();
+
+      choose('Pokémon to compare with', 'amoonguss');
+      fireEvent.click(screen.getByText('Compare'));
+
+      expect(rows(container)).toEqual([
+        expect.stringMatching(/^amoongussRocky HelmetYou hit: /),
+      ]);
+    });
+
+    it("compares with another format's top 50, named by its format", async () => {
+      const { container } = renderMatchups();
+      await openDamage();
+
+      choose('Another format', 'Reg I · 2 tournaments');
+      fireEvent.click(screen.getByText('Top 50 of Reg I'));
+
+      expect(rows(container)).toEqual([
+        expect.stringMatching(/^amoongussReg IRocky Helmet<1% of teamsYou hit/),
+      ]);
+
+      fireEvent.click(screen.getByLabelText('Calc Incineroar vs amoonguss'));
+      expect(
+        screen.getByText('Incineroar → amoonguss (Reg I)'),
+      ).toBeInTheDocument();
+    });
+
+    it('calls a Speed tie', async () => {
+      const { container } = renderMatchups([
+        {
+          ...TEAM[0],
+          // 90 Speed, as fast as the fastest Amoonguss
+          evs: { hp: 252, atk: 176, def: 0, spa: 0, spd: 4, spe: 76 },
+        },
+      ]);
+      await openDamage();
+      addTop();
+
+      expect(rows(container)).toContainEqual(
+        expect.stringContaining('Speed tie90 vs 90 Speed (Fastest)'),
+      );
+    });
+
+    it('pages a long list', async () => {
+      const { container } = renderMatchups();
+      await openDamage();
+      addTop();
+      choose('Their Speed spread', 'Max: 252 EVs, neutral nature');
+      addTop();
+      choose('Their Speed spread', 'Neutral: no EVs, neutral nature');
+      addTop();
+
+      expect(rows(container)).toHaveLength(10);
+      fireEvent.click(screen.getByTitle('2'));
+      expect(rows(container)).toHaveLength(2);
     });
 
     it('starts loading the damage view when the switch is hovered', async () => {

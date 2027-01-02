@@ -350,6 +350,23 @@ describe('DamageCalculator', () => {
     expect(screen.getAllByText(/Custom/).length).toBeGreaterThan(0);
   });
 
+  it("keeps a preset's spread when it's made custom", () => {
+    renderCalculator();
+    openBuilds();
+
+    choose('Their spread', 'Max special attack');
+    choose('Their spread', 'Custom');
+
+    const { evs } = service.presetSpread('special-attack', FLUTTER_MANE.set);
+    const select = screen
+      .getByLabelText('Their spread', { selector: 'input' })
+      .closest('.ant-select') as HTMLElement;
+    expect(
+      select.querySelector('.ant-select-selection-item')?.textContent,
+    ).toBe('Custom');
+    expect(screen.getByLabelText('Their SpA EVs')).toHaveValue(String(evs.spa));
+  });
+
   it('opens a move as it was used: its state, field and crit', () => {
     const scenario: CalcScenario = {
       id: 'turn-3',
@@ -499,6 +516,12 @@ describe('DamageCalculator', () => {
         hit(INCINEROAR, FLUTTER_MANE, 'Flare Blitz', {}, DOUBLES, true).desc,
       ),
     ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Flare Blitz crits'));
+
+    expect(
+      screen.getByText(hit(INCINEROAR, FLUTTER_MANE, 'Flare Blitz').desc),
+    ).toBeInTheDocument();
   });
 
   it('adds a result to the notes', () => {
@@ -599,6 +622,39 @@ describe('DamageCalculator', () => {
         }).desc,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("applies the spread helper's KO to the attacker", () => {
+    renderCalculator();
+    fireEvent.click(screen.getByLabelText('Spread helper for Flare Blitz'));
+    const drawer = document.querySelector('.ant-drawer') as HTMLElement;
+    fireEvent.click(within(drawer).getByText('2HKO'));
+
+    const [suggestion] = SpreadHelperFactory.forStatSystem('evs').minToKO(
+      prepare(INCINEROAR, service),
+      prepare(FLUTTER_MANE, service),
+      'Flare Blitz',
+      { field: DOUBLES, hits: 2 },
+    );
+    const kos = within(drawer)
+      .getByText('Incineroar KOs')
+      .closest('section') as HTMLElement;
+    fireEvent.click(within(kos).getAllByText('Apply')[0]);
+
+    expect(
+      screen.getByText(
+        hit(INCINEROAR, FLUTTER_MANE, 'Flare Blitz', {
+          attacker: {
+            spread: undefined,
+            evs: suggestion.evs,
+            nature: suggestion.nature,
+          },
+        }).desc,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(hit(INCINEROAR, FLUTTER_MANE, 'Flare Blitz').desc),
+    ).toBeNull();
   });
 
   it('counts 15 of 16 rolls and 2HKOs in the spread helper, and closes it', () => {
