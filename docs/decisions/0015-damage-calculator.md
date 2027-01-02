@@ -39,8 +39,8 @@ spreads or natures, and battle logs show no spreads either.
 ### What Champions' data lacks
 
 - The calc's Champions data predates Regulation M-D: 0.12.0 has no Regieleki,
-  Latios, Heatran or Dondozo, among 32 species, and its mechanics lack
-  Transistor, Dragon's Maw and Choice Band/Specs, among others. The calc's
+  Latios, Heatran or Dondozo, among 32 species and formes, and its mechanics
+  lack Transistor, Dragon's Maw and Choice Band/Specs, among others. The calc's
   repository adds them, but no release has them yet. Gen 9's data has all of
   them.
 - When a calc's species, item, ability or move is missing from Champions'
