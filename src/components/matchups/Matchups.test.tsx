@@ -304,13 +304,40 @@ describe('Matchups', () => {
       expect(rows(container)).toHaveLength(2);
     });
 
-    it('starts loading the damage view when the switch is hovered', async () => {
+    it('starts loading the damage view when its tab is hovered', async () => {
       renderMatchups();
 
-      fireEvent.mouseEnter(screen.getByLabelText('Compare').parentElement!);
+      fireEvent.mouseEnter(screen.getByText('Damage'));
       fireEvent.click(screen.getByText('Damage'));
 
       expect(await screen.findByLabelText('Your Pokémon')).toBeInTheDocument();
+    });
+
+    it('starts loading the damage view when a tab is focused', async () => {
+      const { container } = renderMatchups();
+
+      // Not on focus inside the Speed view
+      fireEvent.focus(container.querySelector('.ant-checkbox-input')!);
+      fireEvent.focus(screen.getByText('Speed').closest('[role="tab"]')!);
+      fireEvent.click(screen.getByText('Damage'));
+
+      expect(await screen.findByLabelText('Your Pokémon')).toBeInTheDocument();
+    });
+
+    it('leaves the speed view when the damage tab opens', async () => {
+      renderMatchups();
+      expect(screen.getByText('Speed modifiers')).toBeInTheDocument();
+      expect(screen.getByText('Speed').closest('[role="tab"]')).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+
+      await openDamage();
+
+      expect(
+        screen.getByText('Damage').closest('[role="tab"]'),
+      ).toHaveAttribute('aria-selected', 'true');
+      expect(screen.queryByText('Speed modifiers')).toBeNull();
     });
 
     it('asks for Pokémon to compare with', async () => {

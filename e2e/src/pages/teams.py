@@ -124,7 +124,7 @@ class TeamPage:
         )
 
     def damage_view(self):
-        return self._radio_label("Damage")
+        return self.page.get_by_role("tab", name="Damage", exact=True)
 
     def damage_rows(self):
         return self.page.get_by_role("tabpanel", name="Matchups").locator(

@@ -110,7 +110,10 @@ spreads or natures, and battle logs show no spreads either.
 
 ### Matchups on the team page
 
-- The "Speed tiers" tab is now "Matchups", with a Speed and a Damage view.
+- The "Speed tiers" tab is now "Matchups", with Speed and Damage as vertical
+  tabs, like the training analytics (on top at phone width). Hovering the
+  Damage tab, or focusing the tab list, starts loading the calculator, and
+  switching tabs unmounts the other view.
   Speed is unchanged. Both share the opponents the team is compared with
   (`useMatchupOpponents` and `OpponentPicker`), and the preview of changes to
   the team (`TeamSetEditor`, formerly `TeamSpeedEditor`). Its preview now

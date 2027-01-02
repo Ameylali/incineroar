@@ -1,8 +1,9 @@
-import { Flex, Segmented, Skeleton } from 'antd';
+import { Skeleton, Tabs, TabsProps } from 'antd';
 import dynamic from 'next/dynamic';
-import { useState } from 'react';
+import { FocusEvent, useState } from 'react';
 
 import { useSaveTeamVersionMutation } from '../../hooks/team-queries';
+import useIsMobile from '../../hooks/useIsMobile';
 import { useMatchupOpponents } from '../../hooks/useMatchupOpponents';
 import { PokemonSet } from '../../services/pokemon';
 import {
@@ -26,12 +27,10 @@ const DamageMatchups = dynamic(loadDamage, {
   loading: () => <Skeleton active paragraph={{ rows: 8 }} />,
 });
 
-type View = 'speed' | 'damage';
-
-const VIEWS: { value: View; label: string }[] = [
-  { value: 'speed', label: 'Speed' },
-  { value: 'damage', label: 'Damage' },
-];
+// Keyboard users reach the Damage tab through the tab list
+const preloadOnTabFocus = (event: FocusEvent<HTMLElement>) => {
+  if (event.target.getAttribute('role') === 'tab') preloadDamage();
+};
 
 const teamService = new TeamService();
 
@@ -57,7 +56,7 @@ const Matchups = ({
   statSystem,
   format,
 }: MatchupsProps) => {
-  const [view, setView] = useState<View>('speed');
+  const isMobile = useIsMobile();
   // The preview's changes to each team set, by its place and species
   const [changes, setChanges] = useState<Record<string, SetChanges>>({});
   const saveVersion = useSaveTeamVersionMutation(teamId);
@@ -94,28 +93,26 @@ const Matchups = ({
     },
   };
 
-  return (
-    <Flex vertical gap="middle">
-      <div
-        className="self-start"
-        onMouseEnter={preloadDamage}
-        onFocus={preloadDamage}
-      >
-        <Segmented
-          aria-label="Compare"
-          value={view}
-          onChange={(value) => setView(value)}
-          options={VIEWS}
-        />
-      </div>
-      {view === 'speed' ? (
-        <SpeedTiers {...props} />
-      ) : (
+  const items: TabsProps['items'] = [
+    { key: 'speed', label: 'Speed', children: <SpeedTiers {...props} /> },
+    {
+      key: 'damage',
+      label: <span onMouseEnter={preloadDamage}>Damage</span>,
+      children: (
         <CalculatorErrorBoundary>
           <DamageMatchups {...props} />
         </CalculatorErrorBoundary>
-      )}
-    </Flex>
+      ),
+    },
+  ];
+
+  return (
+    <Tabs
+      tabPosition={isMobile ? 'top' : 'left'}
+      items={items}
+      destroyOnHidden
+      onFocus={preloadOnTabFocus}
+    />
   );
 };
 
