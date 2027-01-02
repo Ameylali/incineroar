@@ -40,8 +40,12 @@ const config: Config = {
 
 const jestConfig = async (): Promise<Config> => ({
   ...(await createJestConfig(config)()),
-  // these packages only ship ES modules
-  transformIgnorePatterns: ['/node_modules/(?!(jose|@razr/formdata)/)'],
+  // these packages only ship ES modules. The MongoDB driver loads `os` with
+  // import(), which Jest can't run untransformed: it would connect without
+  // the client metadata the server requires
+  transformIgnorePatterns: [
+    '/node_modules/(?!(jose|@razr/formdata)/|mongodb/lib/runtime_adapters\\.js$)',
+  ],
 });
 
 export default jestConfig;

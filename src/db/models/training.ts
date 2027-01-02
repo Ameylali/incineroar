@@ -159,7 +159,7 @@ export class BattleRepository implements CRUDRepository<Battle> {
     await orUndo(
       // validates every battle before inserting any
       () => this.model.insertMany(documents),
-      () => this.deleteMany(documents.map(({ id }) => id as string)),
+      () => this.deleteMany(documents.map(({ id }) => id)),
     );
     await this.model.populate(documents, 'team');
     return documents.map((document) => document.toObject());
