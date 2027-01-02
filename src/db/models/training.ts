@@ -127,7 +127,7 @@ export class BattleRepository implements CRUDRepository<Battle> {
     const battle = await this.model.findByIdAndUpdate(
       id,
       { ...updateData, team: teamRef(team) },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!battle) {
       throw new BattleNotFoundError(id);
@@ -233,7 +233,7 @@ export default class TrainingRepository implements CRUDRepository<Training> {
     const training = await this.model.findByIdAndUpdate(
       id,
       { ...updateData, team: teamRef(team) },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!training) {
       throw new TrainingNotFoundError(id);
