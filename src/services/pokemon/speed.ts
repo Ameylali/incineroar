@@ -155,53 +155,6 @@ export class StatCalculatorFactory {
   }
 }
 
-/** What a preview changes in a set, to see how its Speed would change */
-export interface SpeedChanges {
-  /** Its EVs, or stat points, in Speed */
-  investment?: number;
-  /** Its Speed IV, with EVs */
-  iv?: number;
-  nature?: string;
-  /** An empty name takes its item away */
-  item?: string;
-  ability?: string;
-}
-
-/** The set as a preview changes it */
-export const withSpeedChanges = (
-  set: Partial<PokemonSet>,
-  { investment, iv, nature, item, ability }: SpeedChanges,
-): Partial<PokemonSet> => ({
-  ...set,
-  ...(nature !== undefined && { nature }),
-  ...(item !== undefined && { item: item || undefined }),
-  ...(ability !== undefined && { ability }),
-  ...(investment !== undefined && {
-    evs: { ...table(0), ...set.evs, spe: investment },
-  }),
-  ...(iv !== undefined && { ivs: { ...table(31), ...set.ivs, spe: iv } }),
-});
-
-/** Only the changes that make the set differ, so undoing one drops it */
-export const differingChanges = (
-  set: Partial<PokemonSet>,
-  changes: SpeedChanges,
-): SpeedChanges => {
-  const unchanged: Record<keyof SpeedChanges, boolean> = {
-    investment: changes.investment === (set.evs?.spe ?? 0),
-    iv: changes.iv === (set.ivs?.spe ?? 31),
-    nature: toId(changes.nature) === toId(set.nature),
-    item: toId(changes.item) === toId(set.item),
-    ability: toId(changes.ability) === toId(set.ability),
-  };
-  return Object.fromEntries(
-    Object.entries(changes).filter(
-      ([key, value]) =>
-        value !== undefined && !unchanged[key as keyof SpeedChanges],
-    ),
-  );
-};
-
 export type ModifierKind = 'field' | 'boost' | 'item' | 'ability' | 'status';
 
 export interface SpeedModifier {

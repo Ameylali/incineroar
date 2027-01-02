@@ -1,11 +1,9 @@
-import { CloseOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
   Checkbox,
   Flex,
   List,
-  Select,
   Skeleton,
   Switch,
   Tag,
@@ -14,42 +12,35 @@ import {
 import Item from 'antd/es/list/Item';
 import Text from 'antd/es/typography/Text';
 import { Pokemon } from 'pokenode-ts';
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import { useAllPokemonQuery } from '../hooks/pokemon-queries';
-import { useSaveTeamVersionMutation } from '../hooks/team-queries';
-import {
-  useFormatUsageQueries,
-  useTournamentFormatsQuery,
-} from '../hooks/tournament-queries';
 import { usePokemonQueries } from '../hooks/usePokemonQuery';
 import { PokemonSet } from '../services/pokemon';
-import { MIN_BUILD_SHARE } from '../services/pokemon/metagame';
+import { slotsOf, withSetChanges } from '../services/pokemon/set-changes';
 import SpeedService, {
   hasSpeedItem,
   needsItemToLose,
   SPEED_GROUPS,
-  SpeedChanges,
   SpeedPokemon,
   SpeedTier,
-  SpreadPreset,
   StatID,
   Stats,
-  withSpeedChanges,
 } from '../services/pokemon/speed';
-import TeamService from '../services/pokemon/team';
-import { formatKey } from '../services/pokemon/tournament-format';
-import { SpeedBuild, StatSystem } from '../types/api';
+import { SpeedBuild } from '../types/api';
 import {
   battleForm,
   isMegaStone,
   megaFormNames,
   toPokeApiName,
 } from '../utils/pokeapi-names';
-import { toId } from '../utils/string';
+import OpponentPicker, {
+  percent,
+  SPEED_PRESETS,
+} from './matchups/OpponentPicker';
+import { MatchupViewProps } from './matchups/types';
 import PokemonSprite from './PokemonSprite';
 import TableEmpty from './TableEmpty';
-import TeamSpeedEditor, { SpeedReadout, TeamMember } from './TeamSpeedEditor';
+import TeamSetEditor, { Readout, TeamMember } from './TeamSetEditor';
 
 const POKEAPI_STATS: Record<StatID, string> = {
   atk: 'attack',
@@ -59,8 +50,6 @@ const POKEAPI_STATS: Record<StatID, string> = {
   spe: 'speed',
 };
 
-const teamService = new TeamService();
-
 const baseStatsOf = ({ stats }: Pokemon) =>
   Object.fromEntries(
     Object.entries(POKEAPI_STATS).map(([id, name]) => [
@@ -68,40 +57,6 @@ const baseStatsOf = ({ stats }: Pokemon) =>
       stats.find(({ stat }) => stat.name === name)?.base_stat ?? 0,
     ]),
   ) as Stats;
-
-const PRESETS: Record<
-  SpreadPreset,
-  { label: string; spread: Record<StatSystem, string> }
-> = {
-  fastest: {
-    label: 'Fastest',
-    spread: { evs: '252 EVs, +Spe nature', sp: '32 SP, +Spe nature' },
-  },
-  max: {
-    label: 'Max',
-    spread: { evs: '252 EVs, neutral nature', sp: '32 SP, neutral nature' },
-  },
-  neutral: {
-    label: 'Neutral',
-    spread: { evs: 'no EVs, neutral nature', sp: 'no SP, neutral nature' },
-  },
-  slowest: {
-    label: 'Slowest',
-    spread: { evs: 'no EVs, 0 IVs, -Spe nature', sp: 'no SP, -Spe nature' },
-  },
-};
-
-interface Comparison {
-  key: string;
-  species: string;
-  preset: SpreadPreset;
-}
-
-/** A format's top 50, compared with a spread */
-interface Top {
-  format: string;
-  preset: SpreadPreset;
-}
 
 interface Label {
   text: string;
@@ -153,12 +108,6 @@ const entryOf = (
 };
 
 type Row = SpeedPokemon & Pick<Entry, 'side' | 'form' | 'labels' | 'original'>;
-
-const percent = (share: number) =>
-  share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`;
-
-const count = (amount: number, noun: string) =>
-  `${amount.toLocaleString('en-US')} ${noun}${amount === 1 ? '' : 's'}`;
 
 // A Speed item shows as held, and a form's item as the form
 const buildLabels = ({ item, ability }: SpeedBuild): Label[] => [
@@ -227,113 +176,56 @@ const TierRow = ({ tier, highlight }: TierRowProps) => {
   );
 };
 
-interface SpeedTiersProps {
-  teamId: string;
-  /** The team's paste, that the preview's changes are saved to */
-  paste: string;
-  /** The paste's sets */
-  team: Partial<PokemonSet>[];
-  statSystem: StatSystem;
-  /** The team's format, whose tournaments give the top 50 to compare with */
-  format: string;
-}
-
+/** The team's Speed against the Pokémon it's compared with */
 const SpeedTiers = ({
-  teamId,
-  paste,
   team,
   statSystem,
   format,
-}: SpeedTiersProps) => {
+  opponents,
+  preview,
+}: MatchupViewProps) => {
   const service = useMemo(() => new SpeedService(statSystem), [statSystem]);
   // The groups that apply to the team, and to the others
   const [groupIds, setGroupIds] = useState(DEFAULT_GROUPS);
   const [trickRoom, setTrickRoom] = useState(false);
-  const [comparisons, setComparisons] = useState<Comparison[]>([]);
-  const [tops, setTops] = useState<Top[]>([]);
-  const [species, setSpecies] = useState<string>();
-  const [preset, setPreset] = useState<SpreadPreset>('fastest');
-  const [otherFormat, setOtherFormat] = useState<string>();
-  // The preview's changes to each team set, by its place and species
-  const [changes, setChanges] = useState<Record<string, SpeedChanges>>({});
-  const saveVersion = useSaveTeamVersionMutation(teamId);
-  const { data: allPokemon, isLoading: loadingPokedex } = useAllPokemonQuery();
-  // In the order they were added
-  const topFormats = [...new Set(tops.map((top) => top.format))];
-  const usages = useFormatUsageQueries(topFormats);
-  const usageOf = (topFormat: string) =>
-    usages[topFormats.indexOf(topFormat)] as
-      | (typeof usages)[number]
-      | undefined;
-  const formats = useTournamentFormatsQuery();
-  const otherFormats = useMemo(
-    () =>
-      formats.data?.formats.filter(
-        (each) => formatKey(each.format) !== formatKey(format),
-      ),
-    [formats.data, format],
-  );
-  const pokedex = useMemo(() => new Set(allPokemon), [allPokemon]);
-  const speciesOptions = useMemo(
-    () => allPokemon?.map((name) => ({ value: name, label: name })),
-    [allPokemon],
-  );
+  const { changes } = preview;
+  const { pokedex } = opponents;
 
-  const members = team.flatMap((set, index) =>
-    set.species
-      ? [
-          {
-            index,
-            key: `${index}-${toId(set.species)}`,
-            species: set.species,
-            set,
-          },
-        ]
-      : [],
-  );
+  const members = slotsOf(team);
   const baseEntries = [
     ...members.flatMap(({ index, key, species, set }): Entry[] => {
       const edited = changes[key];
       if (!edited) return [entryOf('team', `team-${index}`, species, set)];
       return [
-        entryOf(
-          'team',
-          `team-${index}`,
-          species,
-          withSpeedChanges(set, edited),
-          [EDITED],
-        ),
+        entryOf('team', `team-${index}`, species, withSetChanges(set, edited), [
+          EDITED,
+        ]),
         {
           ...entryOf('team', `original-${index}`, species, set),
           original: true,
         },
       ];
     }),
-    ...comparisons.map(({ key, species, preset }) =>
-      entryOf('others', key, species, service.preset(preset), [
-        { text: PRESETS[preset].label },
-      ]),
-    ),
-    ...tops.flatMap((top) =>
-      (usageOf(top.format)?.data?.pokemon ?? []).flatMap((pokemon) =>
-        pokemon.builds.map(({ share, ...build }, index) => ({
-          ...entryOf(
-            'others',
-            `top-${top.format}-${top.preset}-${pokemon.species}-${index}`,
-            pokemon.species,
-            { ...service.preset(top.preset), ...build },
-            [
-              { text: PRESETS[top.preset].label },
-              ...(top.format === format ? [] : [{ text: top.format }]),
-              ...buildLabels(build),
-              { text: `${percent(pokemon.usage * share)} of teams` },
-            ],
-          ),
-          // One Pokémon in several formats never ties with itself
-          formOf: `top-${top.preset}-${pokemon.species}`,
-        })),
-      ),
-    ),
+    ...opponents.opponents.map((opponent): Entry => {
+      const { key, species, preset, build, usage, formOf } = opponent;
+      const entry = entryOf(
+        'others',
+        key,
+        species,
+        { ...service.preset(preset), ...build },
+        [
+          { text: SPEED_PRESETS[preset].label },
+          ...(opponent.format && opponent.format !== format
+            ? [{ text: opponent.format }]
+            : []),
+          ...(build ? buildLabels(build) : []),
+          ...(usage !== undefined
+            ? [{ text: `${percent(usage)} of teams` }]
+            : []),
+        ],
+      );
+      return formOf ? { ...entry, formOf } : entry;
+    }),
   ];
   const baseQueries = usePokemonQueries(baseEntries.map(({ form }) => form));
   // A Mega Stone holder's Mega is known once its own PokéAPI form is
@@ -389,11 +281,6 @@ const SpeedTiers = ({
   const failed = entries.filter(
     ({ original }, index) => !original && queries[index].isError,
   );
-  // The top 50 whose builds are all too rare to list
-  const unlistedOf = (topFormat: string) =>
-    (usageOf(topFormat)?.data?.pokemon ?? [])
-      .filter(({ builds }) => builds.length === 0)
-      .map(({ species }) => species);
   const loading = entries.filter(
     ({ original }, index) => !original && queries[index].isLoading,
   ).length;
@@ -416,7 +303,7 @@ const SpeedTiers = ({
     ({ index, key, species, set }): TeamMember => {
       // Before the changes, or now if there are none
       const before = changes[key] ? 'original' : 'team';
-      const readout = (label: string, suffix: string): SpeedReadout => ({
+      const readout = (label: string, suffix: string): Readout => ({
         label,
         now: speedOf(`team-${index}${suffix}`),
         was: speedOf(`${before}-${index}${suffix}`),
@@ -432,31 +319,13 @@ const SpeedTiers = ({
         set,
         abilities:
           queries[at].data?.abilities.map(({ ability }) => ability.name) ?? [],
-        speeds: [
+        readouts: [
           readout('Speed', ''),
           ...(hasMega ? [readout('Mega', '-mega')] : []),
         ],
       };
     },
   );
-
-  const saveChanges = () => {
-    const saved = changes;
-    const edits = new Map(
-      members.flatMap(({ index, key }) =>
-        saved[key] ? [[index, saved[key]] as const] : [],
-      ),
-    );
-    const edited = teamService.editSets(paste, (set, index) => {
-      const edit = edits.get(index);
-      return edit && withSpeedChanges(set, edit);
-    });
-    saveVersion.mutate(edited, {
-      // The team has them now, unless they changed as it saved
-      onSuccess: () =>
-        setChanges((current) => (current === saved ? {} : current)),
-    });
-  };
 
   const toggleGroup = (side: Side, id: string, checked: boolean) =>
     setGroupIds({
@@ -465,19 +334,6 @@ const SpeedTiers = ({
         ? [...groupIds[side], id]
         : groupIds[side].filter((each) => each !== id),
     });
-
-  const compare = (name: string) => {
-    const key = `compare-${name}-${preset}`;
-    if (!comparisons.some((comparison) => comparison.key === key)) {
-      setComparisons([...comparisons, { key, species: name, preset }]);
-    }
-    setSpecies(undefined);
-  };
-
-  const added = (topFormat: string) =>
-    tops.some((top) => top.format === topFormat && top.preset === preset);
-  const addTop = (topFormat: string) =>
-    setTops([...tops, { format: topFormat, preset }]);
 
   return (
     <Flex vertical gap="middle">
@@ -532,160 +388,13 @@ const SpeedTiers = ({
         />
         <label htmlFor="trick-room">Trick Room: slowest first</label>
       </Flex>
-      <TeamSpeedEditor
+      <TeamSetEditor
         members={teamMembers}
-        changes={changes}
         service={service}
         statSystem={statSystem}
-        onChange={setChanges}
-        onSave={saveChanges}
-        saving={saveVersion.isPending}
+        {...preview}
       />
-      <Flex gap="small" wrap>
-        <Select
-          showSearch
-          allowClear
-          className="min-w-[12rem] flex-1"
-          placeholder="Compare with a Pokémon"
-          aria-label="Pokémon to compare with"
-          loading={loadingPokedex}
-          value={species}
-          onChange={setSpecies}
-          options={speciesOptions}
-        />
-        <Select
-          className="min-w-[12rem] flex-1"
-          aria-label="Their Speed spread"
-          value={preset}
-          onChange={setPreset}
-          options={Object.entries(PRESETS).map(
-            ([value, { label, spread }]) => ({
-              value,
-              label: `${label}: ${spread[statSystem]}`,
-            }),
-          )}
-        />
-        <Button
-          icon={<PlusOutlined />}
-          disabled={!species}
-          onClick={species ? () => compare(species) : undefined}
-        >
-          Compare
-        </Button>
-        <Button
-          icon={<PlusOutlined />}
-          loading={usageOf(format)?.isFetching}
-          disabled={added(format)}
-          onClick={() => addTop(format)}
-        >
-          {`Top 50 of ${format}`}
-        </Button>
-        <Select
-          showSearch
-          allowClear
-          className="min-w-[12rem] flex-1"
-          placeholder="Another format"
-          aria-label="Another format"
-          loading={formats.isLoading}
-          value={otherFormat}
-          onChange={setOtherFormat}
-          options={otherFormats?.map((each) => ({
-            value: each.format,
-            label: `${each.format} · ${count(each.tournaments, 'tournament')}`,
-          }))}
-          notFoundContent={
-            formats.isLoading ? (
-              <Text type="secondary">Loading formats…</Text>
-            ) : formats.isError ? (
-              <Flex gap="small" align="center" justify="space-between">
-                <Text type="danger">{"Couldn't load the formats"}</Text>
-                <Button size="small" onClick={() => void formats.refetch()}>
-                  Retry
-                </Button>
-              </Flex>
-            ) : (
-              <TableEmpty description="No other format has tournament teams" />
-            )
-          }
-        />
-        <Button
-          icon={<PlusOutlined />}
-          loading={otherFormat ? usageOf(otherFormat)?.isFetching : false}
-          disabled={!otherFormat || added(otherFormat)}
-          onClick={otherFormat ? () => addTop(otherFormat) : undefined}
-        >
-          {`Top 50 of ${otherFormat ?? 'another format'}`}
-        </Button>
-      </Flex>
-      {(comparisons.length > 0 || tops.length > 0) && (
-        <Flex gap="small" wrap>
-          {comparisons.map((comparison) => (
-            <Button
-              key={comparison.key}
-              size="small"
-              icon={<CloseOutlined />}
-              iconPosition="end"
-              aria-label={`Stop comparing with ${comparison.species} (${PRESETS[comparison.preset].label})`}
-              onClick={() =>
-                setComparisons(
-                  comparisons.filter(({ key }) => key !== comparison.key),
-                )
-              }
-            >
-              {`${comparison.species} · ${PRESETS[comparison.preset].label}`}
-            </Button>
-          ))}
-          {tops.map((top) => (
-            <Button
-              key={`${top.format}-${top.preset}`}
-              size="small"
-              icon={<CloseOutlined />}
-              iconPosition="end"
-              aria-label={`Stop comparing with the top 50 of ${top.format} (${PRESETS[top.preset].label})`}
-              onClick={() => setTops(tops.filter((each) => each !== top))}
-            >
-              {`Top 50 of ${top.format} · ${PRESETS[top.preset].label}`}
-            </Button>
-          ))}
-        </Flex>
-      )}
-      {topFormats.map((topFormat) => {
-        const usage = usageOf(topFormat);
-        const unlisted = unlistedOf(topFormat);
-        return (
-          <Fragment key={topFormat}>
-            {usage?.isError && (
-              <Alert
-                type="warning"
-                showIcon
-                message={`Couldn't load the top 50 of ${topFormat}`}
-                action={
-                  <Button size="small" onClick={() => void usage.refetch()}>
-                    Retry
-                  </Button>
-                }
-              />
-            )}
-            {usage?.data &&
-              (usage.data.pokemon.length > 0 ? (
-                <Text type="secondary">
-                  {`The ${usage.data.pokemon.length} most used Pokémon in ${topFormat} on ${count(usage.data.teams, 'team')} from ${count(usage.data.tournaments, 'tournament')}`}
-                </Text>
-              ) : (
-                <Alert
-                  type="info"
-                  showIcon
-                  message={`No tournament teams in ${topFormat} yet`}
-                />
-              ))}
-            {unlisted.length > 0 && (
-              <Text type="secondary">
-                {`Not listed, as no build is on ${percent(MIN_BUILD_SHARE)} of ${unlisted.length === 1 ? 'its' : 'their'} sets: ${unlisted.join(', ')}`}
-              </Text>
-            )}
-          </Fragment>
-        );
-      })}
+      <OpponentPicker opponents={opponents} statSystem={statSystem} />
       {failed.length > 0 && (
         <Alert
           type="warning"

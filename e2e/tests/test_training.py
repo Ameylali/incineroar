@@ -950,6 +950,110 @@ class TestBattle(TestBaseTraining):
         expect(page.get_by_role("main")).to_contain_text("Turn 2")
 
 
+# Both sides showed their open team sheets, so the calculator knows every set
+OPEN_TEAM_SHEET_BATTLE = "open_team_sheet_battle"
+FLARE_BLITZ_INTO_AMOONGUSS = (
+    "252+ Atk Incineroar Flare Blitz vs. 252 HP / 252+ Def Amoonguss: "
+    "186-222 (84.1 - 100.4%) -- 6.3% chance to OHKO"
+)
+
+
+class TestBattleCalculator(TestBaseTraining):
+    @pytest.fixture(autouse=True)
+    def setup(self, page: Page, test_data):
+        user, trainings, teams, prefix = test_data
+        self.user = user
+        self.trainings = trainings
+        self.detailed_training_page = DetailedTrainingPage(page)
+        self.battle_page = BattlePage(page)
+        login_page = LoginPage(page)
+        login_page.login(self.user)
+
+        expect(page).to_have_url(re.compile("/home"))
+
+        # No other test uses this training
+        training_id = self.trainings[5].id or ""
+        self.detailed_training_page.navigate(training_id)
+        self.detailed_training_page.import_battle_button.click()
+        self.detailed_training_page.import_modal["username"].fill("danimontes")
+        with page.expect_file_chooser() as fc_info:
+            self.detailed_training_page.import_modal["file-picker"].click()
+        fc_info.value.set_files(f"data/{OPEN_TEAM_SHEET_BATTLE}.html")
+        self.detailed_training_page.import_modal["import"].click()
+        self.detailed_training_page.battle_link(OPEN_TEAM_SHEET_BATTLE).click()
+        expect(self.battle_page.calculator_panel).to_be_visible()
+
+        yield
+
+        self.detailed_training_page.navigate(training_id)
+        self.detailed_training_page.row_actions_button(OPEN_TEAM_SHEET_BATTLE).click()
+        self.detailed_training_page.delete_action_button.click()
+        expect(
+            self.detailed_training_page.battle_link(OPEN_TEAM_SHEET_BATTLE)
+        ).not_to_be_visible()
+
+    def test_calculate_with_the_team_sheets(self):
+        # The rival's whole sheet, even the Pokémon it didn't bring
+        rival_team = self.battle_page.rival_team.get_by_role("listitem")
+        expect(rival_team).to_have_count(6)
+        expect(rival_team.filter(has_text="Tornadus")).to_contain_text(
+            "Didn't come out"
+            "Covert Cloak · Prankster · Tera Ghost"
+            "Tailwind · Bleakwind Storm · Taunt · Protect"
+        )
+
+        self.battle_page.calculator_panel.click()
+
+        # Each side's first Pokémon, at its strongest, as nothing shows spreads
+        expect(
+            self.battle_page.calc_result("Incineroar", "Amoonguss", "Flare Blitz")
+        ).to_contain_text(FLARE_BLITZ_INTO_AMOONGUSS, timeout=15_000)
+        expect(
+            self.battle_page.calc_result("Amoonguss", "Incineroar", "Pollen Puff")
+        ).to_contain_text("16.8 – 19.8%")
+
+        self.battle_page.calc_select("Their Pokémon").click()
+        self.battle_page.calc_option("Chien-Pao").click()
+
+        expect(
+            self.battle_page.calc_result("Incineroar", "Chien-Pao", "Flare Blitz")
+        ).to_be_visible()
+        expect(
+            self.battle_page.calc_result("Chien-Pao", "Incineroar", "Sacred Sword")
+        ).to_be_visible()
+
+    def test_calc_this_move(self):
+        self.battle_page.calc_move_button("Flare Blitz", "incineroar").click()
+
+        flare_blitz = self.battle_page.calc_result(
+            "Incineroar", "Amoonguss", "Flare Blitz"
+        )
+        expect(flare_blitz).to_contain_text("This move", timeout=15_000)
+        expect(flare_blitz).to_contain_text(FLARE_BLITZ_INTO_AMOONGUSS)
+
+        # The rival's moves open the other way
+        self.battle_page.calc_move_button("Sucker Punch", "chien-pao").click()
+
+        expect(
+            self.battle_page.calc_result("Chien-Pao", "Incineroar", "Sucker Punch")
+        ).to_contain_text("This move")
+
+    def test_add_a_result_to_the_notes(self, page: Page):
+        self.battle_page.edit_button.click()
+        self.battle_page.turn_tab(2).click()
+        self.battle_page.calc_move_button("Flare Blitz", "incineroar").click()
+        self.battle_page.add_to_notes_button("Flare Blitz").click()
+
+        expect(self.battle_page.battle_form["notes"]).to_have_value(
+            f"- {FLARE_BLITZ_INTO_AMOONGUSS}"
+        )
+
+        self.battle_page.battle_form["save"].click()
+
+        expect(page).to_have_url(re.compile("edit=false"))
+        expect(self.battle_page.notes_card).to_contain_text(FLARE_BLITZ_INTO_AMOONGUSS)
+
+
 class TestBulkAnalytics(TestBaseTraining):
     @pytest.fixture(autouse=True)
     def setup(self, page: Page, test_data):

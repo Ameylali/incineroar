@@ -60,6 +60,10 @@ choice that others need to know about.
 - Errors become status codes in `src/actions/error-handlers.ts`.
 - Never log passwords or tokens.
 - Parse HTML on the server with `node-html-parser`; `jsdom` is only for Jest.
+- Only `src/services/pokemon/damage.ts` and `calc-names.ts` import
+  `@smogon/calc`. Pages load the calculator through `next/dynamic`
+  (`src/components/damage`), and other modules use `import type`
+  (`docs/decisions/0015-damage-calculator.md`).
 - Check new UI at phone width, give icon-only buttons an `aria-label`, and give
   lists loading, empty and error states.
 - In tests, mock modules by relative path: `jest.mock('@/...')` doesn't resolve.

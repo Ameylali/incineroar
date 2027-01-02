@@ -4,7 +4,7 @@ import { PokemonSet } from '../services/pokemon';
 import TeamService from '../services/pokemon/team';
 import { StatSystem } from '../types/api';
 import { GET_FORMAT_USAGE, GET_TOURNAMENT_FORMATS } from '../types/endpoints';
-import SpeedTiers from './SpeedTiers';
+import Matchups from './matchups/Matchups';
 
 interface MockPokemon {
   // atk, def, spa, spd, spe
@@ -190,7 +190,7 @@ const renderTiers = (
   paste = '',
 ) =>
   render(
-    <SpeedTiers
+    <Matchups
       teamId="team-1"
       paste={paste}
       team={team}
@@ -381,6 +381,21 @@ describe('SpeedTiers', () => {
         'Stop comparing with landorus-therian (Fastest)',
       ),
     ).toHaveLength(1);
+  });
+
+  it('compares once a Pokémon is chosen, then clears the choice', () => {
+    renderTiers([]);
+    const compare = () => screen.getByText('Compare').closest('button');
+    expect(compare()).toBeDisabled();
+
+    choose('Pokémon to compare with', 'landorus-therian');
+    expect(compare()).toBeEnabled();
+    fireEvent.click(screen.getByText('Compare'));
+
+    expect(compare()).toBeDisabled();
+    expect(
+      screen.getByLabelText('Stop comparing with landorus-therian (Fastest)'),
+    ).toBeInTheDocument();
   });
 
   it('compares with stat point spreads in Champions', () => {
@@ -746,7 +761,7 @@ describe('SpeedTiers', () => {
       openPreview();
       choose('flutter mane item', 'No item');
       rerender(
-        <SpeedTiers
+        <Matchups
           teamId="team-1"
           paste=""
           team={[{ species: 'incineroar' }]}
@@ -800,6 +815,26 @@ Ability: Intimidate
             ].join('\n'),
           ),
           expect.anything(),
+        );
+      });
+
+      it('saves the other stats and the Tera type', () => {
+        renderTiers(new TeamService().parseTeam(PASTE), 'evs', PASTE);
+        openPreview();
+        fireEvent.change(
+          screen.getByLabelText('flutter mane HP EVs', { selector: 'input' }),
+          { target: { value: '4' } },
+        );
+        choose('flutter mane Tera type', 'Fairy', 'fairy');
+
+        update();
+
+        expect(mockSave.mock.lastCall![0]).toContain(
+          [
+            'Tera Type: Fairy',
+            'EVs: 4 HP / 252 SpA / 4 SpD / 252 Spe',
+            'Timid Nature',
+          ].join('\n'),
         );
       });
 

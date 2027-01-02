@@ -284,7 +284,7 @@ class TestTeamSpeedTiers:
 
         assert self.team.id is not None
         self.team_page.navigate(self.team.id)
-        self.team_page.speed_tiers_tab.click()
+        self.team_page.matchups_tab.click()
 
     def test_speed_tiers(self):
         # The base stats come from PokéAPI, so the first load can be slow
@@ -411,7 +411,7 @@ class TestTeamSpeedTiers:
     def test_update_the_team_from_the_preview(self, page: Page):
         assert self.updated_team.id is not None
         self.team_page.navigate(self.updated_team.id)
-        self.team_page.speed_tiers_tab.click()
+        self.team_page.matchups_tab.click()
         for side in ("your team", "others"):
             x2_checkbox = self.team_page.speed_group_checkbox("×2", side)
             x2_checkbox.click()
@@ -475,6 +475,161 @@ class TestTeamSpeedTiers:
             timeout=15_000,
         )
         expect(self.team_page.top_50_button(self.other_format)).to_be_disabled()
+
+
+DAMAGE_TEAM = """Incineroar @ Sitrus Berry
+Ability: Intimidate
+Level: 50
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Fake Out
+- Flare Blitz
+- Knock Off
+- Parting Shot
+
+Garchomp @ Choice Scarf
+Ability: Rough Skin
+Level: 50
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stomping Tantrum
+- Dragon Claw"""
+
+# Half the teams bring Amoonguss, so Flutter Mane is the most used
+DAMAGE_TOURNAMENT = """[
+  {
+    "name": "player 1",
+    "decklist": [
+      {
+        "id": "987",
+        "name": "Flutter Mane",
+        "teratype": "Fairy",
+        "ability": "Protosynthesis",
+        "item": "Choice Specs",
+        "badges": ["Moonblast", "Shadow Ball"]
+      },
+      {
+        "id": "591",
+        "name": "Amoonguss",
+        "teratype": "Water",
+        "ability": "Regenerator",
+        "item": "Rocky Helmet",
+        "badges": ["Spore", "Pollen Puff"]
+      }
+    ]
+  },
+  {
+    "name": "player 2",
+    "decklist": [
+      {
+        "id": "987",
+        "name": "Flutter Mane",
+        "teratype": "Fairy",
+        "ability": "Protosynthesis",
+        "item": "Choice Specs",
+        "badges": ["Moonblast", "Dazzling Gleam"]
+      }
+    ]
+  }
+]"""
+
+
+class TestTeamDamageMatchups:
+    team: Team
+    user: User
+    # Only this run's tournament is in it, so its top 50 is known
+    format: str
+
+    @pytest.fixture(autouse=True, scope="class")
+    def setup_data(
+        self,
+        random_user: User,
+        random_admin: User,
+        make_team: MakeTeam,
+        make_tournament: MakeTournament,
+    ):
+        self.__class__.user = random_user
+        self.__class__.format = prefixed_name("damage")
+        make_tournament(
+            random_admin,
+            Tournament(
+                prefixed_name("damage"),
+                2025,
+                self.format,
+                DAMAGE_TOURNAMENT,
+                source="pokedata",
+            ),
+        )
+        self.__class__.team = make_team(
+            self.user,
+            Team(prefixed_name("damage"), 2025, self.format, DAMAGE_TEAM),
+        )
+
+    @pytest.fixture(autouse=True)
+    def setup(self, page: Page):
+        self.team_page = TeamPage(page)
+        login_page = LoginPage(page)
+        login_page.login(self.user)
+
+        expect(page).to_have_url(re.compile("/home"))
+
+        assert self.team.id is not None
+        self.team_page.navigate(self.team.id)
+        self.team_page.matchups_tab.click()
+        self.team_page.damage_view().click()
+        self.team_page.top_50_button(self.format).click()
+
+    def test_damage_into_the_top_50(self):
+        # The biggest threat first, at its strongest: Specs Flutter Mane
+        expect(self.team_page.damage_rows()).to_have_text(
+            [
+                "flutter-maneChoice Specs100% of teams"
+                "You hit: Flare Blitz 65.4–77.7%guaranteed 2HKO"
+                "It hits: Moonblast 73.2–86.6%guaranteed 2HKO"
+                "It moves first80 vs 205 Speed (Fastest)Calc",
+                "amoongussRocky Helmet50% of teams"
+                "You hit: Flare Blitz 84.1–100.4%6.3% chance to OHKO"
+                "It hits: Pollen Puff 22.7–27.2%50% chance to 4HKO"
+                "It moves first80 vs 90 Speed (Fastest)Calc",
+            ],
+            timeout=15_000,
+        )
+
+        self.team_page.damage_member("garchomp").click()
+
+        # Each member uses its own best move, and its own Speed
+        expect(self.team_page.damage_rows()).to_have_text(
+            [
+                "flutter-maneChoice Specs100% of teams"
+                "You hit: Stomping Tantrum 41.3–48.7%guaranteed 3HKO"
+                "It hits: Moonblast 170.4–201%guaranteed OHKO"
+                "You move first253 vs 205 Speed (Fastest)Calc",
+                "amoongussRocky Helmet50% of teams"
+                "You hit: Dragon Claw 27.6–33%guaranteed 4HKO"
+                "It hits: Pollen Puff 26.7–31.6%guaranteed 4HKO"
+                "You move first253 vs 90 Speed (Fastest)Calc",
+            ]
+        )
+
+    def test_calc_a_matchup(self):
+        self.team_page.calc_pair_button("incineroar", "flutter-mane").click()
+
+        calculator = self.team_page.matchup_calculator()
+        expect(calculator).to_contain_text("incineroar vs flutter-mane", timeout=15_000)
+        flare_blitz = self.team_page.matchup_result(
+            "Incineroar", "flutter-mane", "Flare Blitz"
+        )
+        expect(flare_blitz).to_contain_text("65.4 – 77.7%")
+        expect(flare_blitz).not_to_contain_text("on a critical hit")
+
+        # The calculator tries scenarios the list doesn't, like a crit
+        crit = flare_blitz.get_by_role("checkbox", name="Flare Blitz crits")
+        crit.click()
+        expect(crit).to_be_checked()
+        expect(flare_blitz).to_contain_text("on a critical hit")
+
+        calculator.get_by_role("button", name="Close the calculator").click()
+        expect(calculator).not_to_be_visible()
 
 
 VERSIONS_PASTE = """Incineroar @ Sitrus Berry

@@ -1,6 +1,7 @@
 import {
   QueryClient,
   queryOptions,
+  skipToken,
   useMutation,
   useQuery,
   useQueryClient,
@@ -102,10 +103,11 @@ export const useTeamQuery = (id: string) => {
   return useSuspenseQuery(teamQueryOptions(id));
 };
 
-export const useTeamVersionsQuery = (id: string) =>
+/** Nothing to fetch without a team: a battle may have none */
+export const useTeamVersionsQuery = (id: string | undefined) =>
   useQuery({
-    queryKey: UserKeys.teamVersions(id),
-    queryFn: () => getTeamVersions(id),
+    queryKey: UserKeys.teamVersions(id ?? ''),
+    queryFn: id ? () => getTeamVersions(id) : skipToken,
   });
 
 export const useRestoreTeamVersionMutation = (teamId: string) => {

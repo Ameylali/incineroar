@@ -346,6 +346,58 @@ describe('importing battles', () => {
     ]);
   });
 
+  it('keeps the team sheets, in canonical names, when the battle is edited', async () => {
+    const log = [
+      '|poke|p1|Rotom-Wash, L50|',
+      '|poke|p2|Aegislash, L50, F|',
+      '|showteam|p1|Rotom-Wash||SitrusBerry|Levitate|WillOWisp,Thunderbolt,HydroPump,VoltSwitch|Bold|||||50|',
+      '|turn|1',
+    ].join('\r\n');
+    const teamSheets = {
+      p1: {
+        source: 'open-team-sheet',
+        members: [
+          {
+            species: 'rotom-wash',
+            item: 'Sitrus Berry',
+            ability: 'Levitate',
+            moves: ['Will-O-Wisp', 'Thunderbolt', 'Hydro Pump', 'Volt Switch'],
+            nature: 'Bold',
+            level: 50,
+          },
+        ],
+      },
+      p2: {
+        source: 'team-preview',
+        members: [{ species: 'aegislash', level: 50 }],
+      },
+    };
+    const users = new UserRepository();
+
+    expect(await importing([log])).toMatchObject({ success: true });
+    const [{ id: battleId }] = (await users.getTrainingById(userId, trainingId))
+      .battles;
+    expect(
+      (await users.getBattleById(userId, trainingId, battleId)).teamSheets,
+    ).toEqual(teamSheets);
+
+    expect(
+      await editBattle(
+        initialState,
+        encode({
+          id: battleId,
+          trainingId,
+          name: 'Edited',
+          notes: '',
+          turns: [],
+        }),
+      ),
+    ).toEqual({ success: true });
+    expect(
+      await users.getBattleById(userId, trainingId, battleId),
+    ).toMatchObject({ name: 'Edited', teamSheets });
+  });
+
   it('saves none of them when one is invalid', async () => {
     const count = await mongoose.models.Battle.countDocuments();
 

@@ -1,12 +1,14 @@
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
+  CalculatorOutlined,
   MinusCircleOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
+  App,
   AutoComplete,
   AutoCompleteProps,
   Button,
@@ -54,6 +56,11 @@ import { isOptimisticRecord } from '@/src/utils/optimistic-update';
 
 import FormatInput from '../../components/FormatInput';
 import { editBattle } from '../actions';
+import {
+  BattleCalculatorPanel,
+  CalcBattle,
+  useCalcPanel,
+} from './BattleCalculator';
 
 const BattleForm = Form<EditBattleFormData>;
 const BattleFormItem = FormItem<EditBattleFormData>;
@@ -74,6 +81,8 @@ interface IEditBattleFormContext {
   form?: FormInstance<EditBattleFormData>;
   baseP1Pokemon?: string[];
   baseP2Pokemon?: string[];
+  /** Opens the damage calculator at a move of the turns */
+  onCalc?: (turnPosition: number, actionPosition: number) => void;
 }
 
 const EditBattleFormContext = createContext<IEditBattleFormContext>({});
@@ -434,7 +443,7 @@ const ActionFormFields = ({
   move,
   index,
 }: ActionFormFieldsProps) => {
-  const { form } = useContext(EditBattleFormContext);
+  const { form, onCalc } = useContext(EditBattleFormContext);
   const player = useWatch(
     [...(namePrefix ?? []), baseName, 'player'],
     form,
@@ -443,6 +452,14 @@ const ActionFormFields = ({
     [...(namePrefix ?? []), baseName, 'type'],
     form,
   ) as Action['type'];
+  const user = useWatch([...(namePrefix ?? []), baseName, 'user'], form) as
+    | string
+    | undefined;
+  const moveName = useWatch([...(namePrefix ?? []), baseName, 'name'], form) as
+    | string
+    | undefined;
+  // the turns' list field, whose name is the turn's position
+  const turnPosition = namePrefix?.[1];
 
   return (
     <Flex justify="space-between" wrap="wrap">
@@ -469,12 +486,28 @@ const ActionFormFields = ({
         <PokemonMultiSelect aria-label="targets input" />
       </ActionFormItem>
       <FormItem>
-        <ReorderControls
-          label="action"
-          index={index}
-          remove={remove}
-          move={move}
-        />
+        <Flex gap={2}>
+          {onCalc &&
+            type === 'move' &&
+            user &&
+            moveName &&
+            typeof turnPosition === 'number' && (
+              <Button
+                type="text"
+                size="small"
+                icon={<CalculatorOutlined />}
+                aria-label={`Calc ${moveName} from ${user.split(':').pop()}`}
+                title="Calc this move"
+                onClick={() => onCalc(turnPosition, baseName)}
+              />
+            )}
+          <ReorderControls
+            label="action"
+            index={index}
+            remove={remove}
+            move={move}
+          />
+        </Flex>
       </FormItem>
     </Flex>
   );
@@ -657,6 +690,27 @@ const resultOptions = [
 const defaultTurn: Turn = {
   index: 0,
   actions: [defaultAction],
+};
+
+/** The form's turns, with what an action being typed may still lack */
+const completeTurns = (turns: Turn[] | undefined): Turn[] =>
+  (turns ?? []).map((turn, index) => ({
+    index: turn?.index ?? index,
+    actions: (turn?.actions ?? []).map((action, actionIndex) => ({
+      ...action,
+      index: action?.index ?? actionIndex,
+      type: action?.type ?? 'effect',
+      user: action?.user ?? '',
+      name: action?.name ?? '',
+      targets: action?.targets ?? [],
+    })),
+  }));
+
+/** Enter in the calculator's inputs would submit the battle's form */
+const keepEnterInCalculator = (event: React.KeyboardEvent) => {
+  if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+    event.preventDefault();
+  }
 };
 
 const useActionNameAutocomplete = (): AutocompleteService => {
@@ -933,6 +987,36 @@ const EditBattle = ({
     }));
   const selectedTeamId = useWatch('teamId', form);
   const selectedTeam = teams.find((team) => team.id === selectedTeamId);
+  const { message } = App.useApp();
+  const turns = useWatch('turns', form);
+  const format = useWatch('format', form);
+  const teamVersion = useWatch('teamVersion', form);
+  const calcBattle = useMemo<CalcBattle>(
+    () => ({
+      turns: completeTurns(turns),
+      format: format ?? undefined,
+      teamSheets: battle.teamSheets,
+      team: selectedTeam,
+      teamVersion: teamVersion ?? undefined,
+    }),
+    [turns, format, battle.teamSheets, selectedTeam, teamVersion],
+  );
+  const {
+    open: calcOpen,
+    setOpen: setCalcOpen,
+    scenario,
+    calcMove,
+    ref: calcRef,
+  } = useCalcPanel(calcBattle);
+
+  const addToNotes = (line: string) => {
+    const notes = (
+      (form.getFieldValue('notes') as string | undefined) ?? ''
+    ).trimEnd();
+    // a list item, as Markdown joins lines of a paragraph
+    form.setFieldValue('notes', `${notes}${notes ? '\n' : ''}- ${line}`);
+    void message.success('Added to notes');
+  };
   const versionItems: SelectProps['options'] = Array.from(
     { length: selectedTeam?.version ?? 0 },
     (_, index) => {
@@ -1000,6 +1084,7 @@ const EditBattle = ({
           form,
           pokemonAutocomplete,
         }),
+        onCalc: calcMove,
       }}
     >
       <BattleForm
@@ -1073,6 +1158,16 @@ const EditBattle = ({
             </BattleFormItem>
           </Flex>
         </Flex>
+        <div className="mb-6" onKeyDown={keepEnterInCalculator}>
+          <BattleCalculatorPanel
+            ref={calcRef}
+            open={calcOpen}
+            onOpenChange={setCalcOpen}
+            battle={calcBattle}
+            scenario={scenario}
+            onAddToNotes={addToNotes}
+          />
+        </div>
         <BattleFormItem
           name="notes"
           validateStatus={getValidateStatus(state, 'notes', isPending)}

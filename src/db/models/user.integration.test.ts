@@ -291,14 +291,43 @@ describe('UserRepository', () => {
       team: await users.getTeamById(id, teamId),
     });
 
-    const [battle] = await users.addNewBattles(id, training.id, [
+    const [battle, imported] = await users.addNewBattles(id, training.id, [
       { name: 'Game 1', notes: '', turns: [] },
+      {
+        name: 'Game 2',
+        notes: '',
+        turns: [],
+        format: '[Gen 9] VGC 2025 Reg I (Bo3)',
+      },
     ]);
 
     expect(battle).toMatchObject({
       season: 2025,
       format: 'Regulation I',
       team: { id: teamId, name: 'Sun' },
+    });
+    expect(imported).toMatchObject({ format: 'Regulation I' });
+  });
+
+  it("keeps the format of a battle's log when its training has none", async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('Janine');
+    const training = await users.addNewTraining(id, {
+      name: 'Ladder',
+      description: '',
+    });
+
+    const [battle] = await users.addNewBattles(id, training.id, [
+      {
+        name: 'Game 1',
+        notes: '',
+        turns: [],
+        format: '[Gen 9 Champions] VGC 2026 Reg M-A',
+      },
+    ]);
+
+    expect(battle).toMatchObject({
+      format: '[Gen 9 Champions] VGC 2026 Reg M-A',
     });
   });
 

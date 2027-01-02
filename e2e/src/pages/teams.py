@@ -56,9 +56,10 @@ class TeamsPage:
 class TeamPage:
     def __init__(self, page: Page):
         self.page = page
-        self.speed_tiers_tab = page.get_by_role("tab", name="Speed tiers")
+        self.matchups_tab = page.get_by_role("tab", name="Matchups")
+        # Matchups opens on its Speed view
         self.speed_tier_rows = page.get_by_role(
-            "tabpanel", name="Speed tiers"
+            "tabpanel", name="Matchups"
         ).get_by_role("listitem")
         self.trick_room_switch = page.get_by_role(
             "switch", name="Trick Room: slowest first"
@@ -114,6 +115,42 @@ class TeamPage:
     def stop_comparing_button(self, species: str, preset: str):
         return self.page.get_by_role(
             "button", name=f"Stop comparing with {species} ({preset})"
+        )
+
+    def _radio_label(self, name: str):
+        # antd hides radio inputs, so click their labels
+        return self.page.locator("label").filter(
+            has=self.page.get_by_role("radio", name=name, exact=True)
+        )
+
+    def damage_view(self):
+        return self.page.get_by_role("tab", name="Damage", exact=True)
+
+    def damage_rows(self):
+        return self.page.get_by_role("tabpanel", name="Matchups").locator(
+            ".ant-list-item"
+        )
+
+    def damage_member(self, species: str):
+        return self._radio_label(species)
+
+    def calc_pair_button(self, member: str, rival: str):
+        return self.page.get_by_role("button", name=f"Calc {member} vs {rival}")
+
+    def matchup_calculator(self):
+        # Each direction's results are cards inside this one
+        return self.page.locator(".ant-card").filter(
+            has=self.page.get_by_role("button", name="Close the calculator")
+        )
+
+    def matchup_result(self, attacker: str, defender: str, move: str):
+        direction = (
+            self.matchup_calculator()
+            .locator(".ant-card")
+            .filter(has=self.page.get_by_text(f"{attacker} → {defender}", exact=True))
+        )
+        return direction.get_by_role("listitem").filter(
+            has=self.page.get_by_text(move, exact=True)
         )
 
     def _header(self, version: int):
