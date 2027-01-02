@@ -241,6 +241,37 @@ describe('UserRepository', () => {
     expect(await users.getTeamById(id, teamId)).toMatchObject(changes);
   });
 
+  it('returns a training and a battle as they are after an edit', async () => {
+    const users = new UserRepository();
+    const { id } = await signUp('Clemont');
+    const training = await users.addNewTraining(id, {
+      name: 'Ladder',
+      description: '',
+    });
+    const battle = await users.addNewBattle(id, training.id, {
+      name: 'Game 1',
+      notes: '',
+      turns: [],
+    });
+
+    expect(
+      await users.updateTraining(id, training.id, {
+        name: 'Cup',
+        description: 'Top cut',
+      }),
+    ).toMatchObject({ id: training.id, name: 'Cup', description: 'Top cut' });
+    expect(
+      await users.updateBattle(id, training.id, battle.id, {
+        name: 'Game 2',
+        notes: 'Lost to Trick Room',
+      }),
+    ).toMatchObject({
+      id: battle.id,
+      name: 'Game 2',
+      notes: 'Lost to Trick Room',
+    });
+  });
+
   it('gives new battles the team, season and format of their training', async () => {
     const users = new UserRepository();
     const { id } = await signUp('Sabrina');
