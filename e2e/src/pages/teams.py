@@ -117,6 +117,42 @@ class TeamPage:
             "button", name=f"Stop comparing with {species} ({preset})"
         )
 
+    def _radio_label(self, name: str):
+        # antd hides radio inputs, so click their labels
+        return self.page.locator("label").filter(
+            has=self.page.get_by_role("radio", name=name, exact=True)
+        )
+
+    def damage_view(self):
+        return self._radio_label("Damage")
+
+    def damage_rows(self):
+        return self.page.get_by_role("tabpanel", name="Matchups").locator(
+            ".ant-list-item"
+        )
+
+    def damage_member(self, species: str):
+        return self._radio_label(species)
+
+    def calc_pair_button(self, member: str, rival: str):
+        return self.page.get_by_role("button", name=f"Calc {member} vs {rival}")
+
+    def matchup_calculator(self):
+        # Each direction's results are cards inside this one
+        return self.page.locator(".ant-card").filter(
+            has=self.page.get_by_role("button", name="Close the calculator")
+        )
+
+    def matchup_result(self, attacker: str, defender: str, move: str):
+        direction = (
+            self.matchup_calculator()
+            .locator(".ant-card")
+            .filter(has=self.page.get_by_text(f"{attacker} → {defender}", exact=True))
+        )
+        return direction.get_by_role("listitem").filter(
+            has=self.page.get_by_text(move, exact=True)
+        )
+
     def _header(self, version: int):
         # The exact label, as headers also name other versions ("+5 pts vs v1")
         return self.page.locator(".ant-collapse-header").filter(
